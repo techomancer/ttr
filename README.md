@@ -1095,8 +1095,8 @@ The plan is in [ttrcode/DESIGN.md](ttrcode/DESIGN.md).
 
 ttrv browses folders of images the way ACDSee 3 did on Windows 95. It is
 young: the browser, thumbnails, the viewer, EXIF, OpenGL drawing, raw
-photographs and the basic file operations work (the plan is in
-[ttrv/DESIGN.md](ttrv/DESIGN.md)).
+photographs, the basic file operations, the toolbar and the Settings
+dialog work (the plan is in [ttrv/DESIGN.md](ttrv/DESIGN.md)).
 
 ```sh
 ttrv                    # the current folder
@@ -1107,6 +1107,10 @@ ttrv album.zip          # a zip (or tar.gz, ...) as a folder
 ttrv -renderer soft .   # the viewer without OpenGL (auto, gl or soft)
 ```
 
+Without a folder or an image, ttrv opens the current folder, or the one
+Tools > Settings > Browser > Start in says: the last folder ttrv showed,
+or a folder of your choice.
+
 The window has the folder tree on the left, the files in the middle (name,
 size, image size and depth, type, date; click a column title to sort,
 again to reverse), and the preview and the file's information at the
@@ -1114,6 +1118,14 @@ bottom. They are panes: right-click a pane's tab to move or close it, and
 View brings it back; ttrv remembers the layout. Zip files and the other
 archives ttrc opens are folders. The formats are ttrc's viewer's: PNG,
 JPEG, GIF, TIFF, BMP, PNM, SGI and XPM, and on Linux camera raw files.
+
+The toolbar has Back, Forward, Up and Refresh; Details and Thumbnails;
+View and Full Screen for the file under the cursor; Cut, Copy, Paste and
+Delete; and Settings. While the viewer is in the window it has the
+viewer's buttons instead: back to the browser, previous and next, zoom
+in and out, actual size, fit, turn left and right, full screen, the
+information line, and Delete. A button says what it does, and its key,
+in the status bar while the pointer is on it. View > Toolbar hides it.
 
 | Key | Does |
 |---|---|
@@ -1136,8 +1148,10 @@ JPEG, GIF, TIFF, BMP, PNM, SGI and XPM, and on Linux camera raw files.
 | Ctrl+V | copy or move them here |
 | Ctrl+Shift+N | a new folder |
 
-The viewer shows one image, fitted to the window (never enlarged), and
-steps through the folder in the browser's order. The next two images in
+The viewer shows one image, fitted to the window, and steps through the
+folder in the browser's order. Images smaller than the window are shown
+at their size, unless Settings > Viewer > Small images says to enlarge
+them. The next two images in
 the direction you are going, and the one behind, are decoded ahead, so
 Space shows the next one at once.
 
@@ -1160,9 +1174,10 @@ Space shows the next one at once.
 In the folder tree, moving the selection opens that folder after a
 moment; Right or Enter opens a branch, Left closes it or goes up.
 
-Photographs are shown upright by their EXIF orientation (in the
-thumbnails, the preview and the viewer; `autoRotate: false` shows them as
-stored), and the Information pane lists what the camera wrote: camera
+Photographs are shown upright by their EXIF orientation (Settings >
+Viewer > Photos turns that off for the preview and the viewer; the
+thumbnails stay upright, as other programs make them), and the
+Information pane lists what the camera wrote: camera
 and lens, when it was taken, exposure, aperture, ISO, focal length,
 flash, GPS position. The viewer's I line adds the exposure.
 
@@ -1218,10 +1233,24 @@ zooming in to actual size develops the raw data itself (a second or two
 for 24 megapixels), with the camera's white balance. The list shows the
 sensor's size and bits, and the Information pane what the camera wrote.
 
-ttrv's settings are in `~/.config/ttrv/settings` (layout, sorting,
-`viewMode`, `thumbnailSize`, `showHidden`, `listFont`, and
-`cacheMegabytes` for the decoded pictures, by default a quarter of the
-memory, at most 512).
+Tools > Settings has ttrv's settings in four pages:
+
+| Page | Settings |
+|---|---|
+| Browser | where to start (the current folder, the last one, or a folder you choose), details or thumbnails and their size, the sort, hidden files, the list's font, the toolbar |
+| Viewer | the background colour, enlarging small images, turning photographs upright, the renderer (Automatic, OpenGL or Software) |
+| Memory | the cache of decoded images (by default a quarter of the memory, at most 512 MB), OpenGL's texture memory |
+| Appearance | the UI scale and the UI theme (by default ttr's) |
+
+OK and Apply change the window at once, except for the renderer, the
+texture memory and the UI scale, which take effect the next time ttrv
+starts. Everything is saved in `~/.config/ttrv/settings` with the names
+of ttrv's X resources (`startFolder`, `viewMode`, `thumbnailSize`,
+`sortKey`, `showHidden`, `listFont`, `toolbar`, `viewerBackground`,
+`enlargeSmall`, `autoRotate`, `renderer`, `cacheMegabytes`,
+`textureMegabytes`, `uiScale`, `uiTheme`), along with the pane layout and
+the last folder. A setting left at its default is not written, so
+`TTRv*name` in `~/.Xresources` still applies to it.
 
 ### High-resolution screens
 

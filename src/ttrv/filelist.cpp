@@ -207,6 +207,11 @@ FileList::FileList(Widget parent, const char* name, FileListHost* host, const Li
     XtManageChild(da_);
     XtManageChild(form_);
 
+    load_font(font);
+}
+
+void FileList::load_font(const char* font)
+{
     font_ = XLoadQueryFont(dpy_, font && *font ? font
                                                : "-*-helvetica-medium-r-normal--12-*-*-*-*-*-iso8859-1");
     if (!font_)
@@ -214,6 +219,18 @@ FileList::FileList(Widget parent, const char* name, FileListHost* host, const Li
     int fh = font_ ? font_->ascent + font_->descent : 13;
     row_h_ = fh + 4 < 18 ? 18 : fh + 4;
     header_h_ = fh + 7;
+}
+
+void FileList::set_font(const char* font)
+{
+    if (font_)
+        XFreeFont(dpy_, font_);
+    font_ = 0;
+    load_font(font);
+    if (gc_ && font_)
+        XSetFont(dpy_, gc_, font_->fid);
+    layout();
+    paint();
 }
 
 FileList::~FileList()

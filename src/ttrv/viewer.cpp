@@ -34,7 +34,7 @@ const EventMask k_events = KeyPressMask | ButtonPressMask | ButtonReleaseMask | 
 Viewer::Viewer(Widget box, Widget top, ViewerHost* host)
     : box_(box), top_(top), host_(host), win_view_(0), fs_shell_(0), full_view_(0),
       active_(false), full_(false), index_(-1), dir_(1), zoom_(0), cx_(0), cy_(0), rot_(0),
-      overlay_(false), bg_(0x000000), rot_src_(0), rot_q_(0), dragging_(false), drag_x_(0),
+      overlay_(false), enlarge_(false), bg_(0x000000), rot_src_(0), rot_q_(0), dragging_(false), drag_x_(0),
       drag_y_(0), drag_cx_(0), drag_cy_(0), click_at_(0)
 {
     win_view_ = new ImageView(box, "viewer", this, true);
@@ -101,7 +101,80 @@ double Viewer::fit_zoom() const
     double z = (double)w / rw;
     if ((double)h / rh < z)
         z = (double)h / rh;
-    return z > 1.0 ? 1.0 : z;
+    return z > 1.0 && !enlarge_ ? 1.0 : z;
+}
+
+void Viewer::set_background(unsigned long rgb)
+{
+    bg_ = rgb;
+    win_view_->set_background(bg_);
+    if (full_view_)
+        full_view_->set_background(bg_);
+    redraw();
+}
+
+void Viewer::set_enlarge(bool on)
+{
+    if (enlarge_ == on)
+        return;
+    enlarge_ = on;
+    if (active_ && zoom_ <= 0) {
+        host_->viewer_changed();
+        redraw();
+    }
+}
+
+void Viewer::action(Action a)
+{
+    if (!active_)
+        return;
+    int w, h;
+    view()->size(&w, &h);
+    switch (a) {
+    case V_PREVIOUS:
+        step(-1);
+        break;
+    case V_NEXT:
+        step(1);
+        break;
+    case V_ZOOM_IN:
+        zoom_step(1, w / 2, h / 2);
+        break;
+    case V_ZOOM_OUT:
+        zoom_step(-1, w / 2, h / 2);
+        break;
+    case V_ACTUAL:
+        zoom_to(1.0, w / 2, h / 2);
+        break;
+    case V_FIT:
+        zoom_ = 0;
+        host_->viewer_changed();
+        redraw();
+        break;
+    case V_TURN_LEFT:
+    case V_TURN_RIGHT:
+        rot_ = (rot_ + (a == V_TURN_RIGHT ? 1 : 3)) & 3;
+        rot_src_ = 0;
+        if (zoom_ > 0) {
+            double t = cx_;
+            cx_ = cy_;
+            cy_ = t;
+            clamp();
+        }
+        host_->viewer_changed();
+        redraw();
+        break;
+    case V_FULLSCREEN:
+        set_fullscreen(!full_);
+        break;
+    case V_INFO:
+        overlay_ = !overlay_;
+        redraw();
+        break;
+    case V_CLOSE:
+        close();
+        break;
+    }
 }
 
 void Viewer::open(int i, bool fullscreen)
@@ -327,7 +400,7 @@ void Viewer::redraw()
     /* The image's name for GL's textures: the file, the decode's size and
      * the turn. */
     char key[1200];
-    if (zoom_ <= 0 && fit && !fit->image.empty()) {
+    if (zoom_ <= 0 && fit && !fit->image.empty() && z <= 1.0) {
         /* Fitted: as decoded, turned. */
         snprintf(key, sizeof(key), "%.1100s|%dx%d|%d", fit->path.c_str(), fit->image.w,
                  fit->image.h, rot_);
@@ -477,10 +550,10 @@ bool Viewer::key(XKeyEvent* ev)
     bool wide = zoom_ > 0 && rw * z > w + 1, tall = zoom_ > 0 && rh * z > h + 1;
     switch (ks) {
     case XK_space: case XK_Next: case XK_KP_Next:
-        step(1);
+        action(V_NEXT);
         return true;
     case XK_BackSpace: case XK_Prior: case XK_KP_Prior:
-        step(-1);
+        action(V_PREVIOUS);
         return true;
     case XK_Right: case XK_KP_Right:
         if (wide)
@@ -531,40 +604,28 @@ bool Viewer::key(XKeyEvent* ev)
             close();
         return true;
     case XK_Escape:
-        close();
+        action(V_CLOSE);
         return true;
     case XK_f: case XK_F:
-        set_fullscreen(!full_);
+        action(V_FULLSCREEN);
         return true;
     case XK_plus: case XK_equal: case XK_KP_Add:
-        zoom_step(1, w / 2, h / 2);
+        action(V_ZOOM_IN);
         return true;
     case XK_minus: case XK_KP_Subtract:
-        zoom_step(-1, w / 2, h / 2);
+        action(V_ZOOM_OUT);
         return true;
     case XK_asterisk: case XK_KP_Multiply: case XK_slash: case XK_KP_Divide:
-        zoom_to(1.0, w / 2, h / 2);
+        action(V_ACTUAL);
         return true;
     case XK_period: case XK_z: case XK_Z: case XK_KP_Decimal:
-        zoom_ = 0;
-        host_->viewer_changed();
-        redraw();
+        action(V_FIT);
         return true;
     case XK_bracketright: case XK_bracketleft:
-        rot_ = (rot_ + (ks == XK_bracketright ? 1 : 3)) & 3;
-        rot_src_ = 0;
-        if (zoom_ > 0) {
-            double t = cx_;
-            cx_ = cy_;
-            cy_ = t;
-            clamp();
-        }
-        host_->viewer_changed();
-        redraw();
+        action(ks == XK_bracketright ? V_TURN_RIGHT : V_TURN_LEFT);
         return true;
     case XK_i: case XK_I:
-        overlay_ = !overlay_;
-        redraw();
+        action(V_INFO);
         return true;
     default:
         return host_->viewer_key(ev);

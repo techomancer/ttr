@@ -105,6 +105,8 @@ public:
     int marked_count() const;
 
     void set_colors(const ListColors& c);
+    /* An XLFD, or "" for the default (helvetica 12). */
+    void set_font(const char* font);
     /* Details or thumbnails of 'size' pixels (64 to 256). */
     void set_mode(ViewMode m, int size);
     ViewMode mode() const { return mode_; }
@@ -120,6 +122,7 @@ public:
     void scrolled(int value);
 
 private:
+    void load_font(const char* font);
     FileList(const FileList&);
     FileList& operator=(const FileList&);
 

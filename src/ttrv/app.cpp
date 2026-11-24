@@ -1,14 +1,18 @@
 /* ttrv's window (app.h). */
 #include "app.h"
 
+#include "settingsdlg.h"
 #include "thumbs.h"
 
 #include "../../tf/path.h"
 #include "../../tf/trash.h"
 #include "../../tf/vfs.h"
+#include "../../th/motif.h"
 #include "../../th/theme.h"
+#include "../../tx/pixmap.h"
 #include "../../tx/ttr.h"
 #include "core/settings.h"
+#include "icons_tool.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -23,6 +27,7 @@
 #include <Xm/Frame.h>
 #include <Xm/Label.h>
 #include <Xm/MessageB.h>
+#include <Xm/Protocols.h>
 #include <Xm/PushB.h>
 #include <Xm/RowColumn.h>
 #include <Xm/Separator.h>
@@ -54,6 +59,22 @@ void location_cb(Widget, XtPointer, XtPointer)
 void wants_cb(XtPointer, XtIntervalId*)
 {
     g_app->wants_timer();
+}
+
+void tool_cb(void*, int id)
+{
+    g_app->tool(id);
+}
+
+void hint_cb(void*, const char* text)
+{
+    g_app->tool_hint(text);
+}
+
+/* The window manager's close: as File > Exit, so the settings are saved. */
+void close_cb(Widget, XtPointer, XtPointer)
+{
+    g_app->command(CMD_EXIT);
 }
 
 Widget menu_item(Widget menu, const char* label, char mnemonic, const char* accel,
@@ -175,7 +196,38 @@ unsigned long alloc_rgb(Display* dpy, Colormap cmap, unsigned long rgb)
                                      : BlackPixel(dpy, DefaultScreen(dpy));
 }
 
+/* The decoded images' budget when none is set: a quarter of the memory,
+ * at most 512 MB (64 MB without a way to ask). */
+/* A setting in the file, or none where it is the default. */
+void put(ttr::SettingsFile* f, const char* name, const char* value, const char* dflt)
+{
+    if (!*value || strcmp(value, dflt) == 0)
+        f->remove(name);
+    else
+        f->set(name, value);
+}
+
+int automatic_cache_mb()
+{
+    long mb = 64;
+#if defined(_SC_PHYS_PAGES) && defined(_SC_PAGESIZE)
+    long pages = sysconf(_SC_PHYS_PAGES), size = sysconf(_SC_PAGESIZE);
+    if (pages > 0 && size > 0)
+        mb = (long)((double)pages * size / (4.0 * 1024 * 1024));
+#endif
+    if (mb > 512)
+        mb = 512;
+    if (mb < 16)
+        mb = 16;
+    return (int)mb;
+}
+
 } /* namespace */
+
+int automatic_cache_megabytes()
+{
+    return automatic_cache_mb();
+}
 
 ttr::Str settings_path()
 {
@@ -190,10 +242,12 @@ ttr::Str settings_path()
 }
 
 App::App(Widget top, const Options& o)
-    : top_(top), info_(0), docks_(0), list_(0), viewer_box_(0), viewer_(0), step_dir_(0),
+    : top_(top), browse_bar_(0), view_bar_(0), hidden_w_(0), toolbar_w_(0), hint_saved_(0),
+      settings_(0), info_(0), docks_(0), list_(0), viewer_box_(0), viewer_(0), step_dir_(0),
       view_first_(false), view_start_(false), tree_(0), preview_(0), input_(0),
       wants_timer_(0), opt_(o), list_err_(0), thumb_bytes_(0), cache_bytes_(0), use_clock_(0),
-      show_hidden_(o.show_hidden), vis_first_(-1), vis_last_(-1), ops_(top), clip_move_(false)
+      cache_mb_(0), show_hidden_(o.prefs.show_hidden), vis_first_(-1), vis_last_(-1), ops_(top),
+      clip_move_(false)
 {
     g_app = this;
     tree_ = new FolderTree(this);
@@ -220,13 +274,17 @@ App::App(Widget top, const Options& o)
     XtVaGetValues(form_, XmNbackground, &bg, (char*)0);
     XmGetColors(XtScreen(form_), DefaultColormapOfScreen(XtScreen(form_)), bg, 0, 0, 0, &sel);
     docks_ = new tx::Docks(body_, this, sel);
-    list_ = new FileList(docks_->center(), "list", this, list_colors(), opt_.list_font);
+    list_ = new FileList(docks_->center(), "list", this, list_colors(),
+                         opt_.prefs.list_font.c_str());
     XtVaSetValues(list_->widget(), XmNtopAttachment, XmATTACH_FORM,
                   XmNbottomAttachment, XmATTACH_FORM, XmNleftAttachment, XmATTACH_FORM,
                   XmNrightAttachment, XmATTACH_FORM, (char*)0);
-    list_->sort_by((SortKey)(opt_.sort_key >= 0 && opt_.sort_key < SORT_COUNT ? opt_.sort_key : 0),
-                   opt_.sort_reverse);
-    list_->set_mode(opt_.thumbnails ? VIEW_THUMBS : VIEW_DETAILS, opt_.thumb_size);
+    const Prefs& pr = opt_.prefs;
+    list_->sort_by((SortKey)(pr.sort_key >= 0 && pr.sort_key < SORT_COUNT ? pr.sort_key : 0),
+                   pr.sort_reverse);
+    list_->set_mode(pr.thumbnails ? VIEW_THUMBS : VIEW_DETAILS, pr.thumb_size);
+    viewer_->set_background(pr.viewer_bg);
+    viewer_->set_enlarge(pr.enlarge);
     pane_folders_ = new tx::Pane("folders", "Folders", tx::SIDE_LEFT);
     pane_preview_ = new tx::Pane("preview", "Preview", tx::SIDE_BOTTOM);
     pane_info_ = new tx::Pane("info", "Information", tx::SIDE_BOTTOM);
@@ -237,25 +295,15 @@ App::App(Widget top, const Options& o)
                                           : "left:240=folders;bottom:240=info@300|preview;right:200=";
     docks_->apply(layout_.c_str());
     XtManageChild(body_);
-    if (opt_.cache_mb <= 0) {
-        /* A quarter of the memory, at most 512 MB (64 MB without a way to
-         * ask). */
-        long mb = 64;
-#if defined(_SC_PHYS_PAGES) && defined(_SC_PAGESIZE)
-        long pages = sysconf(_SC_PHYS_PAGES), size = sysconf(_SC_PAGESIZE);
-        if (pages > 0 && size > 0)
-            mb = (long)((double)pages * size / (4.0 * 1024 * 1024));
-#endif
-        if (mb > 512)
-            mb = 512;
-        if (mb < 16)
-            mb = 16;
-        opt_.cache_mb = (int)mb;
-    }
+    cache_mb_ = pr.cache_mb > 0 ? pr.cache_mb : automatic_cache_mb();
     XtVaSetValues(form_, XmNinitialFocus, body_, (char*)0);
+    show_toolbar(pr.toolbar);
+    XtVaSetValues(top_, XmNdeleteResponse, XmDO_NOTHING, (char*)0);
+    XmAddWMProtocolCallback(top_, XInternAtom(XtDisplay(top_), "WM_DELETE_WINDOW", False),
+                            close_cb, 0);
 
     loader_.set_disk_thumbs(thumbs_init());
-    loader_.set_auto_rotate(opt_.auto_rotate);
+    loader_.set_auto_rotate(pr.auto_rotate);
     if (!loader_.start(this))
         fprintf(stderr, "ttrv: cannot start the loader threads\n");
     else
@@ -305,6 +353,11 @@ App::~App()
         delete forward_[i];
     for (int i = 0; i < tree_wants_.size(); i++)
         delete tree_wants_[i];
+    delete settings_;
+    delete browse_bar_;
+    delete view_bar_;
+    if (hint_saved_)
+        XmStringFree(hint_saved_);
     delete viewer_;
     delete list_;
     delete preview_;
@@ -315,7 +368,7 @@ App::~App()
 ListColors App::list_colors()
 {
     th::Theme t;
-    th::find_theme(tx::ttr_theme(), &t);
+    th::find_theme(theme_name(), &t);
     Display* dpy = XtDisplay(top_);
     Colormap cm = DefaultColormapOfScreen(XtScreen(top_));
     th::ColorSet hdr = th::motif_colors(t.get(th::ROLE_BACKGROUND));
@@ -375,7 +428,8 @@ void App::build_menus()
     menu_item(m, "Large Thumbnails (128)", '1', 0, 0, CMD_THUMB_128);
     menu_item(m, "Huge Thumbnails (192)", 'g', 0, 0, CMD_THUMB_192);
     separator(m);
-    menu_toggle(m, "Hidden Files", 'H', show_hidden_, CMD_HIDDEN);
+    hidden_w_ = menu_toggle(m, "Hidden Files", 'H', show_hidden_, CMD_HIDDEN);
+    toolbar_w_ = menu_toggle(m, "Toolbar", 'b', opt_.prefs.toolbar, CMD_TOOLBAR);
     separator(m);
     menu_item(m, "Sort by Name", 'N', 0, 0, CMD_SORT_NAME);
     menu_item(m, "Sort by Size", 'S', 0, 0, CMD_SORT_SIZE);
@@ -389,33 +443,80 @@ void App::build_menus()
     menu_item(m, "Forward", 'F', "Alt<Key>Right", "Alt+Right", CMD_FORWARD);
     menu_item(m, "Up", 'U', "Alt<Key>Up", "Alt+Up", CMD_UP);
     menu_item(m, "Home", 'H', "Alt<Key>Home", "Alt+Home", CMD_HOME);
+    m = pulldown(menubar_, "Tools", 'T');
+    menu_item(m, "Settings...", 'S', 0, 0, CMD_SETTINGS);
     m = pulldown(menubar_, "Help", 'H');
     menu_item(m, "About ttrv", 'A', 0, 0, CMD_ABOUT);
     XtManageChild(menubar_);
 }
 
+/* The toolbar's ids: the browser's are commands, the viewer's its
+ * actions after them. */
+enum { TOOL_VIEWER = 1000 };
+
 void App::build_toolbar()
 {
-    toolbar_ = XtVaCreateManagedWidget("toolbar", xmRowColumnWidgetClass, form_,
-                                       XmNorientation, XmHORIZONTAL, XmNpacking, XmPACK_TIGHT,
-                                       XmNtopAttachment, XmATTACH_WIDGET,
-                                       XmNtopWidget, menubar_,
-                                       XmNleftAttachment, XmATTACH_FORM,
-                                       XmNrightAttachment, XmATTACH_FORM, (char*)0);
-    static const struct { const char* label; Command cmd; } buttons[] = {
-        { "Back", CMD_BACK }, { "Forward", CMD_FORWARD }, { "Up", CMD_UP },
-        { "Refresh", CMD_REFRESH }, { 0, CMD_EXIT }
-    };
-    for (int i = 0; buttons[i].label; i++) {
-        XmString l = XmStringCreateLocalized((char*)buttons[i].label);
-        Widget b = XtVaCreateManagedWidget("button", xmPushButtonWidgetClass, toolbar_,
-                                           XmNlabelString, l, XmNtraversalOn, False, (char*)0);
-        XtAddCallback(b, XmNactivateCallback, command_cb, (XtPointer)(long)buttons[i].cmd);
-        XmStringFree(l);
-    }
+    toolarea_ = XtVaCreateManagedWidget("toolArea", xmFormWidgetClass, form_,
+                                        XmNtopAttachment, XmATTACH_WIDGET,
+                                        XmNtopWidget, menubar_,
+                                        XmNleftAttachment, XmATTACH_FORM,
+                                        XmNrightAttachment, XmATTACH_FORM, (char*)0);
+    tx::Toolbar* t = browse_bar_ = new tx::Toolbar(toolarea_, "toolbar", tool_cb, 0);
+    t->add(CMD_BACK, k_tool_back, "Back (Alt+Left)");
+    t->add(CMD_FORWARD, k_tool_forward, "Forward (Alt+Right)");
+    t->add(CMD_UP, k_tool_up, "Up a folder (Backspace)");
+    t->add(CMD_REFRESH, k_tool_refresh, "Refresh (F5)");
+    t->separator();
+    t->add(CMD_DETAILS, k_tool_details, "Details (Ctrl+1)", true);
+    t->add(CMD_THUMBNAILS, k_tool_thumbnails, "Thumbnails (Ctrl+2)", true);
+    t->separator();
+    t->add(CMD_VIEW, k_tool_view, "View the image (Enter)");
+    t->add(CMD_FULLSCREEN, k_tool_fullscreen, "View full screen (Alt+Enter)");
+    t->separator();
+    t->add(CMD_CUT, k_tool_cut, "Cut (Ctrl+X)");
+    t->add(CMD_COPY, k_tool_copy, "Copy (Ctrl+C)");
+    t->add(CMD_PASTE, k_tool_paste, "Paste (Ctrl+V)");
+#ifdef __sgi
+    t->add(CMD_DELETE_NOW, k_tool_delete, "Delete (Del)");
+#else
+    t->add(CMD_DELETE, k_tool_delete, "Move to the trash (Del)");
+#endif
+    t->separator();
+    t->add(CMD_SETTINGS, k_tool_settings, "Settings");
+    t = view_bar_ = new tx::Toolbar(toolarea_, "viewerToolbar", tool_cb, 0);
+    t->add(TOOL_VIEWER + Viewer::V_CLOSE, k_tool_thumbnails, "Back to the browser (Enter)");
+    t->separator();
+    t->add(TOOL_VIEWER + Viewer::V_PREVIOUS, k_tool_previous, "Previous image (Backspace)");
+    t->add(TOOL_VIEWER + Viewer::V_NEXT, k_tool_next, "Next image (Space)");
+    t->separator();
+    t->add(TOOL_VIEWER + Viewer::V_ZOOM_IN, k_tool_zoomin, "Zoom in (+)");
+    t->add(TOOL_VIEWER + Viewer::V_ZOOM_OUT, k_tool_zoomout, "Zoom out (-)");
+    t->add(TOOL_VIEWER + Viewer::V_ACTUAL, k_tool_actual, "Actual size (*)");
+    t->add(TOOL_VIEWER + Viewer::V_FIT, k_tool_fit, "Fit in the window (Z)");
+    t->separator();
+    t->add(TOOL_VIEWER + Viewer::V_TURN_LEFT, k_tool_rotleft, "Turn left ([)");
+    t->add(TOOL_VIEWER + Viewer::V_TURN_RIGHT, k_tool_rotright, "Turn right (])");
+    t->separator();
+    t->add(TOOL_VIEWER + Viewer::V_FULLSCREEN, k_tool_fullscreen, "Full screen (F)");
+    t->add(TOOL_VIEWER + Viewer::V_INFO, k_tool_info, "Information over the image (I)");
+    t->separator();
+#ifdef __sgi
+    t->add(CMD_DELETE_NOW, k_tool_delete, "Delete (Del)");
+#else
+    t->add(CMD_DELETE, k_tool_delete, "Move to the trash (Del)");
+#endif
+    browse_bar_->set_hint(hint_cb, 0);
+    view_bar_->set_hint(hint_cb, 0);
+    XtVaSetValues(browse_bar_->widget(), XmNtopAttachment, XmATTACH_FORM,
+                  XmNleftAttachment, XmATTACH_FORM, XmNbottomAttachment, XmATTACH_FORM,
+                  (char*)0);
+    XtVaSetValues(view_bar_->widget(), XmNtopAttachment, XmATTACH_FORM,
+                  XmNleftAttachment, XmATTACH_FORM, XmNbottomAttachment, XmATTACH_FORM,
+                  (char*)0);
+    XtUnmanageChild(view_bar_->widget());
     locbar_ = XtVaCreateManagedWidget("locationBar", xmFormWidgetClass, form_,
                                       XmNtopAttachment, XmATTACH_WIDGET,
-                                      XmNtopWidget, toolbar_,
+                                      XmNtopWidget, toolarea_,
                                       XmNleftAttachment, XmATTACH_FORM,
                                       XmNrightAttachment, XmATTACH_FORM, (char*)0);
     XmString l = XmStringCreateLocalized((char*)"Location:");
@@ -655,6 +756,7 @@ void App::fill_list(const Result* r)
         if (cur && cur->image && strcmp(cur->name.c_str(), keep ? keep : "") == 0)
             view(list_->cursor(), opt_.fullscreen);
     }
+    update_tools();
 }
 
 void App::tree_list(const char* path)
@@ -907,7 +1009,7 @@ void App::thumb_put(Result* r)
     c->used = ++use_clock_;
     thumb_bytes_ += (unsigned long)r->image.w * r->image.h * 4;
     /* A quarter of the cache, at least 16 MB (128-pixel thumbnails: 250). */
-    unsigned long budget = (unsigned long)(opt_.cache_mb / 4 > 16 ? opt_.cache_mb / 4 : 16) << 20;
+    unsigned long budget = (unsigned long)(cache_mb_ / 4 > 16 ? cache_mb_ / 4 : 16) << 20;
     bool dropped = false;
     while (thumb_bytes_ > budget && thumbs_.size() > 1) {
         int lru = -1;
@@ -980,7 +1082,7 @@ void App::cache_put(Result* r)
     old->used = ++use_clock_;
     cache_bytes_ += r->image.empty() ? 0 : (unsigned long)r->image.w * r->image.h * 4;
     /* Over the budget: the least recently used go, never the one shown. */
-    unsigned long budget = (unsigned long)(opt_.cache_mb > 4 ? opt_.cache_mb : 4) << 20;
+    unsigned long budget = (unsigned long)(cache_mb_ > 4 ? cache_mb_ : 4) << 20;
     const ti::Image* shown = preview_ ? preview_->shown() : 0;
     ttr::Str viewed = viewer_->current_path();
     while (cache_bytes_ > budget && cache_.size() > 1) {
@@ -1299,9 +1401,14 @@ void App::command(Command c)
         break;
     case CMD_HIDDEN:
         show_hidden_ = !show_hidden_;
+        XmToggleButtonSetState(hidden_w_, show_hidden_, False);
         tree_->set_show_hidden(show_hidden_);
         save_settings();
         command(CMD_REFRESH);
+        break;
+    case CMD_TOOLBAR:
+        show_toolbar(!XtIsManaged(toolarea_));
+        save_settings();
         break;
     case CMD_SORT_NAME: case CMD_SORT_SIZE: case CMD_SORT_IMAGE: case CMD_SORT_TYPE:
     case CMD_SORT_TIME: {
@@ -1323,12 +1430,14 @@ void App::command(Command c)
     case CMD_THUMBNAILS:
         list_->set_mode(c == CMD_THUMBNAILS ? VIEW_THUMBS : VIEW_DETAILS, list_->thumb_size());
         save_settings();
+        update_tools();
         schedule_wants();
         break;
     case CMD_THUMB_64: case CMD_THUMB_96: case CMD_THUMB_128: case CMD_THUMB_192: {
         static const int sizes[] = { 64, 96, 128, 192 };
         list_->set_mode(VIEW_THUMBS, sizes[c - CMD_THUMB_64]);
         save_settings();
+        update_tools();
         schedule_wants();
         break;
     }
@@ -1356,6 +1465,21 @@ void App::command(Command c)
         break;
     case CMD_NEW_FOLDER:
         cmd_new_folder();
+        break;
+    case CMD_VIEW:
+    case CMD_FULLSCREEN: {
+        int cur = list_->cursor();
+        Row* r = list_->row(cur);
+        if (r && r->image)
+            view(cur, c == CMD_FULLSCREEN);
+        else if (r && c == CMD_VIEW)
+            list_activate(list_, cur);
+        break;
+    }
+    case CMD_SETTINGS:
+        if (!settings_)
+            settings_ = new SettingsDialog(top_, this);
+        settings_->show();
         break;
     case CMD_ABOUT: {
         Widget d = XmCreateInformationDialog(top_, (char*)"about", 0, 0);
@@ -1394,6 +1518,7 @@ void App::view(int row, bool fullscreen)
         XtManageChild(viewer_box_);
     }
     viewer_->open(row, fullscreen);
+    update_tools();
 }
 
 bool App::list_key(FileList*, XKeyEvent* ev)
@@ -1465,6 +1590,7 @@ void App::viewer_closed(int i)
     }
     if (i >= 0)
         list_->set_cursor(i);
+    update_tools();
     XmProcessTraversal(list_->canvas(), XmTRAVERSE_CURRENT);
     show_status();
     show_preview();
@@ -1724,6 +1850,7 @@ void App::cmd_clip(bool cut)
     else
         snprintf(m, sizeof(m), "%d files to %s (Ctrl+V)", names.size(), cut ? "move" : "copy");
     set_label(status_[0], m);
+    update_tools();
 }
 
 void App::cmd_paste()
@@ -1873,6 +2000,165 @@ void App::folder_listed(const Result* r)
     free(dirs);
 }
 
+/* ------------------------------------------------------------------ */
+/* The toolbar and Tools > Settings                                    */
+
+void App::show_toolbar(bool on)
+{
+    if (on) {
+        XtManageChild(toolarea_);
+        XtVaSetValues(locbar_, XmNtopWidget, toolarea_, (char*)0);
+    } else {
+        XtUnmanageChild(toolarea_);
+        XtVaSetValues(locbar_, XmNtopWidget, menubar_, (char*)0);
+    }
+    XmToggleButtonSetState(toolbar_w_, on, False);
+}
+
+/* The viewer's buttons while it is in the window, else the browser's;
+ * what can be pressed now. */
+void App::update_tools()
+{
+    if (!browse_bar_ || !list_)
+        return;
+    bool viewing = viewer_ && viewer_->active() && XtIsManaged(viewer_box_);
+    if (viewing != (XtIsManaged(view_bar_->widget()) != False)) {
+        XtUnmanageChild(viewing ? browse_bar_->widget() : view_bar_->widget());
+        XtManageChild(viewing ? view_bar_->widget() : browse_bar_->widget());
+    }
+    ttr::Str parent, name;
+    browse_bar_->set_sensitive(CMD_BACK, !back_.empty());
+    browse_bar_->set_sensitive(CMD_FORWARD, !forward_.empty());
+    browse_bar_->set_sensitive(CMD_UP, parent_of(dir_.c_str(), &parent, &name));
+    browse_bar_->set_sensitive(CMD_PASTE, !clip_.empty());
+    browse_bar_->set_on(CMD_DETAILS, list_->mode() == VIEW_DETAILS);
+    browse_bar_->set_on(CMD_THUMBNAILS, list_->mode() == VIEW_THUMBS);
+}
+
+void App::tool(int id)
+{
+    if (id >= TOOL_VIEWER) {
+        viewer_->action((Viewer::Action)(id - TOOL_VIEWER));
+        return;
+    }
+    command((Command)id);
+    /* The keys stay with the list (the buttons take no focus, but a
+     * command may have moved it). */
+    if (!viewer_->active() && id != CMD_SETTINGS)
+        XmProcessTraversal(list_->canvas(), XmTRAVERSE_CURRENT);
+}
+
+/* A button's tip in the status bar's first field while the pointer is on
+ * it; what was there comes back, unless something else was written
+ * meanwhile. */
+void App::tool_hint(const char* text)
+{
+    Widget w = status_[0];
+    if (text) {
+        if (!hint_saved_)
+            XtVaGetValues(w, XmNlabelString, &hint_saved_, (char*)0);
+        set_label(w, text);
+        hint_text_ = text;
+        return;
+    }
+    if (!hint_saved_)
+        return;
+    XmString now = 0;
+    XtVaGetValues(w, XmNlabelString, &now, (char*)0);
+    XmString was = XmStringCreateLocalized((char*)hint_text_.c_str());
+    if (now && XmStringCompare(now, was))
+        XtVaSetValues(w, XmNlabelString, hint_saved_, (char*)0);
+    XmStringFree(was);
+    if (now)
+        XmStringFree(now);
+    XmStringFree(hint_saved_);
+    hint_saved_ = 0;
+}
+
+const char* App::theme_name() const
+{
+    return !opt_.prefs.ui_theme.empty() ? opt_.prefs.ui_theme.c_str() : tx::ttr_theme();
+}
+
+/* A new UI theme on the widgets there are: Motif's in place, the list and
+ * the toolbars drawn again. */
+void App::recolor(const char* theme)
+{
+    th::Theme t;
+    th::find_theme(theme && *theme ? theme : tx::ttr_theme(), &t);
+    XrmDatabase db = XtDatabase(XtDisplay(top_));
+    th::apply_theme(&db, t);
+    /* Every widget: the page area of a dialog is a clip window, a kind of
+     * drawing area. The list's and the images' own colours go back on
+     * after. */
+    th::recolor(top_, t, 0);
+    /* The chosen dock tab: the background's select shade, as at start. */
+    Pixel bg = 0, sel = 0;
+    XtVaGetValues(form_, XmNbackground, &bg, (char*)0);
+    XmGetColors(XtScreen(form_), DefaultColormapOfScreen(XtScreen(form_)), bg, 0, 0, 0, &sel);
+    docks_->set_tab_fill(sel);
+    list_->set_colors(list_colors());
+    browse_bar_->recolor();
+    view_bar_->recolor();
+    if (preview_) {
+        XtVaGetValues(XtParent(preview_->widget()), XmNbackground, &bg, (char*)0);
+        preview_->set_background(tx::pixel_rgb(XtDisplay(top_), XtScreen(top_), bg));
+    }
+}
+
+Prefs App::prefs() const
+{
+    Prefs p = opt_.prefs;
+    p.thumbnails = list_->mode() == VIEW_THUMBS;
+    p.thumb_size = list_->thumb_size();
+    p.sort_key = (int)list_->sort_key();
+    p.sort_reverse = list_->sort_reverse();
+    p.show_hidden = show_hidden_;
+    p.toolbar = XtIsManaged(toolarea_) != False;
+    return p;
+}
+
+void App::set_prefs(const Prefs& n)
+{
+    Prefs o = prefs();
+    opt_.prefs = n;
+    if (n.sort_key != o.sort_key || n.sort_reverse != o.sort_reverse)
+        list_->sort_by((SortKey)(n.sort_key >= 0 && n.sort_key < SORT_COUNT ? n.sort_key : 0),
+                       n.sort_reverse);
+    if (n.thumbnails != o.thumbnails || n.thumb_size != o.thumb_size)
+        list_->set_mode(n.thumbnails ? VIEW_THUMBS : VIEW_DETAILS, n.thumb_size);
+    if (n.toolbar != o.toolbar)
+        show_toolbar(n.toolbar);
+    if (strcmp(n.list_font.c_str(), o.list_font.c_str()) != 0)
+        list_->set_font(n.list_font.c_str());
+    if (n.viewer_bg != o.viewer_bg)
+        viewer_->set_background(n.viewer_bg);
+    if (n.enlarge != o.enlarge)
+        viewer_->set_enlarge(n.enlarge);
+    if (n.cache_mb != o.cache_mb)
+        cache_mb_ = n.cache_mb > 0 ? n.cache_mb : automatic_cache_mb();
+    if (strcmp(n.ui_theme.c_str(), o.ui_theme.c_str()) != 0)
+        recolor(n.ui_theme.c_str());
+    bool refresh = false;
+    if (n.auto_rotate != o.auto_rotate) {
+        /* The decodes there are were turned (or not): read again. */
+        loader_.set_auto_rotate(n.auto_rotate);
+        refresh = true;
+    }
+    if (n.show_hidden != o.show_hidden) {
+        show_hidden_ = n.show_hidden;
+        XmToggleButtonSetState(hidden_w_, show_hidden_, False);
+        tree_->set_show_hidden(show_hidden_);
+        refresh = true;
+    }
+    save_settings();
+    update_tools();
+    if (refresh)
+        command(CMD_REFRESH);
+    else
+        schedule_wants();
+}
+
 void App::save_settings()
 {
     ttr::SettingsFile f;
@@ -1891,6 +2177,26 @@ void App::save_settings()
     f.set("viewMode", list_->mode() == VIEW_THUMBS ? "thumbnails" : "details");
     sprintf(v, "%d", list_->thumb_size());
     f.set("thumbnailSize", v);
+    f.set("toolbar", XtIsManaged(toolarea_) ? "true" : "false");
+    if (!dir_.empty())
+        f.set("lastFolder", dir_.c_str());
+    /* The rest of Tools > Settings: removed where they are the default,
+     * so X resources apply again. */
+    const Prefs& p = opt_.prefs;
+    Prefs d;
+    put(&f, "startFolder", p.start_folder.c_str(), d.start_folder.c_str());
+    put(&f, "listFont", p.list_font.c_str(), d.list_font.c_str());
+    sprintf(v, "#%06lx", p.viewer_bg & 0xffffff);
+    put(&f, "viewerBackground", v, "#000000");
+    put(&f, "enlargeSmall", p.enlarge ? "true" : "false", "false");
+    put(&f, "autoRotate", p.auto_rotate ? "true" : "false", "true");
+    put(&f, "renderer", p.renderer.c_str(), d.renderer.c_str());
+    sprintf(v, "%d", p.cache_mb);
+    put(&f, "cacheMegabytes", v, "0");
+    sprintf(v, "%d", p.texture_mb);
+    put(&f, "textureMegabytes", v, "0");
+    put(&f, "uiScale", p.ui_scale.c_str(), d.ui_scale.c_str());
+    put(&f, "uiTheme", p.ui_theme.c_str(), d.ui_theme.c_str());
     f.save(path.c_str());
 }
 

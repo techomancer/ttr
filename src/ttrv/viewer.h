@@ -43,6 +43,21 @@ public:
 
 class Viewer : public ImageViewHost {
 public:
+    /* What the toolbar does (the keys do the same). */
+    enum Action {
+        V_PREVIOUS,
+        V_NEXT,
+        V_ZOOM_IN,
+        V_ZOOM_OUT,
+        V_ACTUAL,       /* 1:1 */
+        V_FIT,
+        V_TURN_LEFT,
+        V_TURN_RIGHT,
+        V_FULLSCREEN,   /* toggles */
+        V_INFO,         /* the overlay, toggles */
+        V_CLOSE         /* back to the browser */
+    };
+
     /* box: where the viewer goes in the main window (managed by the
      * host); top: the application's shell (for the full-screen one). */
     Viewer(Widget box, Widget top, ViewerHost* host);
@@ -57,6 +72,11 @@ public:
     void reset(int i);
     void close();
     void set_fullscreen(bool on);
+    void action(Action a);
+    /* The colour around the image (0xRRGGBB). */
+    void set_background(unsigned long rgb);
+    /* Fit enlarges images smaller than the window (else they stay 1:1). */
+    void set_enlarge(bool on);
     /* How the viewer draws ("soft", the GL board), 0 before it has. */
     const char* renderer() const { return view()->renderer(); }
 
@@ -104,6 +124,7 @@ private:
     double cx_, cy_;            /* the image point in the window's centre */
     int rot_;                   /* quarter turns clockwise */
     bool overlay_;
+    bool enlarge_;
     unsigned long bg_;
     const ti::Image* rot_src_;  /* rot_img_ is rot_src_ turned rot_q_ */
     int rot_q_;

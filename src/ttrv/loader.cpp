@@ -548,8 +548,9 @@ void Loader::run_thumb_decode(Job* j)
     j->data = 0;
     if (!ok)
         return;
-    /* Thumbnails are saved upright, as other programs save them. */
-    if (!j->cached_thumb && rotate_) {
+    /* Thumbnails are upright whatever autoRotate says: other programs
+     * read them from the shared cache, and make theirs upright. */
+    if (!j->cached_thumb) {
         upright(&im, r->exif);
         upright_size(&info, r->exif);
     }

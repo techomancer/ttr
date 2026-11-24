@@ -37,7 +37,7 @@ Xt and Motif are still touched only by the main thread.
 ```
 +--------------------------------------------------------------------+
 | File  Edit  View  Go  Tools  Help                                  |
-| [<-][->][Up][Refresh] | [Details][Thumbs] | [View][Full] | [Zoom]  |
+| <- -> Up Refresh | Details Thumbs | View Full | Cut Copy Paste Del | Set |
 | Location: [ /home/me/pics/2001.zip/uzip://trip                  v] |
 +-------------------+------------------------------------------------+
 | Folders           | Files                                          |
@@ -56,6 +56,19 @@ Xt and Motif are still touched only by the main thread.
 +--------------------------------------------------------------------+
 ```
 
+- **Toolbar** (as built, 2026-11-24): Windows 2000's flat buttons that
+  raise under the pointer (`tx/toolbar`, shared by every ttr program
+  that wants one). Their icons are 16 pixel pixel art drawn by
+  `tools/toolicons.py` into `data/icons/tool/*.svg`, rendered at the UI
+  scale in multiples of 16 so they stay sharp, on the buttons' own
+  colour, with a greyed copy for a button that cannot be pressed (Back
+  with no history, Paste with nothing copied). Details and Thumbnails are
+  toggles that show the view. While the viewer is in the window the
+  toolbar is the viewer's: browse, previous, next, zoom in and out, 1:1,
+  fit, turn left and right, full screen, information, delete. A
+  button's tip (its name and key) shows in the status bar while the
+  pointer is on it, and as a tool tip on Motif 2.3. View > Toolbar hides
+  it.
 - **Location bar** on top: the current folder as text, editable; Enter
   goes there. Its drop-down holds the recent folders.
 - **Panes:** Files is the centre. Folders, Preview and Information are
@@ -374,6 +387,27 @@ line), view mode and thumbnail size, sort, the cache budgets, the
 renderer, enlarge small images in fit (off), the background colour of
 the viewer, and the start folder (last one, or a fixed one).
 
+As built (2026-11-24): `src/ttrv/settingsdlg`, on `tx::PagedDialog` as
+ttrt's, in four pages:
+
+| Page | Settings (X resource) | Applies |
+|---|---|---|
+| Browser | start in (`startFolder`: "" the current folder, `last`, or a folder; `lastFolder` is saved with every save and on exit), view (`viewMode`), thumbnail size (`thumbnailSize`), sort (`sortKey`, `sortReverse`), hidden files (`showHidden`), the list's font (`listFont`, tx's font chooser), toolbar (`toolbar`) | at once |
+| Viewer | background (`viewerBackground`, ttrt's colour picker), enlarge small images (`enlargeSmall`), EXIF orientation (`autoRotate`; the disk thumbnails are upright either way, as the spec's other users make them) | at once |
+| Viewer | renderer (`renderer`) | next start |
+| Memory | decoded images (`cacheMegabytes`, 0 automatic) | at once |
+| Memory | textures (`textureMegabytes`) | next start |
+| Appearance | UI theme (`uiTheme`: th's recolouring in place, then the list, the toolbars and the dock tabs drawn again) | at once |
+| Appearance | UI scale (`uiScale`) | next start |
+
+`Prefs` (`src/ttrv/prefs.h`) carries them between main, the App and the
+dialog. What the dialog leaves at its default is removed from the file,
+so `TTRv*name` in X resources applies again. The window manager's close
+is File > Exit, so the last folder is saved then too. The dialog's page
+area is a scrolled window's clip window, a kind of XmDrawingArea, so the
+theme recolours every widget and ttrv's own drawing areas (the list, the
+image views) get their colours back after.
+
 ## 8. Milestones
 
 1. **Groundwork.** Move `Docks` to `tx/`, the visual and XImage code to
@@ -394,6 +428,9 @@ the viewer, and the start folder (last one, or a fixed one).
 7. **libraw** on Linux; file operations (rename, delete, copy, move);
    the IRIX tardist and desktop icon. Done 2026-11-19 (sections 2.4 and
    6; `ttr.sw.viewer` in the tardist, `data/icons/ttrv.svg`).
+8. **Toolbar and Settings.** The toolbar's icons (`tx/toolbar`,
+   `data/icons/tool/`), the viewer's toolbar, Tools > Settings. Done
+   2026-11-24 (sections 1 and 7).
 
 Each milestone is tested on Linux, on the Indy guest (8-bit and 24-bit
 visuals, one CPU), and from milestone 3 on the Octane (VPro, two CPUs)

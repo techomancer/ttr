@@ -5,6 +5,8 @@
  *
  * A folder opens in the browser; an image opens in the viewer (full
  * screen with -fullscreen), its folder behind it. Archives are folders.
+ * Without one: the folder Tools > Settings says (startFolder), else the
+ * current one.
  */
 #include "app.h"
 
@@ -20,14 +22,16 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <Xm/Xm.h>
 
 namespace {
 
 struct Resources {
     String layout, list_font, ui_scale, ui_theme, image_visual, view_mode, renderer;
+    String start_folder, last_folder, viewer_bg;
     int sort_key, cache_mb, thumb_size, texture_mb;
-    Boolean sort_reverse, show_hidden, fullscreen, auto_rotate;
+    Boolean sort_reverse, show_hidden, fullscreen, auto_rotate, toolbar, enlarge;
 };
 
 #define ROFF(f) XtOffsetOf(Resources, f)
@@ -60,8 +64,21 @@ XtResource k_resources[] = {
     RBOOL("sortReverse", "SortReverse", sort_reverse, "false"),
     RBOOL("showHidden", "ShowHidden", show_hidden, "false"),
     RBOOL("fullScreen", "FullScreen", fullscreen, "false"),
-    RBOOL("autoRotate", "AutoRotate", auto_rotate, "true")
+    RBOOL("autoRotate", "AutoRotate", auto_rotate, "true"),
+    RSTR("startFolder", "StartFolder", start_folder, ""),
+    RSTR("lastFolder", "LastFolder", last_folder, ""),
+    RSTR("viewerBackground", "ViewerBackground", viewer_bg, "#000000"),
+    RBOOL("toolbar", "Toolbar", toolbar, "true"),
+    RBOOL("enlargeSmall", "EnlargeSmall", enlarge, "false")
 };
+
+/* A folder there is (local: archives and the like are checked when they
+ * are listed). */
+bool is_folder(const char* path)
+{
+    struct stat st;
+    return path && *path == '/' && stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
 #undef RSTR
 #undef RINT
 #undef RBOOL
@@ -143,6 +160,21 @@ int main(int argc, char** argv)
         size_t l = strlen(start);
         while (l > 1 && start[l - 1] == '/')
             start[--l] = 0;
+    } else if (res.start_folder && strcmp(res.start_folder, "last") == 0) {
+        /* Gone since: the current folder. An archive's is checked when
+         * it is listed. */
+        const char* last = res.last_folder;
+        if (last && (is_folder(last) || (*last == '/' && strstr(last, "://"))))
+            snprintf(start, sizeof(start), "%s", last);
+    } else if (res.start_folder && *res.start_folder) {
+        /* "~/pics" is in the home folder. */
+        const char* home = getenv("HOME");
+        if (res.start_folder[0] == '~' && home)
+            snprintf(start, sizeof(start), "%s%s", home, res.start_folder + 1);
+        else
+            snprintf(start, sizeof(start), "%s", res.start_folder);
+        if (!is_folder(start))
+            start[0] = 0;
     }
 
     ttrv::ImageView::set_visual_choice(res.image_visual);
@@ -150,15 +182,25 @@ int main(int argc, char** argv)
     ttrv::Options o;
     o.start = start;
     o.layout = res.layout ? res.layout : "";
-    o.list_font = res.list_font ? res.list_font : "";
-    o.sort_key = res.sort_key;
-    o.sort_reverse = res.sort_reverse != False;
-    o.show_hidden = res.show_hidden != False;
-    o.cache_mb = res.cache_mb;
     o.fullscreen = res.fullscreen != False;
-    o.auto_rotate = res.auto_rotate != False;
-    o.thumbnails = res.view_mode && strcmp(res.view_mode, "thumbnails") == 0;
-    o.thumb_size = res.thumb_size;
+    ttrv::Prefs& p = o.prefs;
+    p.start_folder = res.start_folder ? res.start_folder : "";
+    p.list_font = res.list_font ? res.list_font : "";
+    p.sort_key = res.sort_key;
+    p.sort_reverse = res.sort_reverse != False;
+    p.show_hidden = res.show_hidden != False;
+    p.cache_mb = res.cache_mb > 0 ? res.cache_mb : 0;
+    p.texture_mb = res.texture_mb > 0 ? res.texture_mb : 0;
+    p.auto_rotate = res.auto_rotate != False;
+    p.thumbnails = res.view_mode && strcmp(res.view_mode, "thumbnails") == 0;
+    p.thumb_size = res.thumb_size;
+    p.toolbar = res.toolbar != False;
+    p.enlarge = res.enlarge != False;
+    p.renderer = res.renderer && *res.renderer ? res.renderer : "auto";
+    p.ui_scale = res.ui_scale ? res.ui_scale : "";
+    p.ui_theme = res.ui_theme ? res.ui_theme : "";
+    if (!ttrv::parse_rgb(res.viewer_bg, &p.viewer_bg))
+        p.viewer_bg = 0x000000;
     XtVaSetValues(top, XmNtitle, "ttrv", XmNiconName, "ttrv", (char*)0);
     ttrv::App* app = new ttrv::App(top, o);
     XtRealizeWidget(top);

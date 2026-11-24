@@ -370,9 +370,12 @@ TX_OBJS = $(B)/tx_appicon.o \
 	$(B)/tx_dock.o \
 	$(B)/tx_fontchooser.o \
 	$(B)/tx_pages.o \
+	$(B)/tx_pixmap.o \
 	$(B)/tx_scale.o \
+	$(B)/tx_toolbar.o \
 	$(B)/tx_ttr.o
-TX_H = tx/appicon.h tx/dock.h tx/fontchooser.h tx/dialog.h tx/pages.h tx/scale.h tx/ttr.h src/core/str.h src/core/vector.h
+TX_H = tx/appicon.h tx/dock.h tx/fontchooser.h tx/dialog.h tx/pages.h tx/pixmap.h tx/scale.h \
+	tx/toolbar.h tx/ttr.h src/core/str.h src/core/vector.h
 
 $(B)/libtx.a: $(TX_OBJS)
 	rm -f $@
@@ -390,6 +393,10 @@ $(B)/tx_ttr.o: $(B)/.dir tx/ttr.cpp $(TX_H) src/core/scale.h src/core/settings.h
 	$(COMPILE) -c tx/ttr.cpp -o $@
 $(B)/tx_appicon.o: $(B)/.dir tx/appicon.cpp $(TX_H) src/x11/svg.h src/core/port.h
 	$(COMPILE) -c tx/appicon.cpp -o $@
+$(B)/tx_pixmap.o: $(B)/.dir tx/pixmap.cpp $(TX_H) src/core/port.h
+	$(COMPILE) -c tx/pixmap.cpp -o $@
+$(B)/tx_toolbar.o: $(B)/.dir tx/toolbar.cpp $(TX_H) src/x11/svg.h src/core/port.h src/core/scale.h
+	$(COMPILE) -c tx/toolbar.cpp -o $@
 
 # The programs' icons (data/icons/) built in as C strings, for
 # tx::set_app_icon: $(B)/icon_<name>.h defines k_icon_<name>.
@@ -405,6 +412,25 @@ $(B)/icon_ttrv.h: $(B)/.dir data/icons/ttrv.svg
 	{ echo 'static const char k_icon_ttrv[] ='; \
 	  sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/' data/icons/ttrv.svg; \
 	  echo ';'; } > $@
+
+# The toolbar icons (data/icons/tool/, drawn by tools/toolicons.py) as
+# C strings: $(B)/icons_tool.h defines k_tool_<name> for each.
+TOOL_ICONS = data/icons/tool/actual.svg data/icons/tool/back.svg data/icons/tool/copy.svg \
+	data/icons/tool/cut.svg data/icons/tool/delete.svg data/icons/tool/details.svg \
+	data/icons/tool/fit.svg data/icons/tool/forward.svg data/icons/tool/fullscreen.svg \
+	data/icons/tool/info.svg data/icons/tool/next.svg data/icons/tool/paste.svg \
+	data/icons/tool/previous.svg data/icons/tool/refresh.svg data/icons/tool/rotleft.svg \
+	data/icons/tool/rotright.svg data/icons/tool/settings.svg data/icons/tool/thumbnails.svg \
+	data/icons/tool/up.svg data/icons/tool/view.svg data/icons/tool/zoomin.svg \
+	data/icons/tool/zoomout.svg
+$(B)/icons_tool.h: $(B)/.dir $(TOOL_ICONS)
+	rm -f $@
+	for f in $(TOOL_ICONS); do \
+	  n=`basename $$f .svg`; \
+	  { echo "static const char k_tool_$$n[] ="; \
+	    sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/' $$f; \
+	    echo ';'; } >> $@; \
+	done
 
 # tx_demo shows the font chooser (needs a display).
 $(B)/tx_demo: $(B)/tx_demo.o $(B)/libtx.a $(B)/core_str.o
@@ -929,14 +955,19 @@ TTRV_OBJS = $(B)/ttrv_main.o \
 	$(B)/ttrv_loader.o \
 	$(B)/ttrv_pixels.o \
 	$(B)/ttrv_render.o \
+	$(B)/ttrv_settingsdlg.o \
 	$(B)/ttrv_thumbs.o \
 	$(B)/ttrv_viewer.o \
 	$(B)/x11_svg.o \
+	$(B)/core_color.o \
 	$(B)/core_scale.o \
 	$(B)/core_settings.o \
-	$(B)/core_str.o
+	$(B)/core_str.o \
+	$(B)/core_text.o \
+	$(B)/core_theme.o \
+	$(B)/shell_colorpicker.o
 TTRV_H = src/ttrv/app.h src/ttrv/filelist.h src/ttrv/fileops.h src/ttrv/folders.h src/ttrv/glpaint.h \
-	src/ttrv/imageview.h \
+	src/ttrv/imageview.h src/ttrv/prefs.h src/ttrv/settingsdlg.h \
 	src/ttrv/loader.h src/ttrv/pixels.h src/ttrv/render.h src/ttrv/thumbs.h src/ttrv/viewer.h \
 	$(TF_H) $(TI_H) $(TW_H) $(TX_H) $(TH_H) \
 	src/core/settings.h src/core/str.h src/core/vector.h
@@ -951,8 +982,10 @@ $(B)/ttrv: $(TTRV_OBJS) $(B)/ti_raw.o $(B)/libtx.a $(B)/libth.a $(B)/libtw.a $(B
 
 $(B)/ttrv_main.o: $(B)/.dir src/ttrv/main.cpp $(TTRV_H) $(B)/icon_ttrv.h
 	$(COMPILE) -I$(B) -c src/ttrv/main.cpp -o $@
-$(B)/ttrv_app.o: $(B)/.dir src/ttrv/app.cpp $(TTRV_H)
-	$(COMPILE) -c src/ttrv/app.cpp -o $@
+$(B)/ttrv_app.o: $(B)/.dir src/ttrv/app.cpp $(TTRV_H) $(B)/icons_tool.h
+	$(COMPILE) -I$(B) -c src/ttrv/app.cpp -o $@
+$(B)/ttrv_settingsdlg.o: $(B)/.dir src/ttrv/settingsdlg.cpp $(TTRV_H) src/shell/colorpicker.h
+	$(COMPILE) -c src/ttrv/settingsdlg.cpp -o $@
 $(B)/ttrv_filelist.o: $(B)/.dir src/ttrv/filelist.cpp $(TTRV_H)
 	$(COMPILE) -c src/ttrv/filelist.cpp -o $@
 $(B)/ttrv_fileops.o: $(B)/.dir src/ttrv/fileops.cpp $(TTRV_H)

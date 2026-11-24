@@ -113,3 +113,29 @@ taskbar, EWMH window managers) and a 48 pixel icon pixmap with a mask in
 `WM_HINTS`, which mwm and 4Dwm show for a minimized window. On a screen
 with a colormap (8 bit IRIX) the pixmap's few colours are allocated in
 the default colormap.
+
+## Toolbars (`tx/toolbar.h`, `tx/pixmap.h`)
+
+A toolbar as Windows 2000 has it: flat buttons in a row that raise
+under the pointer, separators between groups, and toggles (XmToggleButton
+without an indicator) that stay pressed while on. A flat button keeps its
+shadow thickness and paints its shadows in its own colour, so raising one
+moves nothing. The program says what a toggle shows (`set_on`); a click
+only asks.
+
+The icons are SVG text drawn on a 16 pixel grid with rectangles
+(`data/icons/tool/`, drawn by `tools/toolicons.py`, which adds the
+outlines), built into the program as C strings like the program icons.
+They are rendered at 16 times the UI scale rounded to a whole number
+(16, 32 or 48 pixels), so every square of the pixel art stays whole,
+onto the button's own colour, with a greyed copy as the insensitive
+pixmap. A theme change draws them again (`recolor`).
+
+A button's tip goes to the program while the pointer is on it (ttrv puts
+it in its status bar) and is also the button's tool tip where Motif has
+them (2.3; IRIX's 2.1 has not).
+
+`tx/pixmap` turns 0xRRGGBB into pixels and pixmaps on any visual: by the
+masks on true colour, and on a colormap screen by allocating each colour
+once, or taking the nearest one the colormap has when it is full. The
+program icons use it too.

@@ -13,9 +13,11 @@
 #include "folders.h"
 #include "imageview.h"
 #include "loader.h"
+#include "prefs.h"
 #include "viewer.h"
 
 #include "../../tx/dock.h"
+#include "../../tx/toolbar.h"
 #include "core/str.h"
 #include "core/vector.h"
 
@@ -26,21 +28,9 @@ namespace ttrv {
 struct Options {
     const char* start;          /* the folder (or a file in it) to open */
     const char* layout;         /* the docks; "" for the default */
-    const char* list_font;
-    int sort_key;
-    bool thumbnails;            /* the thumbnail grid, not the details */
-    int thumb_size;
-    bool sort_reverse;
-    bool show_hidden;
-    int cache_mb;               /* decoded images; 0: a quarter of memory */
     bool fullscreen;            /* an image to start with: full screen */
-    bool auto_rotate;           /* EXIF orientation */
-    Options()
-        : start(""), layout(""), list_font(""), sort_key(0), thumbnails(false), thumb_size(128),
-          sort_reverse(false),
-          show_hidden(false), cache_mb(0), fullscreen(false), auto_rotate(true)
-    {
-    }
+    Prefs prefs;
+    Options() : start(""), layout(""), fullscreen(false) {}
 };
 
 enum Command {
@@ -74,11 +64,19 @@ enum Command {
     CMD_COPY,
     CMD_PASTE,
     CMD_NEW_FOLDER,
+    CMD_VIEW,           /* the file under the cursor in the viewer */
+    CMD_FULLSCREEN,     /* ... full screen */
+    CMD_TOOLBAR,
+    CMD_SETTINGS,
     CMD_ABOUT,
     CMD_EXIT
 };
 
+class SettingsDialog;
+
 ttr::Str settings_path();
+/* The decoded images' budget, MB, when cacheMegabytes is 0. */
+int automatic_cache_megabytes();
 
 class App : public LoaderClient,
             public FileListHost,
@@ -125,7 +123,14 @@ public:
     void drop_pane(tx::Pane* p);
     void layout_changed();
 
+    /* Tools > Settings: the settings in effect, and new ones to apply
+     * and save. */
+    Prefs prefs() const;
+    void set_prefs(const Prefs& p);
+
     /* Callbacks (public for the C trampolines). */
+    void tool(int id);
+    void tool_hint(const char* text);
     void loader_ready();
     void location_entered();
     void wants_timer();
@@ -148,6 +153,10 @@ private:
 
     void build_menus();
     void build_toolbar();
+    void show_toolbar(bool on);
+    void update_tools();
+    void recolor(const char* theme);
+    const char* theme_name() const;
     void build_status();
     void fill_list(const Result* r);
     void update_wants();
@@ -181,7 +190,13 @@ private:
     void cmd_paste();
     void cmd_new_folder();
 
-    Widget top_, form_, menubar_, toolbar_, locbar_, location_, body_;
+    Widget top_, form_, menubar_, toolarea_, locbar_, location_, body_;
+    tx::Toolbar* browse_bar_;       /* the browser's buttons */
+    tx::Toolbar* view_bar_;         /* the viewer's, while it is in the window */
+    Widget hidden_w_, toolbar_w_;   /* View > Hidden Files, View > Toolbar */
+    XmString hint_saved_;           /* the status text a tool tip covers */
+    ttr::Str hint_text_;
+    SettingsDialog* settings_;
     Widget status_[4];
     Widget info_;                   /* the information pane's text */
     tx::Docks* docks_;
@@ -213,6 +228,7 @@ private:
     ttr::Vector<Cached*> thumbs_;   /* their own budget: stepping never pushes them out */
     unsigned long thumb_bytes_;
     unsigned long cache_bytes_, use_clock_;
+    int cache_mb_;                  /* the budget in effect: opt_'s, or automatic */
     bool show_hidden_;
     int vis_first_, vis_last_;
     Ops ops_;
