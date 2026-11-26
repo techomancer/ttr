@@ -23,7 +23,7 @@ disk image, own control socket, so both can run at once.
 | tl and tp tests on IRIX | `tools/irix-test.sh` builds `build-irix/tl_test` and `build-irix/tp_test` (with `TP_SYS=build-irix/tp_sys_irix.o`), copies them to `/tmp` and runs both |
 | Disassembly | `spimdisasm elfObjDisasm BIN OUT --abi N32 --arch-level MIPS3 --compiler IDO --split-functions OUT/funcs --dyn-syms`, then m2c's `irixn32` branch (`python3 m2c.py -t mips-ido-c++ FUNC.s`) on single functions; export the branch with `git -C ~/gits/m2c archive github/irixn32` rather than switching the checkout. xwsh's output is in `ignore/xwsh/` |
 | Monitor | `tools/mon.py "status" "cpu regs"` (iris monitor on 127.0.0.1:8889; `help` lists commands) |
-| Screenshot | `xwd -root -display localhost:100 -silent \| magick xwd:- shot.png` (through X: correct colours for the 8-bit desktop; a window in the 24-bit TrueColor visual, such as ttrv's image views, comes out with red and blue swapped in a root capture, so capture it by its id: `xwd -id WIN`, the id from `xwininfo -root -tree` and its Depth: 24). `tools/irix-shot.sh` (monitor `rex fbdump`) composes 8-bit colormap mode wrongly (everything dark blue); use its `ci.png` for structure only |
+| Screenshot | `tools/irix-shot.sh [out.png]`: the iris monitor's `screen shot`, the same compositor as the emulator window, so it is what the display shows: every visual decoded (8-bit desktop, 12/24-bit TrueColor and DirectColor windows), with the guest's gamma 1.7 applied (a drawn 0x80 shows as 0xAA). For the pixel values X stored, read the window back: `xwd -id WIN -display localhost:100` (id from `xwininfo -root -tree`). Avoid `xwd -root`: host xwd's multi-visual composition swaps red and blue in 24-bit TrueColor windows (ttrv's image views). Known iris bug (2026-11-26, `ignore/notes/iris-8bit-rgb-fill.md`): solid fills in 8-bit TrueColor windows store only the red component |
 | Guest X server from the host | `ignore/iris.toml` forwards host port 6100 to the guest's 6000, so `DISPLAY=localhost:100` on the host is the Indy's Xsgi. After each boot run `tools/irix-sh.py run '/usr/bin/X11/xhost +'` once the desktop is up. Linux builds (ttrt) can then be tested on the real 8-bit Xsgi without touching the host desktop |
 | Typing, clicking, resizing | `build/xtype -d localhost:100 @x,y 'text' +Return +shift+Prior %900x560` (`tools/xtype.c`, XTest: click at root x,y (`@x,y,3` button 3, `^@x,y,3` with Ctrl held), type text, press keys, resize the focused top-level window). Build: `cc -o build/xtype tools/xtype.c -lXtst -lXext -lX11`. 4Dwm is click-to-type: click into a window before typing |
 
@@ -106,8 +106,8 @@ Start long-running X clients with `nohup cmd &`: a plain background job
 of the telnet session gets SIGHUP when the session ends (ttrt did).
 
 Xsgi runs an 8-bit PseudoColor default visual (`-pseudomap 4sight`).
-The "dark blue screen" seen in early ttr screenshots was the fbdump
-screenshot path, not ttr: take screenshots with `xwd` (above).
+The "dark blue screen" seen in early ttr screenshots was the old
+`rex fbdump` path, not ttr; `tools/irix-shot.sh` now uses `screen shot`.
 
 The X session may have a screen saver; `/usr/bin/X11/xset s off` once
 after login if probes read black.
