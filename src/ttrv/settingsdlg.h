@@ -62,6 +62,7 @@ private:
 
     Widget start_w_, folder_w_;
     Widget view_w_, size_w_, sort_w_, reverse_w_, hidden_w_, toolbar_w_;
+    Widget maximized_w_, watch_w_;
     tx::FontChooser* font_;
     unsigned long bg_;
     Widget swatch_, bg_default_;

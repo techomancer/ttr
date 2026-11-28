@@ -102,6 +102,10 @@ public:
     SortKey sort_key() const { return key_; }
     bool sort_reverse() const { return reverse_; }
     void visible(int* first, int* last) const;
+    /* The first line shown (a row, or a row of cells); set before
+     * rows_changed, which keeps it where the cursor stays in view. */
+    int top() const { return top_; }
+    void set_top(int line) { top_ = line < 0 ? 0 : line; }
     int marked_count() const;
 
     void set_colors(const ListColors& c);

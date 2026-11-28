@@ -134,6 +134,7 @@ public:
     void loader_ready();
     void location_entered();
     void wants_timer();
+    void watch_timer();
 
 private:
     App(const App&);
@@ -177,6 +178,11 @@ private:
     void take_exif(Row* row, const Result* r);
     void view(int row, bool fullscreen);
     void folder_listed(const Result* r);
+    /* Watching the folder shown (section 2.5): read again, quietly, when
+     * it or a file in view changed. */
+    void listing_started(const char* path);
+    bool folder_changed();
+    void refresh_quiet();
     /* File operations (section 2.4). */
     bool file_key(XKeyEvent* ev);
     bool read_only(const char* what);
@@ -215,6 +221,13 @@ private:
     Loader loader_;
     XtInputId input_;
     XtIntervalId wants_timer_;
+    XtIntervalId watch_timer_;
+    tf::Stat dir_st_, pending_st_;  /* the folder shown, and the one being read, at reading */
+    ttr::Str pending_path_;
+    bool dir_st_ok_, pending_ok_;
+    long pending_time_;
+    bool watch_recheck_;            /* it changed the second it was read: once more */
+    bool quiet_;                    /* this listing is the watch's: keep marks, scroll */
 
     Options opt_;
     ttr::Str layout_;

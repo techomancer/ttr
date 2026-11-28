@@ -83,7 +83,7 @@ void middle(const char* s, char* out, size_t n, size_t keep)
 } /* namespace */
 
 Ops::Ops(Widget top)
-    : top_(top), answer_(-1), p_what_(0), p_from_(0), p_to_(0), p_bar_(0), p_count_(0)
+    : top_(top), answer_(-1), depth_(0), p_what_(0), p_from_(0), p_to_(0), p_bar_(0), p_count_(0)
 {
     g_ops = this;
 }
@@ -95,8 +95,10 @@ int Ops::wait(Widget dlg)
     tx::fixed_size(dlg);
     XtManageChild(dlg);
     XtAppContext ctx = XtWidgetToApplicationContext(top_);
+    depth_++;
     while (answer_ < 0 && XtIsManaged(dlg))
         XtAppProcessEvent(ctx, XtIMAll);
+    depth_--;
     return answer_;
 }
 
@@ -272,6 +274,7 @@ bool Ops::run(tf::Job& job, const char* title)
     Widget d = 0;
     double start = now(), drawn = 0;
     answer_ = -1;
+    depth_++;
     for (;;) {
         tf::Job::State st = job.step(50);
         if (st == tf::Job::DONE || st == tf::Job::ABORTED)
@@ -339,6 +342,7 @@ bool Ops::run(tf::Job& job, const char* title)
     if (d)
         XtDestroyWidget(XtParent(d));
     p_what_ = p_from_ = p_to_ = p_bar_ = p_count_ = 0;
+    depth_--;
     if (job.failures() > 0) {
         char b[100];
         snprintf(b, sizeof(b), "%d file%s skipped.", job.failures(), job.failures() == 1 ? "" : "s");

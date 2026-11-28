@@ -1109,7 +1109,22 @@ ttrv -renderer soft .   # the viewer without OpenGL (auto, gl or soft)
 
 Without a folder or an image, ttrv opens the current folder, or the one
 Tools > Settings > Browser > Start in says: the last folder ttrv showed,
-or a folder of your choice.
+or a folder of your choice. A folder opens with the cursor on its first
+image, so the preview shows it straight away.
+
+ttrv starts maximized. Untick Settings > Browser > At start: Maximized to
+start at the size the window had when you last closed it instead;
+`-geometry` on the command line wins over both. Under window managers
+without EWMH (mwm, 4Dwm), "maximized" means a window that fills the
+screen.
+
+ttrv keeps the folder it shows up to date: files that are added, removed
+or renamed, and images saved again in place, show within two seconds (on
+NFS, once the client's attribute cache expires: up to about 15 seconds). The cursor,
+the marks and the scroll position stay. If the folder itself goes away,
+ttrv moves to the nearest folder above it that still exists. It checks
+by polling, so it works the same on Linux and IRIX; Settings > Browser >
+Changes turns it off.
 
 The window has the folder tree on the left, the files in the middle (name,
 size, image size and depth, type, date; click a column title to sort,
@@ -1136,7 +1151,7 @@ in the status bar while the pointer is on it. View > Toolbar hides it.
 | Alt+Left / Alt+Right | back / forward |
 | Space, Ctrl+click | mark a file |
 | Ctrl+A | mark all files |
-| F5 | read the folder again |
+| F5 | read the folder again (and drop the decoded images) |
 | Ctrl+L | type a folder in the location bar |
 | Ctrl+1 / Ctrl+2 | details / thumbnails (View has the thumbnail sizes, 64 to 192) |
 | Enter on an image | the viewer, in the window |
@@ -1237,19 +1252,20 @@ Tools > Settings has ttrv's settings in four pages:
 
 | Page | Settings |
 |---|---|
-| Browser | where to start (the current folder, the last one, or a folder you choose), details or thumbnails and their size, the sort, hidden files, the list's font, the toolbar |
+| Browser | where to start (the current folder, the last one, or a folder you choose), details or thumbnails and their size, the sort, hidden files, following changes to the folder, the list's font, the toolbar, starting maximized |
 | Viewer | the background colour, enlarging small images, turning photographs upright, the renderer (Automatic, OpenGL or Software) |
 | Memory | the cache of decoded images (by default a quarter of the memory, at most 512 MB), OpenGL's texture memory |
 | Appearance | the UI scale and the UI theme (by default ttr's) |
 
 OK and Apply change the window at once, except for the renderer, the
-texture memory and the UI scale, which take effect the next time ttrv
-starts. Everything is saved in `~/.config/ttrv/settings` with the names
+texture memory, the UI scale and starting maximized, which take effect
+the next time ttrv starts. Everything is saved in `~/.config/ttrv/settings` with the names
 of ttrv's X resources (`startFolder`, `viewMode`, `thumbnailSize`,
-`sortKey`, `showHidden`, `listFont`, `toolbar`, `viewerBackground`,
-`enlargeSmall`, `autoRotate`, `renderer`, `cacheMegabytes`,
-`textureMegabytes`, `uiScale`, `uiTheme`), along with the pane layout and
-the last folder. A setting left at its default is not written, so
+`sortKey`, `showHidden`, `watchFolder`, `listFont`, `toolbar`,
+`startMaximized`, `viewerBackground`, `enlargeSmall`, `autoRotate`,
+`renderer`, `cacheMegabytes`, `textureMegabytes`, `uiScale`, `uiTheme`),
+along with the pane layout, the last folder and the window's size when
+it is not maximized (`windowSize`). A setting left at its default is not written, so
 `TTRv*name` in `~/.Xresources` still applies to it.
 
 ### High-resolution screens

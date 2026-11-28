@@ -373,9 +373,10 @@ TX_OBJS = $(B)/tx_appicon.o \
 	$(B)/tx_pixmap.o \
 	$(B)/tx_scale.o \
 	$(B)/tx_toolbar.o \
-	$(B)/tx_ttr.o
+	$(B)/tx_ttr.o \
+	$(B)/tx_window.o
 TX_H = tx/appicon.h tx/dock.h tx/fontchooser.h tx/dialog.h tx/pages.h tx/pixmap.h tx/scale.h \
-	tx/toolbar.h tx/ttr.h src/core/str.h src/core/vector.h
+	tx/toolbar.h tx/ttr.h tx/window.h src/core/str.h src/core/vector.h
 
 $(B)/libtx.a: $(TX_OBJS)
 	rm -f $@
@@ -397,6 +398,8 @@ $(B)/tx_pixmap.o: $(B)/.dir tx/pixmap.cpp $(TX_H) src/core/port.h
 	$(COMPILE) -c tx/pixmap.cpp -o $@
 $(B)/tx_toolbar.o: $(B)/.dir tx/toolbar.cpp $(TX_H) src/x11/svg.h src/core/port.h src/core/scale.h
 	$(COMPILE) -c tx/toolbar.cpp -o $@
+$(B)/tx_window.o: $(B)/.dir tx/window.cpp $(TX_H)
+	$(COMPILE) -c tx/window.cpp -o $@
 
 # The programs' icons (data/icons/) built in as C strings, for
 # tx::set_app_icon: $(B)/icon_<name>.h defines k_icon_<name>.

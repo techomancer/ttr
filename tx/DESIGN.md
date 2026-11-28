@@ -139,3 +139,16 @@ them (2.3; IRIX's 2.1 has not).
 masks on true colour, and on a colormap screen by allocating each colour
 once, or taking the nearest one the colormap has when it is full. The
 program icons use it too.
+
+## Main windows (`tx/window.h`)
+
+`start_maximized(shell)` goes between `XtRealizeWidget` (with
+`XtSetMappedWhenManaged(shell, False)`) and `XtMapWidget`. Where the
+window manager lists `_NET_WM_STATE_MAXIMIZED_VERT` in `_NET_SUPPORTED`
+(ttr, the modern ones) it sets `_NET_WM_STATE` to both maximized atoms,
+and the shell's own size stays the one to restore to. mwm and 4Dwm have
+no maximized state: there the window asks for the screen less their
+frame (about 6 pixels of border and 24 of title) at 0,0, which they
+place as the frame's corner. `is_maximized(shell)` reads `_NET_WM_STATE`
+back, for a program that saves its size only when it is not. ttrv uses
+both; `wm_supports(dpy, atom)` is the `_NET_SUPPORTED` check on its own.

@@ -121,7 +121,8 @@ void expand_home(const char* s, char* out, size_t n)
 
 SettingsDialog::SettingsDialog(Widget parent, App* app)
     : parent_(parent), app_(app), dialog_(0), start_w_(0), folder_w_(0), view_w_(0), size_w_(0),
-      sort_w_(0), reverse_w_(0), hidden_w_(0), toolbar_w_(0), font_(0), bg_(0), swatch_(0),
+      sort_w_(0), reverse_w_(0), hidden_w_(0), toolbar_w_(0),
+      maximized_w_(0), watch_w_(0), font_(0), bg_(0), swatch_(0),
       bg_default_(0), picker_(new ttr::ColorPicker(picked, this)), enlarge_w_(0), rotate_w_(0),
       renderer_w_(0), cache_w_(0), texture_w_(0), ncache_(0), ntexture_(0), nsize_(0),
       scale_w_(0), theme_w_(0)
@@ -216,6 +217,7 @@ void SettingsDialog::build()
     reverse_w_ = toggle(r, "Reverse", orig_.sort_reverse);
     hidden_w_ = toggle(row(f, "Hidden files:"), "Show (names starting with a dot)",
                        orig_.show_hidden);
+    watch_w_ = toggle(row(f, "Changes:"), "Show files as they come and go", orig_.watch_folder);
     r = row(f, "Font:");
     font_ = new tx::FontChooser(r, "listFont", tx::FontChooser::AUTOMATIC);
     font_->set_automatic_preview(k_list_font);
@@ -223,6 +225,9 @@ void SettingsDialog::build()
 
     f = frame(pg, "Window");
     toolbar_w_ = toggle(row(f, "Toolbar:"), "Show", orig_.toolbar);
+    r = row(f, "At start:");
+    maximized_w_ = toggle(r, "Maximized (else the size it last had)", orig_.start_maximized);
+    note(r, "next start");
 
     /* Viewer */
     pg = pages_.page(PAGE_VIEWER);
@@ -401,6 +406,8 @@ bool SettingsDialog::collect(Prefs* p)
     p->show_hidden = XmToggleButtonGetState(hidden_w_) != False;
     p->list_font = font_->get();
     p->toolbar = XmToggleButtonGetState(toolbar_w_) != False;
+    p->start_maximized = XmToggleButtonGetState(maximized_w_) != False;
+    p->watch_folder = XmToggleButtonGetState(watch_w_) != False;
     p->viewer_bg = bg_;
     p->enlarge = XmToggleButtonGetState(enlarge_w_) != False;
     p->auto_rotate = XmToggleButtonGetState(rotate_w_) != False;

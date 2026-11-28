@@ -11,6 +11,7 @@
 #include "../../th/theme.h"
 #include "../../tx/pixmap.h"
 #include "../../tx/ttr.h"
+#include "../../tx/window.h"
 #include "core/settings.h"
 #include "icons_tool.h"
 
@@ -54,6 +55,15 @@ void input_cb(XtPointer, int*, XtInputId*)
 void location_cb(Widget, XtPointer, XtPointer)
 {
     g_app->location_entered();
+}
+
+/* How often the folder shown is looked at for changes. */
+const unsigned long k_watch_ms = 2000;
+
+void watch_cb(XtPointer, XtIntervalId*)
+{
+    if (g_app)
+        g_app->watch_timer();
 }
 
 void wants_cb(XtPointer, XtIntervalId*)
@@ -245,7 +255,8 @@ App::App(Widget top, const Options& o)
     : top_(top), browse_bar_(0), view_bar_(0), hidden_w_(0), toolbar_w_(0), hint_saved_(0),
       settings_(0), info_(0), docks_(0), list_(0), viewer_box_(0), viewer_(0), step_dir_(0),
       view_first_(false), view_start_(false), tree_(0), preview_(0), input_(0),
-      wants_timer_(0), opt_(o), list_err_(0), thumb_bytes_(0), cache_bytes_(0), use_clock_(0),
+      wants_timer_(0), watch_timer_(0), dir_st_ok_(false), pending_ok_(false),
+      pending_time_(0), watch_recheck_(false), quiet_(false), opt_(o), list_err_(0), thumb_bytes_(0), cache_bytes_(0), use_clock_(0),
       cache_mb_(0), show_hidden_(o.prefs.show_hidden), vis_first_(-1), vis_last_(-1), ops_(top),
       clip_move_(false)
 {
@@ -334,11 +345,14 @@ App::App(Widget top, const Options& o)
     } else {
         go(start.c_str(), 0, false);
     }
+    watch_timer_ = XtAppAddTimeOut(XtWidgetToApplicationContext(top_), k_watch_ms, watch_cb, 0);
 }
 
 App::~App()
 {
     loader_.stop();
+    if (watch_timer_)
+        XtRemoveTimeOut(watch_timer_);
     for (int i = 0; i < cache_.size(); i++) {
         delete cache_[i]->r;
         delete cache_[i];
@@ -677,6 +691,7 @@ void App::go(const char* path, const char* select, bool remember)
     }
     listing_ = path;
     select_ = select ? select : "";
+    listing_started(path);
     XmTextFieldSetString(location_, (char*)path);
     if (tree_)
         tree_->show_path(path);
@@ -700,20 +715,67 @@ App::Place* App::here() const
     return p;
 }
 
+namespace {
+
+int row_name_cmp(const void* a, const void* b)
+{
+    return strcmp((*(Row* const*)a)->name.c_str(), (*(Row* const*)b)->name.c_str());
+}
+
+/* The row of this name in rows sorted by row_name_cmp, or 0. */
+Row* row_named(Row** sorted, int n, const char* name)
+{
+    int lo = 0, hi = n - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        int c = strcmp(sorted[mid]->name.c_str(), name);
+        if (c == 0)
+            return sorted[mid];
+        if (c < 0)
+            lo = mid + 1;
+        else
+            hi = mid - 1;
+    }
+    return 0;
+}
+
+} /* namespace */
+
 void App::fill_list(const Result* r)
 {
-    ttr::Str was_dir(dir_);
+    bool same = strcmp(dir_.c_str(), r->path.c_str()) == 0;
+    bool quiet = quiet_ && same;
+    quiet_ = false;
     dir_ = r->path;
     list_err_ = r->err;
-    list_->clear();
-    ttr::Vector<Row*>& rows = list_->rows();
+    if (strcmp(pending_path_.c_str(), r->path.c_str()) == 0) {
+        dir_st_ = pending_st_;
+        dir_st_ok_ = pending_ok_;
+        watch_recheck_ = pending_ok_ && dir_st_.mtime >= pending_time_ - 1;
+    } else {
+        dir_st_ok_ = false;
+    }
+    /* The same folder again: the files that changed are decoded afresh;
+     * a quiet refresh keeps the marks, what headers said and the scroll. */
+    int nold = 0;
+    Row** old = 0;
+    if (same && list_->count() > 0) {
+        old = (Row**)malloc(sizeof(Row*) * (size_t)list_->count());
+        if (old) {
+            for (int i = 0; i < list_->count(); i++)
+                old[nold++] = list_->row(i);
+            qsort(old, (size_t)nold, sizeof(Row*), row_name_cmp);
+        }
+    }
+    int top = list_->top(), cursor = list_->cursor();
+    ttr::Vector<Row*> fresh;
     ttr::Str pname, pchild;
     if (parent_of(dir_.c_str(), &pname, &pchild)) {
         Row* up = new Row;
         up->name = "..";
         up->up = true;
         up->dir = true;
-        rows.push_back(up);
+        fresh.push_back(up);
     }
     for (int i = 0; i < r->entries.size(); i++) {
         const Entry* e = r->entries[i];
@@ -725,14 +787,54 @@ void App::fill_list(const Result* r)
         row->archive = e->archive;
         row->dir = e->st.type == tf::FT_DIR || e->archive;
         row->image = !row->dir && image_name(e->name.c_str());
-        rows.push_back(row);
+        if (!row->dir && e->st.mtime >= pending_time_ - 1)
+            watch_recheck_ = true;
+        Row* was = old ? row_named(old, nold, row->name.c_str()) : 0;
+        if (was && !row->dir) {
+            if (was->st.mtime != row->st.mtime || was->st.size != row->st.size ||
+                was->st.ino != row->st.ino) {
+                forget(path_of(row).c_str(), false);
+            } else if (quiet) {
+                row->probed = was->probed;
+                row->info = was->info;
+                if (was->exif)
+                    row->exif = new ti::Exif(*was->exif);
+            }
+        }
+        if (was && quiet)
+            row->marked = was->marked;
+        fresh.push_back(row);
     }
+    free(old);
+    list_->clear();
+    ttr::Vector<Row*>& rows = list_->rows();
+    for (int i = 0; i < fresh.size(); i++)
+        rows.push_back(fresh[i]);
+    if (quiet)
+        list_->set_top(top);
     /* Back in the folder we came out of: the cursor on that one. */
     ttr::Str keep_name(select_);
     const char* keep = keep_name.empty() ? 0 : keep_name.c_str();
-    list_->rows_changed(keep);
-    if (!keep)
-        list_->set_cursor(0);
+    bool opened = !keep && !quiet;
+    if (quiet && keep && list_->find(keep) < 0) {
+        /* The file under the cursor went: the cursor stays where it was. */
+        keep = 0;
+        list_->rows_changed(0);
+        list_->set_cursor(cursor);
+    } else {
+        list_->rows_changed(keep);
+    }
+    if (opened) {
+        /* A folder opened: the cursor on its first image (the preview
+         * shows it), else on the first row. */
+        int at = 0;
+        for (int i = 0; i < list_->count(); i++)
+            if (list_->row(i)->image) {
+                at = i;
+                break;
+            }
+        list_->set_cursor(at);
+    }
     select_ = "";
     vis_first_ = vis_last_ = -1;
     int f, l;
@@ -2001,6 +2103,89 @@ void App::folder_listed(const Result* r)
 }
 
 /* ------------------------------------------------------------------ */
+/* Watching the folder                                                 */
+
+/* What the folder was when it was read: a change after shows. Archives
+ * are not watched. */
+void App::listing_started(const char* path)
+{
+    pending_path_ = path;
+    pending_time_ = (long)time(0);
+    pending_ok_ = tf::is_local_path(path) && tf::local_fs()->stat(path, &pending_st_, true) == 0;
+}
+
+/* No inotify or FAM: ttrv runs where neither is (and IRIX's fam is often
+ * off), so it polls. The folder's times say a file came, went or was
+ * renamed; the files in view are looked at for a change in place (an
+ * image saved again). A few dozen stat() calls every two seconds. */
+bool App::folder_changed()
+{
+    if (watch_recheck_) {
+        /* Read the second it changed: what came later that second does
+         * not show in the times. */
+        watch_recheck_ = false;
+        return true;
+    }
+    tf::Fs* fs = tf::local_fs();
+    tf::Stat st;
+    if (fs->stat(dir_.c_str(), &st, true) != 0)
+        return true;
+    if (st.mtime != dir_st_.mtime || st.ctime != dir_st_.ctime || st.ino != dir_st_.ino)
+        return true;
+    int f, l;
+    list_->visible(&f, &l);
+    if (l >= list_->count())
+        l = list_->count() - 1;
+    for (int i = f < 0 ? 0 : f, n = 0; i <= l && n < 400; i++) {
+        Row* r = list_->row(i);
+        if (!r || r->dir)
+            continue;
+        n++;
+        if (fs->stat(path_of(r).c_str(), &st, false) != 0)
+            return true;
+        if (st.mtime != r->st.mtime || st.size != r->st.size)
+            return true;
+    }
+    return false;
+}
+
+void App::watch_timer()
+{
+    watch_timer_ = XtAppAddTimeOut(XtWidgetToApplicationContext(top_), k_watch_ms, watch_cb, 0);
+    if (!opt_.prefs.watch_folder || dir_.empty() || !listing_.empty() || !dir_st_ok_ ||
+        viewer_->active() || ops_.busy())
+        return;
+    if (folder_changed())
+        refresh_quiet();
+}
+
+/* The folder read again as it is, without a sound: the cursor, marks
+ * and scroll stay; a folder that went is left for the nearest one there
+ * is. */
+void App::refresh_quiet()
+{
+    ttr::Str dir(dir_);
+    tf::Stat st;
+    if (tf::local_fs()->stat(dir.c_str(), &st, true) != 0 || st.type != tf::FT_DIR) {
+        ttr::Str p(dir), parent, name;
+        while (parent_of(p.c_str(), &parent, &name)) {
+            p = parent;
+            if (tf::local_fs()->stat(p.c_str(), &st, true) == 0 && st.type == tf::FT_DIR)
+                break;
+        }
+        dir_st_ok_ = false;
+        go(p.c_str(), 0, false);
+        return;
+    }
+    Row* r = list_->row(list_->cursor());
+    listing_ = dir;
+    select_ = r ? r->name.c_str() : "";
+    quiet_ = true;
+    listing_started(dir.c_str());
+    update_wants();
+}
+
+/* ------------------------------------------------------------------ */
 /* The toolbar and Tools > Settings                                    */
 
 void App::show_toolbar(bool on)
@@ -2180,6 +2365,18 @@ void App::save_settings()
     f.set("toolbar", XtIsManaged(toolarea_) ? "true" : "false");
     if (!dir_.empty())
         f.set("lastFolder", dir_.c_str());
+    /* The size to start with when not maximized: not while it is (or
+     * fills the screen as it does under 4Dwm). */
+    if (XtIsRealized(top_) && !tx::is_maximized(top_)) {
+        Dimension w = 0, h = 0;
+        XtVaGetValues(top_, XmNwidth, &w, XmNheight, &h, (char*)0);
+        Screen* scr = XtScreen(top_);
+        if (w >= 200 && h >= 150 && (w < WidthOfScreen(scr) - 12 || h < HeightOfScreen(scr) - 36)) {
+            char sz[40];
+            sprintf(sz, "%dx%d", (int)w, (int)h);
+            f.set("windowSize", sz);
+        }
+    }
     /* The rest of Tools > Settings: removed where they are the default,
      * so X resources apply again. */
     const Prefs& p = opt_.prefs;
@@ -2189,6 +2386,8 @@ void App::save_settings()
     sprintf(v, "#%06lx", p.viewer_bg & 0xffffff);
     put(&f, "viewerBackground", v, "#000000");
     put(&f, "enlargeSmall", p.enlarge ? "true" : "false", "false");
+    put(&f, "startMaximized", p.start_maximized ? "true" : "false", "true");
+    put(&f, "watchFolder", p.watch_folder ? "true" : "false", "true");
     put(&f, "autoRotate", p.auto_rotate ? "true" : "false", "true");
     put(&f, "renderer", p.renderer.c_str(), d.renderer.c_str());
     sprintf(v, "%d", p.cache_mb);

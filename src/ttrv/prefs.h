@@ -18,6 +18,8 @@ struct Prefs {
     bool show_hidden;       /* showHidden */
     ttr::Str list_font;     /* listFont: an XLFD, "" helvetica 12 */
     bool toolbar;           /* toolbar */
+    bool start_maximized;   /* startMaximized: else windowSize, the size it last had */
+    bool watch_folder;      /* watchFolder: list the folder again when it changes */
     unsigned long viewer_bg; /* viewerBackground, 0xRRGGBB */
     bool enlarge;           /* enlargeSmall: fit enlarges small images */
     bool auto_rotate;       /* autoRotate: EXIF orientation */
@@ -30,6 +32,7 @@ struct Prefs {
     Prefs()
         : start_folder(""), thumbnails(false), thumb_size(128), sort_key(0),
           sort_reverse(false), show_hidden(false), list_font(""), toolbar(true),
+          start_maximized(true), watch_folder(true),
           viewer_bg(0x000000), enlarge(false), auto_rotate(true), renderer("auto"),
           cache_mb(0), texture_mb(0), ui_scale(""), ui_theme("")
     {

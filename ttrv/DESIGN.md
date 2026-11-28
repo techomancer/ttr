@@ -170,6 +170,33 @@ the Edit menu shows them.
   files that went are dropped, the thumbnails on disk too, as the
   thumbnail spec asks.
 
+### 2.5 Watching the folder
+
+The folder shown is read again by itself when it changes (2026-11-28).
+inotify is Linux-only (and outside src/wayland/ not allowed), and IRIX's
+fam needs its daemon, so ttrv polls, every two seconds on the main
+thread:
+
+- the folder's mtime, ctime and inode against the ones it had when the
+  listing was asked for (taken before the read, so a change during it
+  shows); the times are whole seconds, so a listing made the second the
+  folder or a file in it changed is read once more;
+- each file in view (at most 400) against its row's mtime and size, for
+  an image saved again in place, which does not touch the folder.
+
+Not while the viewer is up, a file operation's dialog or job runs its
+own event loop (`Ops::busy`), a listing is on its way, or the folder is
+in an archive. The read is quiet: no "Reading...", the location bar and
+the tree left alone, and in the new rows the marks, the headers' answers
+and EXIF of unchanged files, the cursor's file and the scroll kept. Any
+read of the same folder (F5, after an operation, the watch) drops the
+decodes and disk thumbnails of the files whose mtime, size or inode
+changed. A folder that went: the nearest one above that is there. On
+NFS the client's attribute cache delays it (5 to 15 seconds on the Indy).
+
+A folder opened (not one gone back to) puts the cursor on its first
+image, else on its first row.
+
 ## 3. The viewer
 
 ### 3.1 Keys
@@ -392,7 +419,8 @@ ttrt's, in four pages:
 
 | Page | Settings (X resource) | Applies |
 |---|---|---|
-| Browser | start in (`startFolder`: "" the current folder, `last`, or a folder; `lastFolder` is saved with every save and on exit), view (`viewMode`), thumbnail size (`thumbnailSize`), sort (`sortKey`, `sortReverse`), hidden files (`showHidden`), the list's font (`listFont`, tx's font chooser), toolbar (`toolbar`) | at once |
+| Browser | start in (`startFolder`: "" the current folder, `last`, or a folder; `lastFolder` is saved with every save and on exit), view (`viewMode`), thumbnail size (`thumbnailSize`), sort (`sortKey`, `sortReverse`), hidden files (`showHidden`), changes (`watchFolder`, section 2.5), the list's font (`listFont`, tx's font chooser), toolbar (`toolbar`) | at once |
+| Browser | at start: maximized (`startMaximized`, on), else `windowSize`, saved with every save while the window is neither maximized nor filling the screen; `-geometry` wins over both (tx/window.h) | next start |
 | Viewer | background (`viewerBackground`, ttrt's colour picker), enlarge small images (`enlargeSmall`), EXIF orientation (`autoRotate`; the disk thumbnails are upright either way, as the spec's other users make them) | at once |
 | Viewer | renderer (`renderer`) | next start |
 | Memory | decoded images (`cacheMegabytes`, 0 automatic) | at once |

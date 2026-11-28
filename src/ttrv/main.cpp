@@ -15,6 +15,7 @@
 #include "../../tx/appicon.h"
 #include "../../tx/scale.h"
 #include "../../tx/ttr.h"
+#include "../../tx/window.h"
 #include "core/settings.h"
 #include "icon_ttrv.h"
 
@@ -29,9 +30,10 @@ namespace {
 
 struct Resources {
     String layout, list_font, ui_scale, ui_theme, image_visual, view_mode, renderer;
-    String start_folder, last_folder, viewer_bg;
+    String start_folder, last_folder, viewer_bg, window_size;
     int sort_key, cache_mb, thumb_size, texture_mb;
     Boolean sort_reverse, show_hidden, fullscreen, auto_rotate, toolbar, enlarge;
+    Boolean start_maximized, watch_folder;
 };
 
 #define ROFF(f) XtOffsetOf(Resources, f)
@@ -69,7 +71,10 @@ XtResource k_resources[] = {
     RSTR("lastFolder", "LastFolder", last_folder, ""),
     RSTR("viewerBackground", "ViewerBackground", viewer_bg, "#000000"),
     RBOOL("toolbar", "Toolbar", toolbar, "true"),
-    RBOOL("enlargeSmall", "EnlargeSmall", enlarge, "false")
+    RBOOL("enlargeSmall", "EnlargeSmall", enlarge, "false"),
+    RBOOL("startMaximized", "StartMaximized", start_maximized, "true"),
+    RSTR("windowSize", "WindowSize", window_size, ""),
+    RBOOL("watchFolder", "WatchFolder", watch_folder, "true")
 };
 
 /* A folder there is (local: archives and the like are checked when they
@@ -115,7 +120,6 @@ int main(int argc, char** argv)
         (String)"*XmToggleButton.selectColor: #3c5a8c",
         (String)"*XmScrollBar.width: 17",
         (String)"*XmScrollBar.height: 17",
-        (String)"*TTRv.geometry: 1000x720",
         0
     };
     XtAppContext ctx;
@@ -196,6 +200,8 @@ int main(int argc, char** argv)
     p.thumb_size = res.thumb_size;
     p.toolbar = res.toolbar != False;
     p.enlarge = res.enlarge != False;
+    p.start_maximized = res.start_maximized != False;
+    p.watch_folder = res.watch_folder != False;
     p.renderer = res.renderer && *res.renderer ? res.renderer : "auto";
     p.ui_scale = res.ui_scale ? res.ui_scale : "";
     p.ui_theme = res.ui_theme ? res.ui_theme : "";
@@ -203,8 +209,29 @@ int main(int argc, char** argv)
         p.viewer_bg = 0x000000;
     XtVaSetValues(top, XmNtitle, "ttrv", XmNiconName, "ttrv", (char*)0);
     ttrv::App* app = new ttrv::App(top, o);
+    /* The window: -geometry (or a geometry resource) as it says; else
+     * maximized, or the size it had last time. */
+    String geometry = 0;
+    XtVaGetValues(top, XmNgeometry, &geometry, (char*)0);
+    bool maximize = false;
+    if (!geometry) {
+        int w = 1000, h = 720;
+        if (res.window_size && sscanf(res.window_size, "%dx%d", &w, &h) != 2)
+            w = 1000, h = 720;
+        Screen* scr = XtScreen(top);
+        if (w < 200 || w > WidthOfScreen(scr))
+            w = w < 200 ? 1000 : WidthOfScreen(scr);
+        if (h < 150 || h > HeightOfScreen(scr))
+            h = h < 150 ? 720 : HeightOfScreen(scr);
+        XtVaSetValues(top, XmNwidth, (Dimension)w, XmNheight, (Dimension)h, (char*)0);
+        maximize = p.start_maximized;
+    }
+    XtSetMappedWhenManaged(top, False);
     XtRealizeWidget(top);
+    if (maximize)
+        tx::start_maximized(top);
     tx::set_app_icon(top, k_icon_ttrv);
+    XtMapWidget(top);
     app->realized();
     XtAppMainLoop(ctx);
     return 0;

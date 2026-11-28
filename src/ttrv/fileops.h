@@ -32,6 +32,10 @@ public:
      * errors or kept from being overwritten included). */
     bool run(tf::Job& job, const char* title);
 
+    /* A dialog or a job is running (its own event loop): the window's
+     * rows must stay as they are. */
+    bool busy() const { return depth_ > 0; }
+
     /* Callbacks (public for the C trampolines). */
     void answered(int a) { answer_ = a; }
 
@@ -44,6 +48,7 @@ private:
 
     Widget top_;
     int answer_;
+    int depth_;
     Widget p_what_, p_from_, p_to_, p_bar_, p_count_;
 };
 
