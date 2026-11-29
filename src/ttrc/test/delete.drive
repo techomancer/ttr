@@ -1,18 +1,29 @@
-# After F8 the cursor stays where the deleted file was: on the entry
-# before it (zz2 goes, zz1 comes next above it), not back at the top.
+# After F8 the cursor moves to the next entry still there: zz1 goes and
+# the cursor lands on zz2 below it, not on the entry above. Deleting zz3,
+# the last entry, puts it on the one before, zz2 again.
 expect note.txt
-send echo first > zz1; echo second > zz2\r
+send echo first > zz1; echo second > zz2; echo third > zz3\r
 wait 1500
-expect zz2
-send \x13zz2
+send \x13zz1
 send \r
 send \e[19~
-expect Delete "zz2"?
+expect Delete "zz1"?
 send \r
 wait 600
-absent zz2
+absent zz1
 send \e[13~
-expect first
+expect second
+send \e[21~
+wait 300
+send \x13zz3
+send \r
+send \e[19~
+expect Delete "zz3"?
+send \r
+wait 600
+absent zz3
+send \e[13~
+expect second
 send \e[21~
 wait 300
 send \e0

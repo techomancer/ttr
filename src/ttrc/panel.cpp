@@ -312,9 +312,12 @@ void Panel::reload()
     for (int i = 0; i < entries_.size(); i++)
         if (entries_[i]->marked)
             marks.push_back(entries_[i]->name);
-    /* And the names above the cursor: if its entry has gone (deleted,
-     * moved away), the cursor goes to the nearest one still there. */
-    ttr::Vector<ttr::Str> above;
+    /* And the names below and above the cursor: if its entry has gone
+     * (deleted, moved away), the cursor goes to the next one still
+     * there, or to the one before when nothing after it is left. */
+    ttr::Vector<ttr::Str> below, above;
+    for (int i = cursor_ + 1; i < entries_.size(); i++)
+        below.push_back(entries_[i]->name);
     for (int i = 0; i < cursor_ && i < entries_.size(); i++)
         above.push_back(entries_[i]->name);
     int old_top = top_;
@@ -324,8 +327,13 @@ void Panel::reload()
     } else if (!load(path_, at.c_str())) {
         return;
     }
-    if ((!current() || strcmp(current()->name.c_str(), at.c_str()) != 0) && above.size() > 0)
-        cursor_ = last_survivor(above);
+    if (!current() || strcmp(current()->name.c_str(), at.c_str()) != 0) {
+        int next = survivor(below, true);
+        if (next >= 0)
+            cursor_ = next;
+        else if ((next = survivor(above, false)) >= 0)
+            cursor_ = next;
+    }
     for (int i = 0; i < entries_.size(); i++)
         for (int k = 0; k < marks.size(); k++)
             if (strcmp(entries_[i]->name.c_str(), marks[k].c_str()) == 0)
@@ -339,19 +347,25 @@ static int compare_name_ptrs(const void* a, const void* b)
     return strcmp(*(const char* const*)a, *(const char* const*)b);
 }
 
-/* The last entry whose name is in 'names' (0 if none): the entries keep
- * their order across a reload, so that is the nearest survivor. */
-int Panel::last_survivor(const ttr::Vector<ttr::Str>& names) const
+/* The first (or last) entry whose name is in 'names', -1 if none. The
+ * entries keep their order across a reload, so with the names after the
+ * old cursor that is the next survivor, with those before it the one
+ * nearest above. */
+int Panel::survivor(const ttr::Vector<ttr::Str>& names, bool first) const
 {
     int n = names.size();
+    if (n == 0)
+        return -1;
     const char** sorted = (const char**)malloc((size_t)n * sizeof(const char*));
     if (!sorted)
-        return 0;
+        return -1;
     for (int i = 0; i < n; i++)
         sorted[i] = names[i].c_str();
     qsort(sorted, (size_t)n, sizeof(const char*), compare_name_ptrs);
-    int found = 0;
-    for (int i = entries_.size() - 1; i > 0; i--) {
+    int found = -1;
+    int count = entries_.size();
+    for (int k = 0; k < count; k++) {
+        int i = first ? k : count - 1 - k;
         const char* key = entries_[i]->name.c_str();
         if (bsearch(&key, sorted, (size_t)n, sizeof(const char*), compare_name_ptrs)) {
             found = i;

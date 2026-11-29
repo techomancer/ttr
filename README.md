@@ -735,7 +735,8 @@ goes, so the prompt there shows its directory. Esc then a digit works as the fun
 number on terminals without them. The mouse selects files (double-click
 opens), scrolls, opens menus and presses buttons. Copies, moves and
 deletes show their progress and can be stopped with Esc (after a
-delete the cursor stays put, on the nearest file above the deleted ones); when a file
+delete the cursor moves to the next file still there, or to the one before when the
+deleted files were the last); when a file
 exists, ttrc asks whether to overwrite it, all of them, none, or only
 older ones.
 
