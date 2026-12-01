@@ -1139,7 +1139,7 @@ The toolbar has Back, Forward, Up and Refresh; Details and Thumbnails;
 View and Full Screen for the file under the cursor; Cut, Copy, Paste and
 Delete; and Settings. While the viewer is in the window it has the
 viewer's buttons instead: back to the browser, previous and next, zoom
-in and out, actual size, fit, turn left and right, full screen, the
+in and out, actual size (1), fit (Z), turn left and right, full screen, the
 information line, and Delete. A button says what it does, and its key,
 in the status bar while the pointer is on it. View > Toolbar hides it.
 
@@ -1165,11 +1165,19 @@ in the status bar while the pointer is on it. View > Toolbar hides it.
 | Ctrl+Shift+N | a new folder |
 
 The viewer shows one image, fitted to the window, and steps through the
-folder in the browser's order. Images smaller than the window are shown
+folder in the browser's order. Fitting shows the whole image (Z), or
+fills the window with no bars, cutting off the edges that do not fit
+(X); the choice stays from image to image and is remembered
+(Settings > Viewer > Fit). Images smaller than the window are shown
 at their size, unless Settings > Viewer > Small images says to enlarge
-them. The next two images in
+them. Each new image shows its name, size and place in the folder at
+the bottom for a moment (Settings > Viewer > New image turns that off);
+I keeps that line up. The next two images in
 the direction you are going, and the one behind, are decoded ahead, so
 Space shows the next one at once.
+
+Full screen covers the taskbar too. F leaves it for the viewer in the
+window, Esc for the browser.
 
 | Key in the viewer | Does |
 |---|---|
@@ -1180,11 +1188,13 @@ Space shows the next one at once.
 | Enter, Esc | back to the browser, on this image |
 | F, Alt+Enter, double click | full screen on / off |
 | `+` / `-`, the wheel | zoom in / out (the wheel zooms around the pointer) |
-| `*` or `/` | actual size |
-| `.` or Z | fit to the window |
+| 1, `*` or `/` | actual size |
+| 2 | twice the size |
+| Z, 0 or `.` | fit: the whole image in the window |
+| X | fill: the window covered, the edges cut off |
 | Arrows, dragging | move a zoomed image |
 | `[` / `]` | turn left / right (not saved) |
-| I | the file's name, size, zoom and place in the folder over the image |
+| I | the file's name, size, zoom and place in the folder, kept up (I again hides it) |
 | Del, Shift+Del, F2, Ctrl+C / Ctrl+X | as in the browser, for the image shown; Del then shows the next one |
 
 In the folder tree, moving the selection opens that folder after a
@@ -1254,7 +1264,7 @@ Tools > Settings has ttrv's settings in four pages:
 | Page | Settings |
 |---|---|
 | Browser | where to start (the current folder, the last one, or a folder you choose), details or thumbnails and their size, the sort, hidden files, following changes to the folder, the list's font, the toolbar, starting maximized |
-| Viewer | the background colour, enlarging small images, turning photographs upright, the renderer (Automatic, OpenGL or Software) |
+| Viewer | the background colour, fit or fill, enlarging small images, the name of each new image, turning photographs upright, the renderer (Automatic, OpenGL or Software) |
 | Memory | the cache of decoded images (by default a quarter of the memory, at most 512 MB), OpenGL's texture memory |
 | Appearance | the UI scale and the UI theme (by default ttr's) |
 
@@ -1263,7 +1273,7 @@ texture memory, the UI scale and starting maximized, which take effect
 the next time ttrv starts. Everything is saved in `~/.config/ttrv/settings` with the names
 of ttrv's X resources (`startFolder`, `viewMode`, `thumbnailSize`,
 `sortKey`, `showHidden`, `watchFolder`, `listFont`, `toolbar`,
-`startMaximized`, `viewerBackground`, `enlargeSmall`, `autoRotate`,
+`startMaximized`, `viewerBackground`, `fillWindow`, `enlargeSmall`, `showName`, `autoRotate`,
 `renderer`, `cacheMegabytes`, `textureMegabytes`, `uiScale`, `uiTheme`),
 along with the pane layout, the last folder and the window's size when
 it is not maximized (`windowSize`). A setting left at its default is not written, so

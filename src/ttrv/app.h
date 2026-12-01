@@ -115,6 +115,7 @@ public:
     const Result* viewer_best(int i);
     void viewer_changed();
     void viewer_closed(int i);
+    void viewer_windowed();
     void viewer_folder(int step);
     void viewer_status(const char* text);
     bool viewer_key(XKeyEvent* ev);

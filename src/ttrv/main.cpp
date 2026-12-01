@@ -33,7 +33,7 @@ struct Resources {
     String start_folder, last_folder, viewer_bg, window_size;
     int sort_key, cache_mb, thumb_size, texture_mb;
     Boolean sort_reverse, show_hidden, fullscreen, auto_rotate, toolbar, enlarge;
-    Boolean start_maximized, watch_folder;
+    Boolean start_maximized, watch_folder, fill, show_name;
 };
 
 #define ROFF(f) XtOffsetOf(Resources, f)
@@ -74,7 +74,9 @@ XtResource k_resources[] = {
     RBOOL("enlargeSmall", "EnlargeSmall", enlarge, "false"),
     RBOOL("startMaximized", "StartMaximized", start_maximized, "true"),
     RSTR("windowSize", "WindowSize", window_size, ""),
-    RBOOL("watchFolder", "WatchFolder", watch_folder, "true")
+    RBOOL("watchFolder", "WatchFolder", watch_folder, "true"),
+    RBOOL("fillWindow", "FillWindow", fill, "false"),
+    RBOOL("showName", "ShowName", show_name, "true")
 };
 
 /* A folder there is (local: archives and the like are checked when they
@@ -202,6 +204,8 @@ int main(int argc, char** argv)
     p.enlarge = res.enlarge != False;
     p.start_maximized = res.start_maximized != False;
     p.watch_folder = res.watch_folder != False;
+    p.fill = res.fill != False;
+    p.show_name = res.show_name != False;
     p.renderer = res.renderer && *res.renderer ? res.renderer : "auto";
     p.ui_scale = res.ui_scale ? res.ui_scale : "";
     p.ui_theme = res.ui_theme ? res.ui_theme : "";

@@ -33,6 +33,8 @@ public:
     virtual void viewer_changed() = 0;
     /* Back to the browser, on row i. */
     virtual void viewer_closed(int i) = 0;
+    /* Out of full screen, still viewing: the viewer in the window. */
+    virtual void viewer_windowed() = 0;
     /* Ctrl+Down / Ctrl+Up: the next or previous folder. */
     virtual void viewer_folder(int step) = 0;
     /* A line for the status bar (the viewer in the window). */
@@ -55,7 +57,9 @@ public:
         V_TURN_RIGHT,
         V_FULLSCREEN,   /* toggles */
         V_INFO,         /* the overlay, toggles */
-        V_CLOSE         /* back to the browser */
+        V_CLOSE,        /* back to the browser */
+        V_DOUBLE,       /* 2:1 */
+        V_FILL          /* fit the shorter side: no bars */
     };
 
     /* box: where the viewer goes in the main window (managed by the
@@ -77,6 +81,14 @@ public:
     void set_background(unsigned long rgb);
     /* Fit enlarges images smaller than the window (else they stay 1:1). */
     void set_enlarge(bool on);
+    /* Fitting fills the window (the image's shorter side fits, the
+     * rest is cut off) rather than showing all of it. Kept from image
+     * to image; Z and X choose it too. */
+    void set_fill(bool on);
+    bool fill() const { return fill_; }
+    /* Each new image shows its name and size at the bottom for a
+     * moment. */
+    void set_flash(bool on) { flash_on_ = on; }
     /* How the viewer draws ("soft", the GL board), 0 before it has. */
     const char* renderer() const { return view()->renderer(); }
 
@@ -92,15 +104,18 @@ public:
 
     /* Callbacks (public for the C trampolines). */
     void event(XEvent* ev);
+    void flash_done();
 
 private:
     Viewer(const Viewer&);
     Viewer& operator=(const Viewer&);
 
     ImageView* view() const { return full_ ? full_view_ : win_view_; }
-    void fit_box(int* bw, int* bh) const;
+    void fit_box(int i, int* bw, int* bh) const;
     bool dims(int* rw, int* rh) const;
+    bool dims_of(int i, int rot, int* rw, int* rh) const;
     double fit_zoom() const;
+    double fit_zoom_of(int rw, int rh) const;
     void step(int d);
     void go_to(int i);
     void zoom_to(double z, int px, int py);
@@ -108,6 +123,9 @@ private:
     void clamp();
     void pan(double dx, double dy);
     void redraw();
+    void update_text();
+    void flash();
+    void ask_fullscreen();
     const ti::Image* rotated(const ti::Image* im);
     bool key(XKeyEvent* ev);
     void make_fullscreen();
@@ -125,6 +143,10 @@ private:
     int rot_;                   /* quarter turns clockwise */
     bool overlay_;
     bool enlarge_;
+    bool fill_;
+    bool flash_on_, flashing_;
+    XtIntervalId flash_id_;
+    char note_[200];            /* "Decoding...", why it failed */
     unsigned long bg_;
     const ti::Image* rot_src_;  /* rot_img_ is rot_src_ turned rot_q_ */
     int rot_q_;

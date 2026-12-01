@@ -27,6 +27,14 @@ void event_cb(Widget, XtPointer closure, XEvent* ev, Boolean*)
     ((Viewer*)closure)->event(ev);
 }
 
+void flash_cb(XtPointer closure, XtIntervalId*)
+{
+    ((Viewer*)closure)->flash_done();
+}
+
+/* How long a new image's name stays up. */
+const unsigned long k_flash_ms = 2500;
+
 const EventMask k_events = KeyPressMask | ButtonPressMask | ButtonReleaseMask | Button1MotionMask;
 
 } /* namespace */
@@ -34,7 +42,8 @@ const EventMask k_events = KeyPressMask | ButtonPressMask | ButtonReleaseMask | 
 Viewer::Viewer(Widget box, Widget top, ViewerHost* host)
     : box_(box), top_(top), host_(host), win_view_(0), fs_shell_(0), full_view_(0),
       active_(false), full_(false), index_(-1), dir_(1), zoom_(0), cx_(0), cy_(0), rot_(0),
-      overlay_(false), enlarge_(false), bg_(0x000000), rot_src_(0), rot_q_(0), dragging_(false), drag_x_(0),
+      overlay_(false), enlarge_(false), fill_(false), flash_on_(true), flashing_(false), flash_id_(0),
+      bg_(0x000000), rot_src_(0), rot_q_(0), dragging_(false), drag_x_(0),
       drag_y_(0), drag_cx_(0), drag_cy_(0), click_at_(0)
 {
     win_view_ = new ImageView(box, "viewer", this, true);
@@ -43,10 +52,13 @@ Viewer::Viewer(Widget box, Widget top, ViewerHost* host)
                   XmATTACH_FORM, XmNtraversalOn, True, (char*)0);
     win_view_->set_background(bg_);
     XtAddEventHandler(win_view_->widget(), k_events, False, event_cb, this);
+    note_[0] = 0;
 }
 
 Viewer::~Viewer()
 {
+    if (flash_id_)
+        XtRemoveTimeOut(flash_id_);
     delete win_view_;
     delete full_view_;
     if (fs_shell_)
@@ -60,26 +72,40 @@ ttr::Str Viewer::current_path()
     return host_->viewer_path(index_);
 }
 
-/* The box the fitted decode is asked for: the window, turned with the
- * image. */
-void Viewer::fit_box(int* bw, int* bh) const
+/* The box row i's fitted decode is asked for, upright: the window,
+ * turned with the image. Filling, the image's size at the fill zoom
+ * (larger than the window one way), once that size is known. */
+void Viewer::fit_box(int i, int* bw, int* bh) const
 {
     int w, h;
     view()->size(&w, &h);
-    *bw = rot_ & 1 ? h : w;
-    *bh = rot_ & 1 ? w : h;
+    int rot = i == index_ ? rot_ : 0;
+    *bw = rot & 1 ? h : w;
+    *bh = rot & 1 ? w : h;
+    int rw, rh;
+    if (fill_ && dims_of(i, rot, &rw, &rh)) {
+        double z = fit_zoom_of(rw, rh);
+        int sw = (int)ceil(rw * z - 0.001), sh = (int)ceil(rh * z - 0.001);
+        *bw = rot & 1 ? sh : sw;
+        *bh = rot & 1 ? sw : sh;
+    }
 }
 
 /* The image's size as shown (turned), from its header or a decode. */
 bool Viewer::dims(int* rw, int* rh) const
 {
-    const Row* r = host_->viewer_row(index_);
+    return dims_of(index_, rot_, rw, rh);
+}
+
+bool Viewer::dims_of(int i, int rot, int* rw, int* rh) const
+{
+    const Row* r = host_->viewer_row(i);
     int w = 0, h = 0;
     if (r && r->probed && r->info.width) {
         w = r->info.width;
         h = r->info.height;
     } else {
-        const Result* b = host_->viewer_best(index_);
+        const Result* b = host_->viewer_best(i);
         if (b && b->info.width) {
             w = b->info.width;
             h = b->info.height;
@@ -87,20 +113,27 @@ bool Viewer::dims(int* rw, int* rh) const
     }
     if (!w || !h)
         return false;
-    *rw = rot_ & 1 ? h : w;
-    *rh = rot_ & 1 ? w : h;
+    *rw = rot & 1 ? h : w;
+    *rh = rot & 1 ? w : h;
     return true;
 }
 
 double Viewer::fit_zoom() const
 {
-    int rw, rh, w, h;
+    int rw, rh;
     if (!dims(&rw, &rh))
         return 1.0;
+    return fit_zoom_of(rw, rh);
+}
+
+/* Fit: the whole image in the window. Fill: the window covered, the
+ * shorter side fitted. Neither enlarges unless asked to. */
+double Viewer::fit_zoom_of(int rw, int rh) const
+{
+    int w, h;
     view()->size(&w, &h);
-    double z = (double)w / rw;
-    if ((double)h / rh < z)
-        z = (double)h / rh;
+    double zw = (double)w / rw, zh = (double)h / rh;
+    double z = fill_ ? (zw > zh ? zw : zh) : (zw < zh ? zw : zh);
     return z > 1.0 && !enlarge_ ? 1.0 : z;
 }
 
@@ -118,6 +151,17 @@ void Viewer::set_enlarge(bool on)
     if (enlarge_ == on)
         return;
     enlarge_ = on;
+    if (active_ && zoom_ <= 0) {
+        host_->viewer_changed();
+        redraw();
+    }
+}
+
+void Viewer::set_fill(bool on)
+{
+    if (fill_ == on)
+        return;
+    fill_ = on;
     if (active_ && zoom_ <= 0) {
         host_->viewer_changed();
         redraw();
@@ -146,7 +190,12 @@ void Viewer::action(Action a)
     case V_ACTUAL:
         zoom_to(1.0, w / 2, h / 2);
         break;
+    case V_DOUBLE:
+        zoom_to(2.0, w / 2, h / 2);
+        break;
     case V_FIT:
+    case V_FILL:
+        fill_ = a == V_FILL;
         zoom_ = 0;
         host_->viewer_changed();
         redraw();
@@ -168,8 +217,10 @@ void Viewer::action(Action a)
         set_fullscreen(!full_);
         break;
     case V_INFO:
-        overlay_ = !overlay_;
-        redraw();
+        /* On, or off for good (a new image's name too). */
+        overlay_ = !overlay_ && !flashing_;
+        flashing_ = false;
+        update_text();
         break;
     case V_CLOSE:
         close();
@@ -182,6 +233,7 @@ void Viewer::open(int i, bool fullscreen)
     active_ = true;
     if (fullscreen != full_)
         set_fullscreen(fullscreen);
+    flash();
     go_to(i);
     XmProcessTraversal(view()->widget(), XmTRAVERSE_CURRENT);
 }
@@ -195,9 +247,10 @@ void Viewer::close()
 {
     if (!active_)
         return;
+    active_ = false;
     if (full_)
         set_fullscreen(false);
-    active_ = false;
+    flashing_ = false;
     rot_src_ = 0;
     rot_img_.clear();
     win_view_->show(0);
@@ -222,18 +275,27 @@ void Viewer::make_fullscreen()
     full_view_->set_background(bg_);
     XtAddEventHandler(full_view_->widget(), k_events, False, event_cb, this);
     XtRealizeWidget(fs_shell_);
-    /* EWMH full screen before it is mapped (ttr, other modern window
-     * managers); the geometry and no decorations for the rest (4Dwm). */
-    Atom state = XInternAtom(dpy, "_NET_WM_STATE", False);
-    Atom fs = XInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
-    XChangeProperty(dpy, XtWindow(fs_shell_), state, XA_ATOM, 32, PropModeReplace,
-                    (unsigned char*)&fs, 1);
+    /* The geometry and no decorations for window managers without EWMH
+     * (4Dwm); the others are asked each time it is shown. */
     XSizeHints hints;
     memset(&hints, 0, sizeof(hints));
     hints.flags = USPosition | USSize;
     hints.width = WidthOfScreen(scr);
     hints.height = HeightOfScreen(scr);
     XSetWMNormalHints(dpy, XtWindow(fs_shell_), &hints);
+}
+
+/* EWMH full screen (ttr, the modern window managers), before the shell
+ * is mapped: they take the state off a window when it is withdrawn, so
+ * every time, or the second time it would come back as a plain window
+ * under the taskbar. */
+void Viewer::ask_fullscreen()
+{
+    Display* dpy = XtDisplay(fs_shell_);
+    Atom state = XInternAtom(dpy, "_NET_WM_STATE", False);
+    Atom fs = XInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
+    XChangeProperty(dpy, XtWindow(fs_shell_), state, XA_ATOM, 32, PropModeReplace,
+                    (unsigned char*)&fs, 1);
 }
 
 void Viewer::set_fullscreen(bool on)
@@ -243,12 +305,15 @@ void Viewer::set_fullscreen(bool on)
     if (on) {
         make_fullscreen();
         full_ = true;
+        ask_fullscreen();
         XtPopup(fs_shell_, XtGrabNone);
         XmProcessTraversal(full_view_->widget(), XmTRAVERSE_CURRENT);
     } else {
         full_ = false;
         full_view_->show(0);
         XtPopdown(fs_shell_);
+        if (active_)
+            host_->viewer_windowed();
         XmProcessTraversal(win_view_->widget(), XmTRAVERSE_CURRENT);
     }
     rot_src_ = 0;
@@ -259,6 +324,7 @@ void Viewer::set_fullscreen(bool on)
 
 void Viewer::go_to(int i)
 {
+    bool other = i != index_;
     index_ = i;
     zoom_ = 0;
     rot_ = 0;
@@ -269,8 +335,30 @@ void Viewer::go_to(int i)
         cx_ = rw / 2.0;
         cy_ = rh / 2.0;
     }
+    if (other)
+        flash();
     host_->viewer_changed();
     redraw();
+}
+
+/* A new image's name and size at the bottom, for k_flash_ms. */
+void Viewer::flash()
+{
+    if (!flash_on_ || overlay_)
+        return;
+    flashing_ = true;
+    if (flash_id_)
+        XtRemoveTimeOut(flash_id_);
+    flash_id_ = XtAppAddTimeOut(XtWidgetToApplicationContext(box_), k_flash_ms, flash_cb, this);
+}
+
+void Viewer::flash_done()
+{
+    flash_id_ = 0;
+    if (!flashing_)
+        return;
+    flashing_ = false;
+    update_text();
 }
 
 /* The next (d > 0) or previous image in the browser's order. */
@@ -387,12 +475,10 @@ void Viewer::redraw()
         return;
     }
     int bw, bh;
-    fit_box(&bw, &bh);
+    fit_box(index_, &bw, &bh);
     const Result* fit = host_->viewer_image(index_, bw, bh);
     const Result* full = host_->viewer_image(index_, 0, 0);
     const Result* best = host_->viewer_best(index_);
-    char text[600];
-    text[0] = 0;
     const char* note = "";
     int rw = 0, rh = 0;
     bool known = dims(&rw, &rh);
@@ -437,6 +523,23 @@ void Viewer::redraw()
                 note = "Decoding...";
         }
     }
+    snprintf(note_, sizeof(note_), "%s", note);
+    update_text();
+}
+
+/* The status bar's first field (the others show the file), and the line
+ * at the bottom: the name, size and the rest while it flashes or the
+ * overlay is on, else only the note. Text alone costs no new frame. */
+void Viewer::update_text()
+{
+    if (!active_)
+        return;
+    const Row* row = host_->viewer_row(index_);
+    if (!row || !row->image)
+        return;
+    int rw = 0, rh = 0;
+    bool known = dims(&rw, &rh);
+    double z = zoom_ > 0 ? zoom_ : fit_zoom();
     int pos = 0, count = 0;
     for (int i = 0; i < host_->viewer_count(); i++) {
         const Row* r = host_->viewer_row(i);
@@ -446,8 +549,7 @@ void Viewer::redraw()
                 pos = count;
         }
     }
-    /* The status bar's first field (the others show the file), and the
-     * overlay's line with the file too. */
+    const char* note = note_;
     char status[200];
     if (known)
         snprintf(status, sizeof(status), "%d of %d   %d%%%s%.150s", pos, count,
@@ -457,14 +559,16 @@ void Viewer::redraw()
     char shot[100] = "";
     if (row->exif)
         ti::exif_summary(*row->exif, shot, sizeof(shot));
-    if (overlay_ && known)
+    char text[600];
+    bool info = overlay_ || flashing_;
+    if (info && known)
         snprintf(text, sizeof(text), "%.300s   %d x %d   %.200s%s%.90s", row->name.c_str(),
                  rot_ & 1 ? rh : rw, rot_ & 1 ? rw : rh, status, shot[0] ? "   " : "", shot);
-    else if (overlay_)
+    else if (info)
         snprintf(text, sizeof(text), "%.300s   %.200s", row->name.c_str(), status);
     else
         snprintf(text, sizeof(text), "%s", note);
-    v->set_text(text);
+    view()->set_text(text);
     host_->viewer_status(status);
 }
 
@@ -473,7 +577,7 @@ void Viewer::wants(ttr::Vector<Want*>* out)
     if (!active_ || index_ < 0)
         return;
     int bw, bh;
-    fit_box(&bw, &bh);
+    fit_box(index_, &bw, &bh);
     if (bw < 8 || bh < 8)
         return;
     const Row* row = host_->viewer_row(index_);
@@ -496,16 +600,20 @@ void Viewer::wants(ttr::Vector<Want*>* out)
         const Row* r = host_->viewer_row(j);
         if (r && r->image) {
             ahead++;
-            if (!host_->viewer_image(j, bw, bh))
-                out->push_back(new Want(JOB_IMAGE, host_->viewer_path(j).c_str(), bw, bh));
+            int jw, jh;
+            fit_box(j, &jw, &jh);
+            if (!host_->viewer_image(j, jw, jh))
+                out->push_back(new Want(JOB_IMAGE, host_->viewer_path(j).c_str(), jw, jh));
         }
     }
     for (int j = index_ - dir_; j >= 0 && j < n && behind < 1; j -= dir_) {
         const Row* r = host_->viewer_row(j);
         if (r && r->image) {
             behind++;
-            if (!host_->viewer_image(j, bw, bh))
-                out->push_back(new Want(JOB_IMAGE, host_->viewer_path(j).c_str(), bw, bh));
+            int jw, jh;
+            fit_box(j, &jw, &jh);
+            if (!host_->viewer_image(j, jw, jh))
+                out->push_back(new Want(JOB_IMAGE, host_->viewer_path(j).c_str(), jw, jh));
         }
     }
 }
@@ -615,11 +723,17 @@ bool Viewer::key(XKeyEvent* ev)
     case XK_minus: case XK_KP_Subtract:
         action(V_ZOOM_OUT);
         return true;
-    case XK_asterisk: case XK_KP_Multiply: case XK_slash: case XK_KP_Divide:
+    case XK_1: case XK_asterisk: case XK_KP_Multiply: case XK_slash: case XK_KP_Divide:
         action(V_ACTUAL);
         return true;
-    case XK_period: case XK_z: case XK_Z: case XK_KP_Decimal:
+    case XK_2:
+        action(V_DOUBLE);
+        return true;
+    case XK_0: case XK_period: case XK_z: case XK_Z: case XK_KP_Decimal:
         action(V_FIT);
+        return true;
+    case XK_x: case XK_X:
+        action(V_FILL);
         return true;
     case XK_bracketright: case XK_bracketleft:
         action(ks == XK_bracketright ? V_TURN_RIGHT : V_TURN_LEFT);

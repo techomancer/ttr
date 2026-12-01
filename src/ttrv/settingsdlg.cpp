@@ -123,7 +123,7 @@ SettingsDialog::SettingsDialog(Widget parent, App* app)
     : parent_(parent), app_(app), dialog_(0), start_w_(0), folder_w_(0), view_w_(0), size_w_(0),
       sort_w_(0), reverse_w_(0), hidden_w_(0), toolbar_w_(0),
       maximized_w_(0), watch_w_(0), font_(0), bg_(0), swatch_(0),
-      bg_default_(0), picker_(new ttr::ColorPicker(picked, this)), enlarge_w_(0), rotate_w_(0),
+      bg_default_(0), picker_(new ttr::ColorPicker(picked, this)), enlarge_w_(0), fill_w_(0), name_w_(0), rotate_w_(0),
       renderer_w_(0), cache_w_(0), texture_w_(0), ncache_(0), ntexture_(0), nsize_(0),
       scale_w_(0), theme_w_(0)
 {
@@ -242,7 +242,12 @@ void SettingsDialog::build()
         XtAddCallback(swatch_, XmNactivateCallback, color_cb, (XtPointer)this);
     }
     bg_default_ = push(r, "default", "Black", default_cb, (XtPointer)this);
+    r = row(f, "Fit:");
+    fill_w_ = toggle(r, "Fill the window (no bars; the edges are cut off)", orig_.fill);
+    note(r, "Z, X");
     enlarge_w_ = toggle(row(f, "Small images:"), "Enlarge to fit the window", orig_.enlarge);
+    name_w_ = toggle(row(f, "New image:"), "Show its name and size for a moment",
+                     orig_.show_name);
     rotate_w_ = toggle(row(f, "Photos:"), "Turn upright by their EXIF orientation",
                        orig_.auto_rotate);
     note(row(f, ""), "Thumbnails are upright either way.");
@@ -410,6 +415,8 @@ bool SettingsDialog::collect(Prefs* p)
     p->watch_folder = XmToggleButtonGetState(watch_w_) != False;
     p->viewer_bg = bg_;
     p->enlarge = XmToggleButtonGetState(enlarge_w_) != False;
+    p->fill = XmToggleButtonGetState(fill_w_) != False;
+    p->show_name = XmToggleButtonGetState(name_w_) != False;
     p->auto_rotate = XmToggleButtonGetState(rotate_w_) != False;
     int rp = tx::chosen(renderer_w_);
     p->renderer = k_renderer_values[rp >= 0 && rp < 3 ? rp : 0];

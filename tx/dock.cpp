@@ -511,6 +511,13 @@ void Docks::sash_event(Widget w, XEvent* ev)
     Group* g = gi >= 0 && gi < a->groups.size() ? a->groups[gi] : 0;
     if (gi >= 0 && !g)
         return;
+    /* Only the latest of the motions queued: a relayout for each would
+     * fall behind the pointer on a slow machine. */
+    XEvent latest;
+    if (ev->type == MotionNotify) {
+        while (XCheckTypedWindowEvent(XtDisplay(w), XtWindow(w), MotionNotify, &latest))
+            ev = &latest;
+    }
     /* Which way it moves: an edge across the area, a group's sash along. */
     bool horiz = g ? !vertical_side(side) : side != SIDE_BOTTOM;
     int pos = horiz ? (ev->type == MotionNotify ? ev->xmotion.x_root : ev->xbutton.x_root)

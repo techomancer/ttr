@@ -11,6 +11,10 @@
  * viewer's). The viewer's views may draw with GL (glpaint.h), which
  * keeps the image in textures, so moving it costs nothing; the soft
  * renderer computes the window's pixels each time (render.h).
+ *
+ * A resize is acted on when the size has stayed put for a moment
+ * (k_settle_ms): until then the soft renderer puts the frame it has,
+ * clipped or on the background, and the host is not told.
  */
 #ifndef TTRV_IMAGEVIEW_H
 #define TTRV_IMAGEVIEW_H
@@ -68,6 +72,7 @@ public:
     /* Callbacks (public for the C trampolines). */
     void exposed();
     void resized();
+    void settled();
 
 private:
     ImageView(const ImageView&);
@@ -79,6 +84,7 @@ private:
     void paint();
     void paint_gl();
     void text_at(int w, int h, int* x, int* y, unsigned long* fg) const;
+    bool text_band(int w, int h, int* x, int* y, int* bw, int* bh) const;
 
     Widget da_;
     ImageViewHost* host_;
@@ -103,6 +109,10 @@ private:
     GLPaint* gl_;
     ttr::Str text_;
     unsigned long bg_;
+    /* While a sash is dragged the size changes many times a second: the
+     * host hears of it (and decodes, scales) once it has stopped. */
+    XtIntervalId settle_id_;
+    bool settling_;
 };
 
 } /* namespace ttrv */

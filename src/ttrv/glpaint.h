@@ -62,6 +62,8 @@ public:
      * memory, or reduced to the budget below what the zoom shows. */
     bool image(const ti::Image& im, const char* key, double zoom, double x0, double y0);
     void text(int x, int y, const char* s, int len, unsigned long rgb);
+    /* A solid rectangle (0xRRGGBB). */
+    void fill(int x, int y, int w, int h, unsigned long rgb);
     /* The frame drawn so far (before end()), for tests. */
     bool read(ti::Image* out);
     void end();

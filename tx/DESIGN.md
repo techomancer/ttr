@@ -70,6 +70,9 @@ section 4.1, has the details and the layout syntax) and moved here for
 ttrv, whose folders, preview and information are panes around the file
 list. Xt cannot reparent a widget, so a program builds a pane's widgets
 when the docks ask (`PaneBuilder`) and drops them when it is closed.
+A dragged sash resizes the panes as it goes, but takes only the last
+motion event queued, so a slow machine lays them out once per batch
+rather than falling behind the pointer.
 
 ## The UI scale (`tx/scale.h`)
 

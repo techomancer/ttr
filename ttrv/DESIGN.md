@@ -207,18 +207,42 @@ image, else on its first row.
 | Backspace, PgUp, Left (fitted) | previous image |
 | Home / End | first / last image of the folder |
 | Enter, Esc | back to the browser, cursor on this file |
-| F, Alt+Enter | full screen on / off |
+| F, Alt+Enter | full screen on / off (off: the viewer in the window) |
 | `+` / `-`, wheel | zoom in / out, around the pointer |
-| `*` or `/` | actual size (1:1) |
-| `.` or Z | fit to window (the default; shrinks, never enlarges unless set) |
+| 1, `*` or `/` | actual size (1:1) |
+| 2 | 2:1 |
+| Z, 0 or `.` | fit: the whole image in the window (the default; shrinks, never enlarges unless set) |
+| X | fill: the shorter side fits, the rest is cut off, no bars (`fillWindow`) |
 | Arrows (zoomed in) | pan; drag with the button pans too |
 | `[` / `]` | rotate left / right (shown only; saving is a separate action) |
 | Ctrl+Up / Ctrl+Down | the next / previous folder (ACDSee's), first image there |
-| I | the information overlay on / off |
+| I | the information line on / off (off also ends a new image's flash) |
 | Del, Shift+Del | delete this file (to the trash), show the next |
 | F2, Ctrl+C / Ctrl+X | rename, copy or cut this file |
 
 The order is the browser's sort. Archive members step like files.
+
+Fit and fill are a mode that stays from image to image; a zoom (1, 2,
+`+`, the wheel) is for the one image. Filling asks the loader for the
+image at the fill zoom (a box larger than the window one way), so the
+fitted decode is still drawn as it is. The decodes ahead are asked for
+at their own fill size.
+
+Each new image shows the information line (name, size, place, zoom) for
+2.5 seconds (`showName`). The line sits on a band of the background
+colour at the bottom left, so it reads over any image. Changing it only
+puts the frame again: the text is drawn over the frame, not into it.
+
+Full screen is a shell of its own with `_NET_WM_STATE_FULLSCREEN`, set
+before every map: window managers take the state off a window when it
+is withdrawn (EWMH), so setting it only once brought the shell back the
+second time as a plain window under the taskbar.
+
+Resizing is acted on once the size has held for 180 ms
+(`ImageView`): while a dock sash is dragged, the soft renderer puts the
+frame it has (clipped, or on the background), and only then is the
+image asked for at the new size and drawn. The sash itself takes only
+the last motion event queued (tx/dock.cpp).
 
 ### 3.2 What the viewer shows at once
 
@@ -421,7 +445,7 @@ ttrt's, in four pages:
 |---|---|---|
 | Browser | start in (`startFolder`: "" the current folder, `last`, or a folder; `lastFolder` is saved with every save and on exit), view (`viewMode`), thumbnail size (`thumbnailSize`), sort (`sortKey`, `sortReverse`), hidden files (`showHidden`), changes (`watchFolder`, section 2.5), the list's font (`listFont`, tx's font chooser), toolbar (`toolbar`) | at once |
 | Browser | at start: maximized (`startMaximized`, on), else `windowSize`, saved with every save while the window is neither maximized nor filling the screen; `-geometry` wins over both (tx/window.h) | next start |
-| Viewer | background (`viewerBackground`, ttrt's colour picker), enlarge small images (`enlargeSmall`), EXIF orientation (`autoRotate`; the disk thumbnails are upright either way, as the spec's other users make them) | at once |
+| Viewer | background (`viewerBackground`, ttrt's colour picker), fit or fill (`fillWindow`; Z and X change it too, and it is saved), enlarge small images (`enlargeSmall`), a new image's name (`showName`), EXIF orientation (`autoRotate`; the disk thumbnails are upright either way, as the spec's other users make them) | at once |
 | Viewer | renderer (`renderer`) | next start |
 | Memory | decoded images (`cacheMegabytes`, 0 automatic) | at once |
 | Memory | textures (`textureMegabytes`) | next start |

@@ -22,6 +22,8 @@ struct Prefs {
     bool watch_folder;      /* watchFolder: list the folder again when it changes */
     unsigned long viewer_bg; /* viewerBackground, 0xRRGGBB */
     bool enlarge;           /* enlargeSmall: fit enlarges small images */
+    bool fill;              /* fillWindow: fitting fills the window (Z, X) */
+    bool show_name;         /* showName: a new image's name for a moment */
     bool auto_rotate;       /* autoRotate: EXIF orientation */
     ttr::Str renderer;      /* renderer: auto, gl, soft (next start) */
     int cache_mb;           /* cacheMegabytes: 0 automatic */
@@ -33,7 +35,7 @@ struct Prefs {
         : start_folder(""), thumbnails(false), thumb_size(128), sort_key(0),
           sort_reverse(false), show_hidden(false), list_font(""), toolbar(true),
           start_maximized(true), watch_folder(true),
-          viewer_bg(0x000000), enlarge(false), auto_rotate(true), renderer("auto"),
+          viewer_bg(0x000000), enlarge(false), fill(false), show_name(true), auto_rotate(true), renderer("auto"),
           cache_mb(0), texture_mb(0), ui_scale(""), ui_theme("")
     {
     }

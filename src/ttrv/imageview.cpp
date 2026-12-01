@@ -25,6 +25,14 @@ void resize_cb(Widget, XtPointer closure, XtPointer)
     ((ImageView*)closure)->resized();
 }
 
+void settle_cb(XtPointer closure, XtIntervalId*)
+{
+    ((ImageView*)closure)->settled();
+}
+
+/* How long the size must stay put before the host hears of it. */
+const unsigned long k_settle_ms = 180;
+
 /* The child window's exposures: Xt hands them to the drawing area's
  * event handlers (XtRegisterDrawable). */
 void child_event(Widget, XtPointer closure, XEvent* ev, Boolean*)
@@ -85,7 +93,7 @@ void ImageView::set_renderer(const char* renderer, int texture_mb)
 ImageView::ImageView(Widget parent, const char* name, ImageViewHost* host, bool gl)
     : host_(host), dpy_(XtDisplay(parent)), win_(0), own_window_(false), visual_(0), depth_(0),
       cmap_(0), own_cmap_(false), gc_(0), font_(0), dirty_(true), im_(0), at_(false), zoom_(1),
-      x0_(0), y0_(0), may_gl_(gl), gl_(0), bg_(0x808080)
+      x0_(0), y0_(0), may_gl_(gl), gl_(0), bg_(0x808080), settle_id_(0), settling_(false)
 {
     Arg a[4];
     int n = 0;
@@ -100,6 +108,8 @@ ImageView::ImageView(Widget parent, const char* name, ImageViewHost* host, bool 
 
 ImageView::~ImageView()
 {
+    if (settle_id_)
+        XtRemoveTimeOut(settle_id_);
     delete gl_;
     frame_.destroy();
     fmt_.release();
@@ -297,7 +307,7 @@ void ImageView::set_text(const char* text)
     if (strcmp(t, text_.c_str()) == 0)
         return;
     text_ = t;
-    dirty_ = true;
+    /* The text goes over the frame when it is put: no rebuild. */
     paint();
 }
 
@@ -322,10 +332,27 @@ void ImageView::resized()
         size(&w, &h);
         XResizeWindow(dpy_, win_, (unsigned)(w > 0 ? w : 1), (unsigned)(h > 0 ? h : 1));
     }
-    dirty_ = true;
-    if (host_)
-        host_->view_resized(this);
+    if (!host_) {
+        dirty_ = true;
+        paint();
+        return;
+    }
+    /* The host acts on the size once it has stopped changing. */
+    settling_ = true;
+    if (settle_id_)
+        XtRemoveTimeOut(settle_id_);
+    settle_id_ = XtAppAddTimeOut(XtWidgetToApplicationContext(da_), k_settle_ms, settle_cb, this);
     paint();
+}
+
+void ImageView::settled()
+{
+    settle_id_ = 0;
+    settling_ = false;
+    dirty_ = true;
+    host_->view_resized(this);
+    if (dirty_)
+        paint();
 }
 
 /* frame_: the background and the image, the window's size. */
@@ -394,6 +421,25 @@ void ImageView::text_at(int w, int h, int* x, int* y, unsigned long* fg) const
     *fg = lum > 1280 ? 0x000000 : 0xffffff;
 }
 
+/* Over an image, the text sits on a band of the background so it reads
+ * on any picture: the band's rectangle, false when there is none. */
+bool ImageView::text_band(int w, int h, int* x, int* y, int* bw, int* bh) const
+{
+    if (!im_ || text_.empty() || !font_)
+        return false;
+    int tx, ty;
+    unsigned long fg;
+    text_at(w, h, &tx, &ty, &fg);
+    int tw = XTextWidth(font_, text_.c_str(), (int)strlen(text_.c_str()));
+    *x = 0;
+    *y = ty - font_->ascent - 4;
+    *bw = tx + tw + 6;
+    *bh = h - *y;
+    if (*bw > w)
+        *bw = w;
+    return true;
+}
+
 void ImageView::paint_gl()
 {
     int w, h;
@@ -415,8 +461,10 @@ void ImageView::paint_gl()
             gl_->image(scaled_, "", 1, 0, 0);
     }
     if (!text_.empty() && font_) {
-        int x, y;
+        int x, y, bw, bh;
         unsigned long fg;
+        if (text_band(w, h, &x, &y, &bw, &bh))
+            gl_->fill(x, y, bw, bh, bg_);
         text_at(w, h, &x, &y, &fg);
         gl_->text(x, y, text_.c_str(), (int)strlen(text_.c_str()), fg);
     }
@@ -432,15 +480,31 @@ void ImageView::paint()
         paint_gl();
         return;
     }
-    if (dirty_)
+    int w, h;
+    size(&w, &h);
+    /* Being resized: the frame there is, not a new one. */
+    if (dirty_ && !(settling_ && frame_.image()))
         rebuild();
     if (!frame_.image())
         return;
-    frame_.put(win_, gc_, 0, 0, 0, 0, frame_.width(), frame_.height());
+    int fw = frame_.width() < w ? frame_.width() : w;
+    int fh = frame_.height() < h ? frame_.height() : h;
+    frame_.put(win_, gc_, 0, 0, 0, 0, fw, fh);
+    if (fw < w || fh < h) {
+        XSetForeground(dpy_, gc_, fmt_.pixel(bg_));
+        if (fw < w)
+            XFillRectangle(dpy_, win_, gc_, fw, 0, (unsigned)(w - fw), (unsigned)h);
+        if (fh < h)
+            XFillRectangle(dpy_, win_, gc_, 0, fh, (unsigned)fw, (unsigned)(h - fh));
+    }
     if (!text_.empty() && font_) {
-        int x, y;
+        int x, y, bw, bh;
         unsigned long fg;
-        text_at(frame_.width(), frame_.height(), &x, &y, &fg);
+        if (text_band(w, h, &x, &y, &bw, &bh)) {
+            XSetForeground(dpy_, gc_, fmt_.pixel(bg_));
+            XFillRectangle(dpy_, win_, gc_, x, y, (unsigned)bw, (unsigned)bh);
+        }
+        text_at(w, h, &x, &y, &fg);
         XSetForeground(dpy_, gc_, fmt_.pixel(fg));
         XDrawString(dpy_, win_, gc_, x, y, text_.c_str(), (int)strlen(text_.c_str()));
     }

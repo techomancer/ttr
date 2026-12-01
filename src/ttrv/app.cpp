@@ -296,6 +296,8 @@ App::App(Widget top, const Options& o)
     list_->set_mode(pr.thumbnails ? VIEW_THUMBS : VIEW_DETAILS, pr.thumb_size);
     viewer_->set_background(pr.viewer_bg);
     viewer_->set_enlarge(pr.enlarge);
+    viewer_->set_fill(pr.fill);
+    viewer_->set_flash(pr.show_name);
     pane_folders_ = new tx::Pane("folders", "Folders", tx::SIDE_LEFT);
     pane_preview_ = new tx::Pane("preview", "Preview", tx::SIDE_BOTTOM);
     pane_info_ = new tx::Pane("info", "Information", tx::SIDE_BOTTOM);
@@ -505,7 +507,7 @@ void App::build_toolbar()
     t->separator();
     t->add(TOOL_VIEWER + Viewer::V_ZOOM_IN, k_tool_zoomin, "Zoom in (+)");
     t->add(TOOL_VIEWER + Viewer::V_ZOOM_OUT, k_tool_zoomout, "Zoom out (-)");
-    t->add(TOOL_VIEWER + Viewer::V_ACTUAL, k_tool_actual, "Actual size (*)");
+    t->add(TOOL_VIEWER + Viewer::V_ACTUAL, k_tool_actual, "Actual size (1)");
     t->add(TOOL_VIEWER + Viewer::V_FIT, k_tool_fit, "Fit in the window (Z)");
     t->separator();
     t->add(TOOL_VIEWER + Viewer::V_TURN_LEFT, k_tool_rotleft, "Turn left ([)");
@@ -1684,6 +1686,15 @@ void App::viewer_changed()
     schedule_wants();
 }
 
+void App::viewer_windowed()
+{
+    if (!XtIsManaged(viewer_box_)) {
+        XtUnmanageChild(body_);
+        XtManageChild(viewer_box_);
+    }
+    update_tools();
+}
+
 void App::viewer_closed(int i)
 {
     if (XtIsManaged(viewer_box_)) {
@@ -2299,6 +2310,7 @@ Prefs App::prefs() const
     p.sort_key = (int)list_->sort_key();
     p.sort_reverse = list_->sort_reverse();
     p.show_hidden = show_hidden_;
+    p.fill = viewer_->fill();
     p.toolbar = XtIsManaged(toolarea_) != False;
     return p;
 }
@@ -2320,6 +2332,9 @@ void App::set_prefs(const Prefs& n)
         viewer_->set_background(n.viewer_bg);
     if (n.enlarge != o.enlarge)
         viewer_->set_enlarge(n.enlarge);
+    if (n.fill != o.fill)
+        viewer_->set_fill(n.fill);
+    viewer_->set_flash(n.show_name);
     if (n.cache_mb != o.cache_mb)
         cache_mb_ = n.cache_mb > 0 ? n.cache_mb : automatic_cache_mb();
     if (strcmp(n.ui_theme.c_str(), o.ui_theme.c_str()) != 0)
@@ -2386,6 +2401,8 @@ void App::save_settings()
     sprintf(v, "#%06lx", p.viewer_bg & 0xffffff);
     put(&f, "viewerBackground", v, "#000000");
     put(&f, "enlargeSmall", p.enlarge ? "true" : "false", "false");
+    put(&f, "fillWindow", viewer_->fill() ? "true" : "false", "false");
+    put(&f, "showName", p.show_name ? "true" : "false", "true");
     put(&f, "startMaximized", p.start_maximized ? "true" : "false", "true");
     put(&f, "watchFolder", p.watch_folder ? "true" : "false", "true");
     put(&f, "autoRotate", p.auto_rotate ? "true" : "false", "true");

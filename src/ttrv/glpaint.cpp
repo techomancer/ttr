@@ -687,6 +687,14 @@ void GLPaint::text(int x, int y, const char* s, int len, unsigned long rgb)
     glCallLists(len, GL_UNSIGNED_BYTE, s);
 }
 
+void GLPaint::fill(int x, int y, int w, int h, unsigned long rgb)
+{
+    if (!ctx_ || w <= 0 || h <= 0)
+        return;
+    glColor3ub((GLubyte)(rgb >> 16), (GLubyte)(rgb >> 8), (GLubyte)rgb);
+    glRecti(x, y, x + w, y + h);
+}
+
 bool GLPaint::read(ti::Image* out)
 {
     if (!ctx_ || w_ < 1 || h_ < 1 || !out->alloc(w_, h_))
@@ -765,6 +773,7 @@ bool GLPaint::image(const ti::Image&, const char*, double, double, double)
     return false;
 }
 void GLPaint::text(int, int, const char*, int, unsigned long) {}
+void GLPaint::fill(int, int, int, int, unsigned long) {}
 bool GLPaint::read(ti::Image*)
 {
     return false;
