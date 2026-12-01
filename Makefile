@@ -961,6 +961,7 @@ TTRV_OBJS = $(B)/ttrv_main.o \
 	$(B)/ttrv_settingsdlg.o \
 	$(B)/ttrv_thumbs.o \
 	$(B)/ttrv_viewer.o \
+	$(B)/ttrv_wallpaper.o \
 	$(B)/x11_svg.o \
 	$(B)/core_color.o \
 	$(B)/core_scale.o \
@@ -972,6 +973,7 @@ TTRV_OBJS = $(B)/ttrv_main.o \
 TTRV_H = src/ttrv/app.h src/ttrv/filelist.h src/ttrv/fileops.h src/ttrv/folders.h src/ttrv/glpaint.h \
 	src/ttrv/imageview.h src/ttrv/prefs.h src/ttrv/settingsdlg.h \
 	src/ttrv/loader.h src/ttrv/pixels.h src/ttrv/render.h src/ttrv/thumbs.h src/ttrv/viewer.h \
+	src/ttrv/wallpaper.h \
 	$(TF_H) $(TI_H) $(TW_H) $(TX_H) $(TH_H) \
 	src/core/settings.h src/core/str.h src/core/vector.h
 
@@ -1009,6 +1011,8 @@ $(B)/ttrv_thumbs.o: $(B)/.dir src/ttrv/thumbs.cpp $(TTRV_H)
 	$(COMPILE) -c src/ttrv/thumbs.cpp -o $@
 $(B)/ttrv_viewer.o: $(B)/.dir src/ttrv/viewer.cpp $(TTRV_H)
 	$(COMPILE) -c src/ttrv/viewer.cpp -o $@
+$(B)/ttrv_wallpaper.o: $(B)/.dir src/ttrv/wallpaper.cpp $(TTRV_H)
+	$(COMPILE) -c src/ttrv/wallpaper.cpp -o $@
 
 $(B)/ttrv_test_loader: $(B)/ttrv_test_loader.o $(B)/ttrv_loader.o $(B)/ttrv_thumbs.o \
 		$(B)/core_str.o $(B)/ti_raw.o $(B)/libtf.a $(B)/libti.a

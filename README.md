@@ -1106,6 +1106,7 @@ ttrv photo.jpg          # the viewer on it, its folder behind it
 ttrv -fullscreen a.jpg  # the same, full screen
 ttrv album.zip          # a zip (or tar.gz, ...) as a folder
 ttrv -renderer soft .   # the viewer without OpenGL (auto, gl or soft)
+ttrv -wallpaper         # set the last wallpaper again (for a session's start)
 ```
 
 Without a folder or an image, ttrv opens the current folder, or the one
@@ -1141,7 +1142,7 @@ Delete; and Settings. While the viewer is in the window it has the
 viewer's buttons instead: back to the browser, previous and next, zoom
 in and out, actual size (1), fit (Z), turn left and right, full screen, the
 information line, and Delete. A button says what it does, and its key,
-in the status bar while the pointer is on it. View > Toolbar hides it.
+in the status bar while the pointer is on it. View > Toolbar hides it, and View > Status Bar (B in the viewer) the status bar.
 
 | Key | Does |
 |---|---|
@@ -1150,19 +1151,23 @@ in the status bar while the pointer is on it. View > Toolbar hides it.
 | Enter | open the folder or archive |
 | Backspace, Alt+Up | the folder above, the cursor on the one you left |
 | Alt+Left / Alt+Right | back / forward |
-| Space, Ctrl+click | mark a file |
+| Space, `\`, Ctrl+click | mark a file |
 | Ctrl+A | mark all files |
+| Ctrl+I | mark all images |
 | F5 | read the folder again (and drop the decoded images) |
 | Ctrl+L | type a folder in the location bar |
 | Ctrl+1 / Ctrl+2 | details / thumbnails (View has the thumbnail sizes, 64 to 192) |
 | Enter on an image | the viewer, in the window |
 | Alt+Enter on an image | the viewer, full screen |
-| F2 | rename the file under the cursor |
+| F2, Alt+R | rename the file under the cursor |
 | Del | move the marked files (or the one under the cursor) to the trash, after asking |
 | Shift+Del | delete them for good, after asking |
 | Ctrl+C / Ctrl+X | copy / cut them, for Ctrl+V |
 | Ctrl+V | copy or move them here |
 | Ctrl+Shift+N | a new folder |
+| Ctrl+Alt+W / Ctrl+Shift+W | the image as the desktop's wallpaper, filling the screen / tiled |
+| Alt+W | the wallpaper before |
+| Ctrl+W | exit |
 
 The viewer shows one image, fitted to the window, and steps through the
 folder in the browser's order. Fitting shows the whole image (Z), or
@@ -1181,8 +1186,8 @@ window, Esc for the browser.
 
 | Key in the viewer | Does |
 |---|---|
-| Space, PgDn, Right | the next image (Right pans instead when zoomed in) |
-| Backspace, PgUp, Left | the previous image |
+| Space, PgDn, Right, Ctrl+Right | the next image (Right pans instead when zoomed in) |
+| Backspace, PgUp, Left, Ctrl+Left | the previous image |
 | Home / End | the first / last image |
 | Ctrl+Down / Ctrl+Up | the first image of the next / previous folder |
 | Enter, Esc | back to the browser, on this image |
@@ -1192,10 +1197,30 @@ window, Esc for the browser.
 | 2 | twice the size |
 | Z, 0 or `.` | fit: the whole image in the window |
 | X | fill: the window covered, the edges cut off |
+| Alt+Right / Alt+Down | fit the width (from the top) / the height (from the left) |
+| Alt+`\` | lock the zoom: the next images keep it |
+| Pause | slide show on / off: the next image every few seconds (Settings > Viewer), round to the first |
 | Arrows, dragging | move a zoomed image |
 | `[` / `]` | turn left / right (not saved) |
 | I | the file's name, size, zoom and place in the folder, kept up (I again hides it) |
+| B | the status bar on / off |
 | Del, Shift+Del, F2, Ctrl+C / Ctrl+X | as in the browser, for the image shown; Del then shows the next one |
+| Ctrl+Alt+W, Ctrl+Shift+W, Alt+W, Ctrl+W | as in the browser, for the image shown |
+
+The keys follow ACDSee 3's where ttrv has the feature. Its Ctrl+Alt+Left
+and Right (turn the image) are ttr's keys for changing desktops, so
+`[` and `]` turn it.
+
+**Wallpaper.** Tools > Wallpaper (or Ctrl+Alt+W, Ctrl+Shift+W) makes
+the image the desktop's background, filling the screen or tiled, and
+Alt+W puts the one before back. It stays after ttrv exits, until the X
+server stops: put `ttrv -wallpaper` in the session's start (ttr's
+autostart, or `~/.xsession`) to set it again. Programs that look for the
+background (`_XROOTPMAP_ID`, such as terminals with see-through
+backgrounds) find it. On IRIX the picture goes under the desktop's
+icons as the Background panel's do, but 4Dwm forgets it when you change
+desks (it says so in a notice) and the Background panel or `xsetroot`
+replaces it.
 
 In the folder tree, moving the selection opens that folder after a
 moment; Right or Enter opens a branch, Left closes it or goes up.
@@ -1264,7 +1289,7 @@ Tools > Settings has ttrv's settings in four pages:
 | Page | Settings |
 |---|---|
 | Browser | where to start (the current folder, the last one, or a folder you choose), details or thumbnails and their size, the sort, hidden files, following changes to the folder, the list's font, the toolbar, starting maximized |
-| Viewer | the background colour, fit or fill, enlarging small images, the name of each new image, turning photographs upright, the renderer (Automatic, OpenGL or Software) |
+| Viewer | the background colour, fit or fill, enlarging small images, the name of each new image, the slide show's pace, turning photographs upright, the renderer (Automatic, OpenGL or Software) |
 | Memory | the cache of decoded images (by default a quarter of the memory, at most 512 MB), OpenGL's texture memory |
 | Appearance | the UI scale and the UI theme (by default ttr's) |
 
@@ -1273,10 +1298,12 @@ texture memory, the UI scale and starting maximized, which take effect
 the next time ttrv starts. Everything is saved in `~/.config/ttrv/settings` with the names
 of ttrv's X resources (`startFolder`, `viewMode`, `thumbnailSize`,
 `sortKey`, `showHidden`, `watchFolder`, `listFont`, `toolbar`,
-`startMaximized`, `viewerBackground`, `fillWindow`, `enlargeSmall`, `showName`, `autoRotate`,
+`startMaximized`, `statusBar`, `viewerBackground`, `fillWindow`, `enlargeSmall`, `showName`,
+`slideShowSeconds`, `autoRotate`,
 `renderer`, `cacheMegabytes`, `textureMegabytes`, `uiScale`, `uiTheme`),
 along with the pane layout, the last folder and the window's size when
-it is not maximized (`windowSize`). A setting left at its default is not written, so
+it is not maximized (`windowSize`) and the wallpaper (`wallpaper`,
+`wallpaperMode`, and the one before, `previousWallpaper`...). A setting left at its default is not written, so
 `TTRv*name` in `~/.Xresources` still applies to it.
 
 ### High-resolution screens

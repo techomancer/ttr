@@ -32,6 +32,11 @@ void flash_cb(XtPointer closure, XtIntervalId*)
     ((Viewer*)closure)->flash_done();
 }
 
+void slide_cb(XtPointer closure, XtIntervalId*)
+{
+    ((Viewer*)closure)->slide_tick();
+}
+
 /* How long a new image's name stays up. */
 const unsigned long k_flash_ms = 2500;
 
@@ -43,6 +48,7 @@ Viewer::Viewer(Widget box, Widget top, ViewerHost* host)
     : box_(box), top_(top), host_(host), win_view_(0), fs_shell_(0), full_view_(0),
       active_(false), full_(false), index_(-1), dir_(1), zoom_(0), cx_(0), cy_(0), rot_(0),
       overlay_(false), enlarge_(false), fill_(false), flash_on_(true), flashing_(false), flash_id_(0),
+      lock_(false), sliding_(false), slide_ms_(5000), slide_id_(0),
       bg_(0x000000), rot_src_(0), rot_q_(0), dragging_(false), drag_x_(0),
       drag_y_(0), drag_cx_(0), drag_cy_(0), click_at_(0)
 {
@@ -59,6 +65,8 @@ Viewer::~Viewer()
 {
     if (flash_id_)
         XtRemoveTimeOut(flash_id_);
+    if (slide_id_)
+        XtRemoveTimeOut(slide_id_);
     delete win_view_;
     delete full_view_;
     if (fs_shell_)
@@ -216,6 +224,17 @@ void Viewer::action(Action a)
     case V_FULLSCREEN:
         set_fullscreen(!full_);
         break;
+    case V_FIT_WIDTH:
+    case V_FIT_HEIGHT:
+        fit_side(a == V_FIT_WIDTH);
+        break;
+    case V_ZOOM_LOCK:
+        lock_ = !lock_;
+        update_text();
+        break;
+    case V_SLIDESHOW:
+        slideshow(!sliding_);
+        break;
     case V_INFO:
         /* On, or off for good (a new image's name too). */
         overlay_ = !overlay_ && !flashing_;
@@ -248,6 +267,7 @@ void Viewer::close()
     if (!active_)
         return;
     active_ = false;
+    slideshow(false);
     if (full_)
         set_fullscreen(false);
     flashing_ = false;
@@ -326,7 +346,9 @@ void Viewer::go_to(int i)
 {
     bool other = i != index_;
     index_ = i;
-    zoom_ = 0;
+    /* Locked, a zoom stays (fit and fill stay anyway). */
+    if (!lock_)
+        zoom_ = 0;
     rot_ = 0;
     rot_src_ = 0;
     rot_img_.clear();
@@ -335,10 +357,66 @@ void Viewer::go_to(int i)
         cx_ = rw / 2.0;
         cy_ = rh / 2.0;
     }
+    clamp();
     if (other)
         flash();
     host_->viewer_changed();
     redraw();
+}
+
+/* Alt+Right / Alt+Down: the width (or height) fits the window, the
+ * image shown from its top (or left) edge, to be read down (across). */
+void Viewer::fit_side(bool width)
+{
+    int rw, rh, w, h;
+    if (!dims(&rw, &rh))
+        return;
+    view()->size(&w, &h);
+    double z = width ? (double)w / rw : (double)h / rh;
+    zoom_to(z, w / 2, h / 2);
+    if (width)
+        cy_ = 0;
+    else
+        cx_ = 0;
+    clamp();
+    redraw();
+}
+
+/* Pause: the next image every slide_ms_, round to the first after the
+ * last. */
+void Viewer::slideshow(bool on)
+{
+    if (slide_id_) {
+        XtRemoveTimeOut(slide_id_);
+        slide_id_ = 0;
+    }
+    sliding_ = on && active_;
+    if (sliding_)
+        slide_id_ = XtAppAddTimeOut(XtWidgetToApplicationContext(box_), (unsigned long)slide_ms_,
+                                    slide_cb, this);
+    update_text();
+}
+
+void Viewer::slide_tick()
+{
+    slide_id_ = 0;
+    if (!sliding_ || !active_)
+        return;
+    int was = index_;
+    step(1);
+    if (index_ == was) {
+        int n = host_->viewer_count();
+        for (int j = 0; j < n; j++)
+            if (host_->viewer_row(j) && host_->viewer_row(j)->image) {
+                if (j != index_) {
+                    dir_ = 1;
+                    go_to(j);
+                }
+                break;
+            }
+    }
+    slide_id_ = XtAppAddTimeOut(XtWidgetToApplicationContext(box_), (unsigned long)slide_ms_,
+                                slide_cb, this);
 }
 
 /* A new image's name and size at the bottom, for k_flash_ms. */
@@ -550,10 +628,13 @@ void Viewer::update_text()
         }
     }
     const char* note = note_;
-    char status[200];
+    char modes[60];
+    snprintf(modes, sizeof(modes), "%s%s", lock_ ? " (locked)" : "",
+             sliding_ ? "   slide show" : "");
+    char status[400];
     if (known)
-        snprintf(status, sizeof(status), "%d of %d   %d%%%s%.150s", pos, count,
-                 (int)(z * 100 + 0.5), *note ? "   " : "", note);
+        snprintf(status, sizeof(status), "%d of %d   %d%%%s%s%.120s", pos, count,
+                 (int)(z * 100 + 0.5), modes, *note ? "   " : "", note);
     else
         snprintf(status, sizeof(status), "%d of %d%s%.150s", pos, count, *note ? "   " : "", note);
     char shot[100] = "";
@@ -656,7 +737,33 @@ bool Viewer::key(XKeyEvent* ev)
     dims(&rw, &rh);
     double z = zoom_ > 0 ? zoom_ : fit_zoom();
     bool wide = zoom_ > 0 && rw * z > w + 1, tall = zoom_ > 0 && rh * z > h + 1;
+    /* ACDSee's: Alt+Right fits the width, Alt+Down the height, Alt+\
+     * locks the zoom. (In the window Alt+Right is Go > Forward's key:
+     * the application sends it here while the viewer is up.) */
+    if (alt && !ctrl) {
+        switch (ks) {
+        case XK_Right: case XK_KP_Right:
+            action(V_FIT_WIDTH);
+            return true;
+        case XK_Down: case XK_KP_Down:
+            action(V_FIT_HEIGHT);
+            return true;
+        case XK_backslash:
+            action(V_ZOOM_LOCK);
+            return true;
+        default:
+            break;
+        }
+    }
+    /* Ctrl+Right / Ctrl+Left step even when zoomed in. */
+    if (ctrl && !alt && (ks == XK_Right || ks == XK_KP_Right || ks == XK_Left || ks == XK_KP_Left)) {
+        step(ks == XK_Right || ks == XK_KP_Right ? 1 : -1);
+        return true;
+    }
     switch (ks) {
+    case XK_Pause:
+        action(V_SLIDESHOW);
+        return true;
     case XK_space: case XK_Next: case XK_KP_Next:
         action(V_NEXT);
         return true;

@@ -24,6 +24,12 @@ struct Prefs {
     bool enlarge;           /* enlargeSmall: fit enlarges small images */
     bool fill;              /* fillWindow: fitting fills the window (Z, X) */
     bool show_name;         /* showName: a new image's name for a moment */
+    int slide_seconds;      /* slideShowSeconds: Pause's step */
+    bool status_bar;        /* statusBar: View > Status Bar, B in the viewer */
+    /* The wallpaper ttrv set last (wallpaper, wallpaperMode: fill, tile)
+     * and the one before (previousWallpaper...), for Alt+W and
+     * ttrv -wallpaper; not in the dialog. */
+    ttr::Str wall_path, wall_mode, prev_wall_path, prev_wall_mode;
     bool auto_rotate;       /* autoRotate: EXIF orientation */
     ttr::Str renderer;      /* renderer: auto, gl, soft (next start) */
     int cache_mb;           /* cacheMegabytes: 0 automatic */
@@ -35,7 +41,9 @@ struct Prefs {
         : start_folder(""), thumbnails(false), thumb_size(128), sort_key(0),
           sort_reverse(false), show_hidden(false), list_font(""), toolbar(true),
           start_maximized(true), watch_folder(true),
-          viewer_bg(0x000000), enlarge(false), fill(false), show_name(true), auto_rotate(true), renderer("auto"),
+          viewer_bg(0x000000), enlarge(false), fill(false), show_name(true),
+          slide_seconds(5), status_bar(true), wall_path(""), wall_mode("fill"),
+          prev_wall_path(""), prev_wall_mode("fill"), auto_rotate(true), renderer("auto"),
           cache_mb(0), texture_mb(0), ui_scale(""), ui_theme("")
     {
     }

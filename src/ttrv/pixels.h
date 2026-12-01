@@ -24,6 +24,9 @@ public:
      * kind (1-bit screens). */
     bool init(Display* dpy, Visual* visual, Colormap cmap, int depth);
     void release();
+    /* Forget the colours allocated, leaving them allocated: for a
+     * pixmap that outlives the connection (the wallpaper). */
+    void keep() { ncube_ = 0; }
 
     /* 0xRRGGBB as a pixel. */
     unsigned long pixel(unsigned long rgb) const;

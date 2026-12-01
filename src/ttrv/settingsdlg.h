@@ -67,7 +67,7 @@ private:
     unsigned long bg_;
     Widget swatch_, bg_default_;
     ttr::ColorPicker* picker_;
-    Widget enlarge_w_, fill_w_, name_w_, rotate_w_, renderer_w_;
+    Widget enlarge_w_, fill_w_, name_w_, slide_w_, rotate_w_, renderer_w_;
     Widget cache_w_, texture_w_;
     int cache_values_[8], ncache_;
     int texture_values_[8], ntexture_;

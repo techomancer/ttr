@@ -37,6 +37,10 @@ const char* const k_view_labels[] = { "Details", "Thumbnails" };
 /* In SortKey's order. */
 const char* const k_sort_labels[] = { "Name", "Size", "Image size", "Type", "Date" };
 const char* const k_renderer_labels[] = { "Automatic", "OpenGL", "Software" };
+const char* const k_slide_labels[] = { "2 seconds", "3 seconds", "5 seconds", "10 seconds",
+                                       "20 seconds", "30 seconds", "60 seconds" };
+const int k_slide_values[] = { 2, 3, 5, 10, 20, 30, 60 };
+const int k_nslides = 7;
 const char* const k_renderer_values[] = { "auto", "gl", "soft" };
 const char* const k_list_font =
     "-*-helvetica-medium-r-normal--12-*-*-*-*-*-iso8859-1";
@@ -123,7 +127,7 @@ SettingsDialog::SettingsDialog(Widget parent, App* app)
     : parent_(parent), app_(app), dialog_(0), start_w_(0), folder_w_(0), view_w_(0), size_w_(0),
       sort_w_(0), reverse_w_(0), hidden_w_(0), toolbar_w_(0),
       maximized_w_(0), watch_w_(0), font_(0), bg_(0), swatch_(0),
-      bg_default_(0), picker_(new ttr::ColorPicker(picked, this)), enlarge_w_(0), fill_w_(0), name_w_(0), rotate_w_(0),
+      bg_default_(0), picker_(new ttr::ColorPicker(picked, this)), enlarge_w_(0), fill_w_(0), name_w_(0), slide_w_(0), rotate_w_(0),
       renderer_w_(0), cache_w_(0), texture_w_(0), ncache_(0), ntexture_(0), nsize_(0),
       scale_w_(0), theme_w_(0)
 {
@@ -248,6 +252,13 @@ void SettingsDialog::build()
     enlarge_w_ = toggle(row(f, "Small images:"), "Enlarge to fit the window", orig_.enlarge);
     name_w_ = toggle(row(f, "New image:"), "Show its name and size for a moment",
                      orig_.show_name);
+    r = row(f, "Slide show:");
+    slide_w_ = drop_down(r, "slideShowSeconds", k_slide_labels, k_nslides, k_nslides, 12);
+    tx::choose(slide_w_, 2);
+    for (i = 0; i < k_nslides; i++)
+        if (orig_.slide_seconds == k_slide_values[i])
+            tx::choose(slide_w_, i);
+    note(r, "the next image (Pause)");
     rotate_w_ = toggle(row(f, "Photos:"), "Turn upright by their EXIF orientation",
                        orig_.auto_rotate);
     note(row(f, ""), "Thumbnails are upright either way.");
@@ -417,6 +428,9 @@ bool SettingsDialog::collect(Prefs* p)
     p->enlarge = XmToggleButtonGetState(enlarge_w_) != False;
     p->fill = XmToggleButtonGetState(fill_w_) != False;
     p->show_name = XmToggleButtonGetState(name_w_) != False;
+    int sl = tx::chosen(slide_w_);
+    if (sl >= 0 && sl < k_nslides)
+        p->slide_seconds = k_slide_values[sl];
     p->auto_rotate = XmToggleButtonGetState(rotate_w_) != False;
     int rp = tx::chosen(renderer_w_);
     p->renderer = k_renderer_values[rp >= 0 && rp < 3 ? rp : 0];

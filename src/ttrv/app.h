@@ -69,6 +69,11 @@ enum Command {
     CMD_TOOLBAR,
     CMD_SETTINGS,
     CMD_ABOUT,
+    CMD_STATUSBAR,
+    CMD_MARK_IMAGES,
+    CMD_WALL_FILL,      /* the image as the desktop's wallpaper */
+    CMD_WALL_TILE,
+    CMD_WALL_RESTORE,   /* the one before */
     CMD_EXIT
 };
 
@@ -156,6 +161,9 @@ private:
     void build_menus();
     void build_toolbar();
     void show_toolbar(bool on);
+    void show_statusbar(bool on);
+    void cmd_wallpaper(int mode);
+    void cmd_wall_restore();
     void update_tools();
     void recolor(const char* theme);
     const char* theme_name() const;
@@ -201,6 +209,8 @@ private:
     tx::Toolbar* browse_bar_;       /* the browser's buttons */
     tx::Toolbar* view_bar_;         /* the viewer's, while it is in the window */
     Widget hidden_w_, toolbar_w_;   /* View > Hidden Files, View > Toolbar */
+    Widget statusbar_w_;            /* View > Status Bar */
+    Widget statusbar_;
     XmString hint_saved_;           /* the status text a tool tip covers */
     ttr::Str hint_text_;
     SettingsDialog* settings_;

@@ -2,13 +2,18 @@
  * ttrv, the To The Roots image viewer (ttrv/DESIGN.md).
  *
  *   ttrv [-fullscreen] [-renderer auto|gl|soft] [X toolkit options] [folder | image]
+ *   ttrv -wallpaper
  *
  * A folder opens in the browser; an image opens in the viewer (full
  * screen with -fullscreen), its folder behind it. Archives are folders.
  * Without one: the folder Tools > Settings says (startFolder), else the
  * current one.
+ *
+ * -wallpaper sets the wallpaper ttrv set last again (the X server
+ * forgets it when it stops) and exits: for a session's start.
  */
 #include "app.h"
+#include "wallpaper.h"
 
 #include "../../th/motif.h"
 #include "../../th/theme.h"
@@ -31,6 +36,9 @@ namespace {
 struct Resources {
     String layout, list_font, ui_scale, ui_theme, image_visual, view_mode, renderer;
     String start_folder, last_folder, viewer_bg, window_size;
+    String wall_path, wall_mode, prev_wall_path, prev_wall_mode;
+    int slide_seconds;
+    Boolean status_bar, set_wallpaper;
     int sort_key, cache_mb, thumb_size, texture_mb;
     Boolean sort_reverse, show_hidden, fullscreen, auto_rotate, toolbar, enlarge;
     Boolean start_maximized, watch_folder, fill, show_name;
@@ -48,7 +56,8 @@ struct Resources {
       (String)XtRString, (XtPointer)dflt }
 XrmOptionDescRec k_options[] = {
     { (char*)"-fullscreen", (char*)".fullScreen", XrmoptionNoArg, (XPointer) "true" },
-    { (char*)"-renderer", (char*)".renderer", XrmoptionSepArg, (XPointer)0 }
+    { (char*)"-renderer", (char*)".renderer", XrmoptionSepArg, (XPointer)0 },
+    { (char*)"-wallpaper", (char*)".setWallpaper", XrmoptionNoArg, (XPointer) "true" }
 };
 
 XtResource k_resources[] = {
@@ -76,7 +85,14 @@ XtResource k_resources[] = {
     RSTR("windowSize", "WindowSize", window_size, ""),
     RBOOL("watchFolder", "WatchFolder", watch_folder, "true"),
     RBOOL("fillWindow", "FillWindow", fill, "false"),
-    RBOOL("showName", "ShowName", show_name, "true")
+    RBOOL("showName", "ShowName", show_name, "true"),
+    RINT("slideShowSeconds", "SlideShowSeconds", slide_seconds, "5"),
+    RBOOL("statusBar", "StatusBar", status_bar, "true"),
+    RSTR("wallpaper", "Wallpaper", wall_path, ""),
+    RSTR("wallpaperMode", "WallpaperMode", wall_mode, "fill"),
+    RSTR("previousWallpaper", "PreviousWallpaper", prev_wall_path, ""),
+    RSTR("previousWallpaperMode", "PreviousWallpaperMode", prev_wall_mode, "fill"),
+    RBOOL("setWallpaper", "SetWallpaper", set_wallpaper, "false")
 };
 
 /* A folder there is (local: archives and the like are checked when they
@@ -135,9 +151,23 @@ int main(int argc, char** argv)
     for (int i = 1; i < argc; i++)
         if (argv[i][0] == '-') {
             fprintf(stderr, "usage: ttrv [-fullscreen] [-renderer auto|gl|soft] "
-                            "[X toolkit options] [folder | image]\n");
+                            "[X toolkit options] [folder | image]\n"
+                            "       ttrv -wallpaper\n");
             return 2;
         }
+    if (res.set_wallpaper) {
+        if (!res.wall_path || !*res.wall_path) {
+            fprintf(stderr, "ttrv: no wallpaper set yet (Tools > Wallpaper)\n");
+            return 1;
+        }
+        char err[300];
+        if (!ttrv::set_wallpaper(XtDisplay(top), res.wall_path, ttrv::wall_mode_of(res.wall_mode),
+                                 res.auto_rotate != False, err, sizeof(err))) {
+            fprintf(stderr, "ttrv: %s: %s\n", res.wall_path, err);
+            return 1;
+        }
+        return 0;
+    }
 
     static const tx::ScaledFont fonts[] = {
         { "*fontList", "-*-helvetica-medium-r-normal--12-*-*-*-*-*-iso8859-1" },
@@ -206,6 +236,12 @@ int main(int argc, char** argv)
     p.watch_folder = res.watch_folder != False;
     p.fill = res.fill != False;
     p.show_name = res.show_name != False;
+    p.slide_seconds = res.slide_seconds > 0 ? res.slide_seconds : 5;
+    p.status_bar = res.status_bar != False;
+    p.wall_path = res.wall_path ? res.wall_path : "";
+    p.wall_mode = res.wall_mode ? res.wall_mode : "fill";
+    p.prev_wall_path = res.prev_wall_path ? res.prev_wall_path : "";
+    p.prev_wall_mode = res.prev_wall_mode ? res.prev_wall_mode : "fill";
     p.renderer = res.renderer && *res.renderer ? res.renderer : "auto";
     p.ui_scale = res.ui_scale ? res.ui_scale : "";
     p.ui_theme = res.ui_theme ? res.ui_theme : "";

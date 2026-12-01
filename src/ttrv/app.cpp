@@ -3,6 +3,7 @@
 
 #include "settingsdlg.h"
 #include "thumbs.h"
+#include "wallpaper.h"
 
 #include "../../tf/path.h"
 #include "../../tf/trash.h"
@@ -252,7 +253,7 @@ ttr::Str settings_path()
 }
 
 App::App(Widget top, const Options& o)
-    : top_(top), browse_bar_(0), view_bar_(0), hidden_w_(0), toolbar_w_(0), hint_saved_(0),
+    : top_(top), browse_bar_(0), view_bar_(0), hidden_w_(0), toolbar_w_(0), statusbar_w_(0), statusbar_(0), hint_saved_(0),
       settings_(0), info_(0), docks_(0), list_(0), viewer_box_(0), viewer_(0), step_dir_(0),
       view_first_(false), view_start_(false), tree_(0), preview_(0), input_(0),
       wants_timer_(0), watch_timer_(0), dir_st_ok_(false), pending_ok_(false),
@@ -271,14 +272,14 @@ App::App(Widget top, const Options& o)
     viewer_box_ = XtVaCreateWidget("viewerBox", xmFormWidgetClass, form_,
                                    XmNtopAttachment, XmATTACH_WIDGET, XmNtopWidget, locbar_,
                                    XmNbottomAttachment, XmATTACH_WIDGET,
-                                   XmNbottomWidget, XtParent(status_[0]),
+                                   XmNbottomWidget, statusbar_,
                                    XmNleftAttachment, XmATTACH_FORM,
                                    XmNrightAttachment, XmATTACH_FORM, (char*)0);
     viewer_ = new Viewer(viewer_box_, top_, this);
     body_ = XtVaCreateWidget("body", xmFormWidgetClass, form_,
                              XmNtopAttachment, XmATTACH_WIDGET, XmNtopWidget, locbar_,
                              XmNbottomAttachment, XmATTACH_WIDGET,
-                             XmNbottomWidget, XtParent(status_[0]),
+                             XmNbottomWidget, statusbar_,
                              XmNleftAttachment, XmATTACH_FORM,
                              XmNrightAttachment, XmATTACH_FORM, (char*)0);
     Pixel bg = 0, sel = 0;
@@ -296,6 +297,9 @@ App::App(Widget top, const Options& o)
     list_->set_mode(pr.thumbnails ? VIEW_THUMBS : VIEW_DETAILS, pr.thumb_size);
     viewer_->set_background(pr.viewer_bg);
     viewer_->set_enlarge(pr.enlarge);
+    viewer_->set_slide_seconds(pr.slide_seconds);
+    if (!pr.status_bar)
+        show_statusbar(false);
     viewer_->set_fill(pr.fill);
     viewer_->set_flash(pr.show_name);
     pane_folders_ = new tx::Pane("folders", "Folders", tx::SIDE_LEFT);
@@ -414,7 +418,7 @@ void App::build_menus()
     menu_item(m, "Open Location...", 'O', "Ctrl<Key>l", "Ctrl+L", CMD_LOCATION);
     menu_item(m, "New Folder...", 'N', 0, "Ctrl+Shift+N", CMD_NEW_FOLDER);
     separator(m);
-    menu_item(m, "Exit", 'x', "Alt<Key>F4", "Alt+F4", CMD_EXIT);
+    menu_item(m, "Exit", 'x', "Ctrl<Key>w", "Ctrl+W", CMD_EXIT);
     m = pulldown(menubar_, "Edit", 'E');
     /* The keys are the file list's and the viewer's own (file_key), not
      * accelerators, so the location bar keeps Del and its Ctrl keys. */
@@ -431,6 +435,7 @@ void App::build_menus()
 #endif
     separator(m);
     menu_item(m, "Mark All", 'A', "Ctrl<Key>a", "Ctrl+A", CMD_MARK_ALL);
+    menu_item(m, "Mark Images", 'I', "Ctrl<Key>i", "Ctrl+I", CMD_MARK_IMAGES);
     menu_item(m, "Unmark All", 'U', 0, 0, CMD_UNMARK_ALL);
     m = pulldown(menubar_, "View", 'V');
     menu_toggle(m, "Folders", 'F', true, CMD_PANE_FOLDERS);
@@ -446,6 +451,7 @@ void App::build_menus()
     separator(m);
     hidden_w_ = menu_toggle(m, "Hidden Files", 'H', show_hidden_, CMD_HIDDEN);
     toolbar_w_ = menu_toggle(m, "Toolbar", 'b', opt_.prefs.toolbar, CMD_TOOLBAR);
+    statusbar_w_ = menu_toggle(m, "Status Bar", 'a', opt_.prefs.status_bar, CMD_STATUSBAR);
     separator(m);
     menu_item(m, "Sort by Name", 'N', 0, 0, CMD_SORT_NAME);
     menu_item(m, "Sort by Size", 'S', 0, 0, CMD_SORT_SIZE);
@@ -460,6 +466,11 @@ void App::build_menus()
     menu_item(m, "Up", 'U', "Alt<Key>Up", "Alt+Up", CMD_UP);
     menu_item(m, "Home", 'H', "Alt<Key>Home", "Alt+Home", CMD_HOME);
     m = pulldown(menubar_, "Tools", 'T');
+    /* The keys are file_key's (the full-screen viewer has no menus). */
+    menu_item(m, "Wallpaper: Fill the Screen", 'W', 0, "Ctrl+Alt+W", CMD_WALL_FILL);
+    menu_item(m, "Wallpaper: Tile", 'T', 0, "Ctrl+Shift+W", CMD_WALL_TILE);
+    menu_item(m, "Wallpaper: Restore the Previous", 'P', 0, "Alt+W", CMD_WALL_RESTORE);
+    separator(m);
     menu_item(m, "Settings...", 'S', 0, 0, CMD_SETTINGS);
     m = pulldown(menubar_, "Help", 'H');
     menu_item(m, "About ttrv", 'A', 0, 0, CMD_ABOUT);
@@ -555,7 +566,7 @@ void App::build_toolbar()
 
 void App::build_status()
 {
-    Widget bar = XtVaCreateManagedWidget("statusBar", xmFormWidgetClass, form_,
+    Widget bar = statusbar_ = XtVaCreateManagedWidget("statusBar", xmFormWidgetClass, form_,
                                          XmNbottomAttachment, XmATTACH_FORM,
                                          XmNleftAttachment, XmATTACH_FORM,
                                          XmNrightAttachment, XmATTACH_FORM, (char*)0);
@@ -1454,8 +1465,13 @@ void App::location_entered()
 
 void App::command(Command c)
 {
-    /* The browser's moves mean nothing while the viewer is up. */
-    if (viewer_->active() && (c == CMD_BACK || c == CMD_FORWARD || c == CMD_UP ||
+    /* The browser's moves mean nothing while the viewer is up; Alt+Right
+     * (Forward's key) fits the image's width there, as in ACDSee. */
+    if (viewer_->active() && c == CMD_FORWARD) {
+        viewer_->action(Viewer::V_FIT_WIDTH);
+        return;
+    }
+    if (viewer_->active() && (c == CMD_BACK || c == CMD_UP ||
                               c == CMD_HOME || c == CMD_LOCATION))
         return;
     switch (c) {
@@ -1513,6 +1529,25 @@ void App::command(Command c)
     case CMD_TOOLBAR:
         show_toolbar(!XtIsManaged(toolarea_));
         save_settings();
+        break;
+    case CMD_STATUSBAR:
+        show_statusbar(!XtIsManaged(statusbar_));
+        save_settings();
+        break;
+    case CMD_MARK_IMAGES:
+        for (int i = 0; i < list_->count(); i++)
+            if (list_->row(i)->image)
+                list_->row(i)->marked = true;
+        list_->row_changed(list_->cursor());
+        list_->rows_changed(0);
+        show_status();
+        break;
+    case CMD_WALL_FILL:
+    case CMD_WALL_TILE:
+        cmd_wallpaper(c == CMD_WALL_TILE ? WALL_TILE : WALL_FILL);
+        break;
+    case CMD_WALL_RESTORE:
+        cmd_wall_restore();
         break;
     case CMD_SORT_NAME: case CMD_SORT_SIZE: case CMD_SORT_IMAGE: case CMD_SORT_TYPE:
     case CMD_SORT_TIME: {
@@ -1717,6 +1752,11 @@ void App::viewer_status(const char* text)
 
 bool App::viewer_key(XKeyEvent* ev)
 {
+    /* B: ACDSee's status bar on / off. */
+    if (XLookupKeysym(ev, 0) == XK_b && !(ev->state & (ControlMask | Mod1Mask | ShiftMask))) {
+        command(CMD_STATUSBAR);
+        return true;
+    }
     return file_key(ev);
 }
 
@@ -1728,7 +1768,30 @@ bool App::file_key(XKeyEvent* ev)
 {
     KeySym ks = XLookupKeysym(ev, 0);
     bool ctrl = (ev->state & ControlMask) != 0, shift = (ev->state & ShiftMask) != 0;
-    if (ev->state & Mod1Mask)
+    bool alt = (ev->state & Mod1Mask) != 0;
+    /* ACDSee's wallpaper keys, Alt+R rename and Ctrl+W exit; here
+     * rather than as accelerators so the full-screen viewer has them. */
+    if (ks == XK_w && ctrl && alt) {
+        command(CMD_WALL_FILL);
+        return true;
+    }
+    if (ks == XK_w && ctrl && shift) {
+        command(CMD_WALL_TILE);
+        return true;
+    }
+    if (ks == XK_w && alt && !ctrl && !shift) {
+        command(CMD_WALL_RESTORE);
+        return true;
+    }
+    if (ks == XK_r && alt && !ctrl && !shift) {
+        command(CMD_RENAME);
+        return true;
+    }
+    if (ks == XK_w && ctrl && !alt && !shift) {
+        command(CMD_EXIT);
+        return true;
+    }
+    if (alt)
         return false;
     if (ks == XK_F2 && !ctrl) {
         command(CMD_RENAME);
@@ -1753,6 +1816,74 @@ bool App::file_key(XKeyEvent* ev)
     default:
         return false;
     }
+}
+
+/* Ctrl+Alt+W, Ctrl+Shift+W: the image shown (or under the cursor) as
+ * the desktop's wallpaper, remembered for Alt+W and ttrv -wallpaper. */
+void App::cmd_wallpaper(int mode)
+{
+    ttr::Str path, name;
+    if (viewer_->active()) {
+        path = viewer_->current_path();
+        const Row* r = list_->row(viewer_->index());
+        name = r ? r->name : ttr::Str("");
+    } else {
+        Row* r = list_->row(list_->cursor());
+        if (r && r->image) {
+            path = path_of(r);
+            name = r->name;
+        }
+    }
+    if (path.empty()) {
+        set_label(status_[0], "Not an image: no wallpaper set.");
+        return;
+    }
+    set_label(status_[0], "Setting the wallpaper...");
+    XmUpdateDisplay(top_);
+    char err[300];
+    if (!set_wallpaper(XtDisplay(top_), path.c_str(), mode, opt_.prefs.auto_rotate, err,
+                       sizeof(err))) {
+        char m[1200];
+        snprintf(m, sizeof(m), "%.600s cannot be the wallpaper:\n%.300s", name.c_str(), err);
+        ops_.error("Wallpaper", m);
+        return;
+    }
+    Prefs& p = opt_.prefs;
+    const char* mn = wall_mode_name(mode);
+    if (strcmp(p.wall_path.c_str(), path.c_str()) != 0 || strcmp(p.wall_mode.c_str(), mn) != 0) {
+        p.prev_wall_path = p.wall_path;
+        p.prev_wall_mode = p.wall_mode;
+    }
+    p.wall_path = path;
+    p.wall_mode = mn;
+    save_settings();
+    char m[700];
+    snprintf(m, sizeof(m), "Wallpaper: %.600s", name.c_str());
+    set_label(status_[0], m);
+}
+
+/* Alt+W: the wallpaper before (none: the server's own background);
+ * again, back to this one. */
+void App::cmd_wall_restore()
+{
+    Prefs& p = opt_.prefs;
+    ttr::Str path = p.prev_wall_path, mode = p.prev_wall_mode;
+    char err[300];
+    if (path.empty()) {
+        clear_wallpaper(XtDisplay(top_));
+    } else if (!set_wallpaper(XtDisplay(top_), path.c_str(), wall_mode_of(mode.c_str()),
+                              p.auto_rotate, err, sizeof(err))) {
+        char m[1200];
+        snprintf(m, sizeof(m), "%.600s cannot be the wallpaper:\n%.300s", path.c_str(), err);
+        ops_.error("Wallpaper", m);
+        return;
+    }
+    p.prev_wall_path = p.wall_path;
+    p.prev_wall_mode = p.wall_mode;
+    p.wall_path = path;
+    p.wall_mode = mode;
+    save_settings();
+    set_label(status_[0], path.empty() ? "Wallpaper: none" : "Wallpaper: the previous one");
 }
 
 /* Inside an archive nothing changes: say so. */
@@ -2199,6 +2330,24 @@ void App::refresh_quiet()
 /* ------------------------------------------------------------------ */
 /* The toolbar and Tools > Settings                                    */
 
+/* The status bar off: the body (or the viewer) down to the bottom. */
+void App::show_statusbar(bool on)
+{
+    if (on) {
+        XtManageChild(statusbar_);
+        XtVaSetValues(body_, XmNbottomAttachment, XmATTACH_WIDGET, XmNbottomWidget, statusbar_,
+                      (char*)0);
+        XtVaSetValues(viewer_box_, XmNbottomAttachment, XmATTACH_WIDGET, XmNbottomWidget,
+                      statusbar_, (char*)0);
+    } else {
+        XtVaSetValues(body_, XmNbottomAttachment, XmATTACH_FORM, (char*)0);
+        XtVaSetValues(viewer_box_, XmNbottomAttachment, XmATTACH_FORM, (char*)0);
+        XtUnmanageChild(statusbar_);
+    }
+    if (statusbar_w_)
+        XmToggleButtonSetState(statusbar_w_, on, False);
+}
+
 void App::show_toolbar(bool on)
 {
     if (on) {
@@ -2311,6 +2460,7 @@ Prefs App::prefs() const
     p.sort_reverse = list_->sort_reverse();
     p.show_hidden = show_hidden_;
     p.fill = viewer_->fill();
+    p.status_bar = statusbar_ && XtIsManaged(statusbar_);
     p.toolbar = XtIsManaged(toolarea_) != False;
     return p;
 }
@@ -2334,6 +2484,7 @@ void App::set_prefs(const Prefs& n)
         viewer_->set_enlarge(n.enlarge);
     if (n.fill != o.fill)
         viewer_->set_fill(n.fill);
+    viewer_->set_slide_seconds(n.slide_seconds);
     viewer_->set_flash(n.show_name);
     if (n.cache_mb != o.cache_mb)
         cache_mb_ = n.cache_mb > 0 ? n.cache_mb : automatic_cache_mb();
@@ -2403,6 +2554,13 @@ void App::save_settings()
     put(&f, "enlargeSmall", p.enlarge ? "true" : "false", "false");
     put(&f, "fillWindow", viewer_->fill() ? "true" : "false", "false");
     put(&f, "showName", p.show_name ? "true" : "false", "true");
+    sprintf(v, "%d", p.slide_seconds);
+    put(&f, "slideShowSeconds", v, "5");
+    put(&f, "statusBar", statusbar_ && XtIsManaged(statusbar_) ? "true" : "false", "true");
+    put(&f, "wallpaper", p.wall_path.c_str(), "");
+    put(&f, "wallpaperMode", p.wall_mode.c_str(), "fill");
+    put(&f, "previousWallpaper", p.prev_wall_path.c_str(), "");
+    put(&f, "previousWallpaperMode", p.prev_wall_mode.c_str(), "fill");
     put(&f, "startMaximized", p.start_maximized ? "true" : "false", "true");
     put(&f, "watchFolder", p.watch_folder ? "true" : "false", "true");
     put(&f, "autoRotate", p.auto_rotate ? "true" : "false", "true");

@@ -203,8 +203,8 @@ image, else on its first row.
 
 | Key | Does |
 |---|---|
-| Space, PgDn, Right (fitted) | next image |
-| Backspace, PgUp, Left (fitted) | previous image |
+| Space, PgDn, Right (fitted), Ctrl+Right | next image |
+| Backspace, PgUp, Left (fitted), Ctrl+Left | previous image |
 | Home / End | first / last image of the folder |
 | Enter, Esc | back to the browser, cursor on this file |
 | F, Alt+Enter | full screen on / off (off: the viewer in the window) |
@@ -213,12 +213,24 @@ image, else on its first row.
 | 2 | 2:1 |
 | Z, 0 or `.` | fit: the whole image in the window (the default; shrinks, never enlarges unless set) |
 | X | fill: the shorter side fits, the rest is cut off, no bars (`fillWindow`) |
+| Alt+Right / Alt+Down | fit the width, from the top / the height, from the left (ACDSee's; in the window Alt+Right is Go > Forward's accelerator, which App::command sends to the viewer while it is up) |
+| Alt+`\` | zoom lock (ACDSee's): stepping keeps the zoom |
+| Pause | slide show (ACDSee's auto advance), `slideShowSeconds`, wrapping to the first |
+| B | the status bar (ACDSee's), `statusBar` |
 | Arrows (zoomed in) | pan; drag with the button pans too |
 | `[` / `]` | rotate left / right (shown only; saving is a separate action) |
 | Ctrl+Up / Ctrl+Down | the next / previous folder (ACDSee's), first image there |
 | I | the information line on / off (off also ends a new image's flash) |
 | Del, Shift+Del | delete this file (to the trash), show the next |
 | F2, Ctrl+C / Ctrl+X | rename, copy or cut this file |
+| Ctrl+Alt+W, Ctrl+Shift+W, Alt+W | wallpaper: fill, tile, the one before (section 3.3) |
+| Ctrl+W | exit |
+
+ACDSee 3's keys are the guide where ttrv has the feature; its
+Ctrl+Alt+Left/Right turn is ttr's desktop switch, so `[` and `]` stay.
+Not done: Ctrl+S save as (no encoders yet), Ctrl+E an external editor,
+Alt+C / Alt+M copy or move to a folder chosen, Alt+Enter properties
+(ttrv's Alt+Enter is full screen).
 
 The order is the browser's sort. Archive members step like files.
 
@@ -252,6 +264,34 @@ or the thumbnail, scaled up, with a small "decoding" mark; then the full
 image when it arrives. JPEGs are first decoded at a reduced scale
 (libjpeg's DCT scaling, `reduce_to`) to fit the screen, and in full only
 when zoomed past it.
+
+### 3.3 Wallpaper
+
+`src/ttrv/wallpaper`: the image decoded (EXIF upright), scaled to cover
+the screen (fill) or fitted inside it (tile), converted to the root's
+visual (PixelFormat: on an 8-bit screen the colour cube, dithered) into
+a pixmap made on a second connection that closes with
+`RetainPermanent`, so the pixmap and its colours outlive ttrv. The
+pixmap is the root's background and is named by `_XROOTPMAP_ID` and
+`ESETROOT_PMAP_ID` (Esetroot's convention): the next setter, ttrv or
+another, kills that client and so frees them. The settings keep the
+path and mode, and the one before for Alt+W; `ttrv -wallpaper` sets the
+saved one again and exits, since the X server forgets it.
+
+IRIX's desktop does not show the root: fm puts its icons in a
+full-screen overlay-plane window, and 4Dwm's desks paint the background
+from the desk's description (`_SGI_DESKS_BACKGROUND_DESCRIPTION`,
+xsetroot's arguments, set on the window that owns the
+`_SGI_DESKS_BACKGROUND_DAEMON_WINDOW` selection; xsetroot and the
+Background panel do this). Pictures come from a "root painter" (bgpaste,
+through IRIS GL's background window): a window below all others, named
+by `_SGI_ROOTPAINTER_ID` (type WINDOW) on the root and on itself, whose
+client xsetroot kills before it paints. ttrv does the same where
+`_SGI_DESKS_MANAGER` exists: an override-redirect window the size of the
+screen with the pixmap as its background, lowered, in the retained
+client. 4Dwm notes it with its "not remembered across desk changes"
+notice (its `warnOnXsetroot` resources). Found 2026-12-01 by
+disassembling IRIX 6.5.22's xsetroot and bgpaste.
 
 ## 4. Decoding: threads and the cache
 
@@ -445,7 +485,7 @@ ttrt's, in four pages:
 |---|---|---|
 | Browser | start in (`startFolder`: "" the current folder, `last`, or a folder; `lastFolder` is saved with every save and on exit), view (`viewMode`), thumbnail size (`thumbnailSize`), sort (`sortKey`, `sortReverse`), hidden files (`showHidden`), changes (`watchFolder`, section 2.5), the list's font (`listFont`, tx's font chooser), toolbar (`toolbar`) | at once |
 | Browser | at start: maximized (`startMaximized`, on), else `windowSize`, saved with every save while the window is neither maximized nor filling the screen; `-geometry` wins over both (tx/window.h) | next start |
-| Viewer | background (`viewerBackground`, ttrt's colour picker), fit or fill (`fillWindow`; Z and X change it too, and it is saved), enlarge small images (`enlargeSmall`), a new image's name (`showName`), EXIF orientation (`autoRotate`; the disk thumbnails are upright either way, as the spec's other users make them) | at once |
+| Viewer | background (`viewerBackground`, ttrt's colour picker), fit or fill (`fillWindow`; Z and X change it too, and it is saved), enlarge small images (`enlargeSmall`), a new image's name (`showName`), the slide show's step (`slideShowSeconds`), EXIF orientation (`autoRotate`; the disk thumbnails are upright either way, as the spec's other users make them) | at once |
 | Viewer | renderer (`renderer`) | next start |
 | Memory | decoded images (`cacheMegabytes`, 0 automatic) | at once |
 | Memory | textures (`textureMegabytes`) | next start |

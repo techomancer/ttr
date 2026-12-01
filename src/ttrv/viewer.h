@@ -59,7 +59,11 @@ public:
         V_INFO,         /* the overlay, toggles */
         V_CLOSE,        /* back to the browser */
         V_DOUBLE,       /* 2:1 */
-        V_FILL          /* fit the shorter side: no bars */
+        V_FILL,         /* fit the shorter side: no bars */
+        V_FIT_WIDTH,    /* the width fits, from the top */
+        V_FIT_HEIGHT,   /* the height fits, from the left */
+        V_ZOOM_LOCK,    /* the zoom kept from image to image, toggles */
+        V_SLIDESHOW     /* the next image every few seconds, toggles */
     };
 
     /* box: where the viewer goes in the main window (managed by the
@@ -89,6 +93,8 @@ public:
     /* Each new image shows its name and size at the bottom for a
      * moment. */
     void set_flash(bool on) { flash_on_ = on; }
+    /* The slide show's step (Pause). */
+    void set_slide_seconds(int s) { slide_ms_ = (s > 0 ? s : 5) * 1000; }
     /* How the viewer draws ("soft", the GL board), 0 before it has. */
     const char* renderer() const { return view()->renderer(); }
 
@@ -105,6 +111,7 @@ public:
     /* Callbacks (public for the C trampolines). */
     void event(XEvent* ev);
     void flash_done();
+    void slide_tick();
 
 private:
     Viewer(const Viewer&);
@@ -126,6 +133,8 @@ private:
     void update_text();
     void flash();
     void ask_fullscreen();
+    void fit_side(bool width);
+    void slideshow(bool on);
     const ti::Image* rotated(const ti::Image* im);
     bool key(XKeyEvent* ev);
     void make_fullscreen();
@@ -146,6 +155,10 @@ private:
     bool fill_;
     bool flash_on_, flashing_;
     XtIntervalId flash_id_;
+    bool lock_;                 /* Alt+\: the zoom stays when stepping */
+    bool sliding_;
+    int slide_ms_;
+    XtIntervalId slide_id_;
     char note_[200];            /* "Decoding...", why it failed */
     unsigned long bg_;
     const ti::Image* rot_src_;  /* rot_img_ is rot_src_ turned rot_q_ */

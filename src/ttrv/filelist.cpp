@@ -900,7 +900,7 @@ void FileList::key(XKeyEvent* ev)
             if (host_)
                 host_->list_back(this);
             return;
-        case XK_space:
+        case XK_space: case XK_backslash:  /* \: ACDSee's tag */
             if (!ctrl && row(cursor_) && !row(cursor_)->up) {
                 row(cursor_)->marked = !row(cursor_)->marked;
                 paint();
