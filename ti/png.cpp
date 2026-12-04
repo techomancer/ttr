@@ -1,7 +1,8 @@
 /*
  * PNG through libpng's classic API (png_create_read_struct and its
  * transforms), which every version from 1.2 (IRIX 6.5 has 1.2.5) to 1.6
- * has. The simplified png_image API is 1.6 only.
+ * has. The simplified png_image API is 1.6 only. Palette images go to
+ * c.idx when it is set (decode_picture), unpacked to a byte a pixel.
  */
 #include "internal.h"
 
@@ -82,6 +83,56 @@ bool png_system(Ctx& c)
     if (!check_size(c, (long)w, (long)h)) {
         png_destroy_read_struct(&p, &info, 0);
         return false;
+    }
+    if (c.idx && type == PNG_COLOR_TYPE_PALETTE) {
+        png_colorp plte = 0;
+        int np = 0;
+        png_get_PLTE(p, info, &plte, &np);
+        png_bytep trns = 0;
+        int nt = 0;
+        png_color_16p tc = 0;
+        if (png_get_valid(p, info, PNG_INFO_tRNS))
+            png_get_tRNS(p, info, &trns, &nt, &tc);
+        if (depth < 8)
+            png_set_packing(p);
+        png_set_interlace_handling(p);
+        png_read_update_info(p, info);
+        if (png_get_rowbytes(p, info) != w || !c.idx->alloc((int)w, (int)h)) {
+            png_destroy_read_struct(&p, &info, 0);
+            return fail(c, c.idx->empty() ? "Out of memory." : "PNG: unexpected pixel layout.");
+        }
+        Palette& pal = c.idx->pal;
+        pal.n = np > 256 ? 256 : np;
+        for (int i = 0; i < pal.n; i++) {
+            pal.c[i][0] = plte[i].red;
+            pal.c[i][1] = plte[i].green;
+            pal.c[i][2] = plte[i].blue;
+            pal.c[i][3] = i < nt && trns ? trns[i] : 255;
+        }
+        rows = (png_bytep*)malloc(sizeof(png_bytep) * h);
+        if (!rows) {
+            c.idx->clear();
+            png_destroy_read_struct(&p, &info, 0);
+            return fail(c, "Out of memory.");
+        }
+        for (png_uint_32 y = 0; y < h; y++)
+            rows[y] = c.idx->row((int)y);
+        png_read_image(p, rows);
+        png_read_end(p, 0);
+        free(rows);
+        png_destroy_read_struct(&p, &info, 0);
+        /* Indices past the palette (a damaged file) get black entries. */
+        int maxv = 0;
+        size_t total = (size_t)w * h;
+        for (size_t i = 0; i < total; i++)
+            if (c.idx->px[i] > maxv)
+                maxv = c.idx->px[i];
+        while (pal.n <= maxv) {
+            memset(pal.c[pal.n], 0, 3);
+            pal.c[pal.n][3] = 255;
+            pal.n++;
+        }
+        return true;
     }
     /* Everything to 8-bit RGBA. */
     png_set_expand(p);

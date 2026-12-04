@@ -3,7 +3,7 @@
  * (thumbnails carry their source's URI and time in them). stb_image_write
  * compresses; the text chunks go in after IHDR.
  */
-#include "ti.h"
+#include "internal.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -75,6 +75,19 @@ void be32(unsigned char* p, unsigned long v)
 }
 
 } /* namespace */
+
+namespace internal {
+
+unsigned long crc32(const unsigned char* p, size_t n, unsigned long c)
+{
+    encode_init();
+    c ^= 0xffffffffUL;
+    for (size_t i = 0; i < n; i++)
+        c = crc_table[(c ^ p[i]) & 0xff] ^ (c >> 8);
+    return c ^ 0xffffffffUL;
+}
+
+} /* namespace internal */
 
 void encode_init()
 {

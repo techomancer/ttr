@@ -1,7 +1,9 @@
 /*
  * ti: ttr's images (ti/DESIGN.md). Decodes PNG, JPEG, GIF, TIFF, BMP,
- * PNM, SGI and XPM images from memory into 8-bit RGBA, scales them, and
- * encodes them for terminals (ti/term.h).
+ * PNM, SGI, XPM, IFF ILBM and PCX images from memory into 8-bit RGBA,
+ * or as palette indices where the file has a palette (decode_picture);
+ * writes all of them but JPEG-less builds' JPEG (encode); scales them,
+ * and encodes them for terminals (ti/term.h).
  *
  * Each format has two decoders. The system library, when the build has
  * it (TTR_HAVE_PNG libpng 1.2 to 1.6, TTR_HAVE_JPEG libjpeg 6a to
@@ -33,6 +35,8 @@ enum Format {
     FMT_SGI,
     FMT_XPM,
     FMT_RAW,            /* a camera's raw file, through libraw (ti_raw.o) */
+    FMT_ILBM,           /* IFF ILBM, and DPaint IIe's chunky PBM */
+    FMT_PCX,
     FMT_COUNT
 };
 
@@ -83,7 +87,14 @@ struct Info {
      * colors: the palette's entries for an indexed image, else 0. */
     int bits, colors;
     const char* decoder;
-    Info() : format(FMT_UNKNOWN), width(0), height(0), bits(0), colors(0), decoder(0) {}
+    /* The shape of a pixel, width : height (ILBM's BMHD; 0 : 0 when the
+     * file does not say, which means square). */
+    int aspect_x, aspect_y;
+    Info()
+        : format(FMT_UNKNOWN), width(0), height(0), bits(0), colors(0), decoder(0), aspect_x(0),
+          aspect_y(0)
+    {
+    }
 };
 
 struct DecodeOptions {
@@ -108,6 +119,185 @@ bool decode(const unsigned char* d, size_t n, Image* out, Info* info, char* err,
  * large preview or a TIFF whose directory is at its end. False if the
  * header is not there or not sane; *info then has what was found. */
 bool probe(const unsigned char* d, size_t n, Info* info);
+
+/* A palette: up to 256 entries of R G B A (alpha not premultiplied;
+ * PNG's tRNS and GIF's transparent index become an entry's alpha). */
+struct Palette {
+    int n;
+    unsigned char c[256][4];
+    Palette() : n(0) {}
+};
+
+/* A colour range, DPaint's (ILBM's CRNG): the entries low to high,
+ * cycled at 'rate' when active (16384 is 60 steps a second, ILBM's
+ * unit), downwards when reverse. */
+struct Range {
+    int low, high, rate;
+    bool active, reverse;
+    Range() : low(0), high(0), rate(0), active(false), reverse(false) {}
+};
+
+const int k_max_ranges = 16;
+
+/* Pixels as palette indices: w * h bytes, rows from the top, each less
+ * than pal.n. Not copyable; take() moves. */
+class Indexed {
+public:
+    Indexed();
+    ~Indexed();
+    bool alloc(int w, int h);   /* zeroed; false if too big or out of memory */
+    void clear();               /* the pixels, the palette and the ranges */
+    void take(Indexed& o);
+    bool empty() const { return !px; }
+    unsigned char* row(int y) const { return px + (size_t)y * (size_t)w; }
+    /* The colours as RGBA. */
+    bool to_rgba(Image* out) const;
+
+    int w, h;
+    unsigned char* px;
+    Palette pal;
+    int nranges;
+    Range ranges[k_max_ranges];
+
+private:
+    Indexed(const Indexed&);
+    Indexed& operator=(const Indexed&);
+};
+
+/* A picture as its file holds it: palette indices (idx) when the file
+ * has a palette and at most 8 bits a pixel, else RGBA (rgba). One of
+ * the two is filled. */
+struct Picture {
+    Indexed idx;
+    Image rgba;
+    bool indexed() const { return !idx.empty(); }
+    void clear()
+    {
+        idx.clear();
+        rgba.clear();
+    }
+};
+
+/* Decode a file held in memory, keeping its palette: PNG, GIF, BMP,
+ * TIFF, XPM (up to 256 colours), ILBM and PCX with one come out
+ * indexed. reduce_to is ignored. */
+bool decode_picture(const unsigned char* d, size_t n, Picture* out, Info* info, char* err,
+                    size_t errlen, const DecodeOptions& opt = DecodeOptions());
+
+/* Writing. What each format can hold: */
+enum {
+    CAN_INDEXED = 1,        /* palette indices, written as such */
+    CAN_RGB = 2,            /* more than 256 colours */
+    CAN_ALPHA = 4,          /* alpha of every level */
+    CAN_MASK = 8            /* transparent or not: GIF's index, XPM's None, ILBM's mask */
+};
+/* CAN_* of format f in this build; 0: ti cannot write it. */
+int encode_caps(Format f);
+/* The usual name's extension ("png", "iff", ...). */
+const char* format_ext(Format f);
+/* The format by a name's extension; FMT_UNKNOWN if none. */
+Format format_of_name(const char* name);
+
+struct EncodeOptions {
+    int quality;                /* JPEG: 1 to 100 */
+    bool compress;              /* where it is optional: SGI's RLE, TIFF's LZW */
+    unsigned long bg;           /* 0xRRGGBB under alpha the format cannot hold */
+    const char* const* text;    /* PNG tEXt: key, value, ..., 0 */
+    int aspect_x, aspect_y;     /* ILBM: the pixel's shape (Info's); 0 square */
+    EncodeOptions() : quality(90), compress(true), bg(0xffffff), text(0), aspect_x(0), aspect_y(0)
+    {
+    }
+};
+
+/* The picture as a file of format f, in memory (malloc'd, the caller
+ * frees). An indexed picture goes as RGB to formats without palettes; an
+ * RGBA one to formats with nothing but palettes only if it has at most
+ * 256 colours (exact_palette). Alpha a format cannot hold: over bg where
+ * it has none, at 128 where it has a mask. On failure 'err' says why. */
+bool encode(Format f, const Picture& pic, const EncodeOptions& opt, unsigned char** out,
+            size_t* len, char* err, size_t errlen);
+
+/* An RGBA image's colours as a palette and indices, if it has at most
+ * 256 (colours that differ only under alpha 0 count as one). */
+bool exact_palette(const Image& im, Indexed* out);
+
+/* Colour reduction (quant.cpp). Wu's quantizer: init(), add() every
+ * colour (opaque ones; weight: how many pixels), then build() makes a
+ * palette of at most n opaque entries, the colours themselves if there
+ * are no more than n. build() spends the histogram. */
+struct QuantBox;
+class Quantizer {
+public:
+    Quantizer();
+    ~Quantizer();
+    bool init();                /* false if out of memory */
+    void add(int r, int g, int b, double weight = 1);
+    int build(int n, Palette* out);
+    /* The last build() gave the colours themselves (they all fit). */
+    bool exact() const { return exact_built_; }
+
+private:
+    Quantizer(const Quantizer&);
+    Quantizer& operator=(const Quantizer&);
+    double variance(const QuantBox& c) const;
+    double maximize(const QuantBox& c, int dir, int first, int last, int* cut, double wr,
+                    double wg, double wb, double ww) const;
+    bool split(QuantBox& a, QuantBox* b) const;
+
+    enum { k_slots = 1024 };
+    double *wt_, *mr_, *mg_, *mb_, *m2_;
+    unsigned long slot_[k_slots], exact_[256];
+    int nexact_;
+    bool many_, exact_built_;
+};
+
+/* The nearest opaque entry of a palette to a colour (by RGB distance):
+ * the palette's own colours exactly, others through a cache of 6 bits a
+ * channel. */
+class Nearest {
+public:
+    Nearest();
+    ~Nearest();
+    bool init(const Palette& p);    /* false if out of memory or no entries */
+    int find(int r, int g, int b);
+
+private:
+    Nearest(const Nearest&);
+    Nearest& operator=(const Nearest&);
+    int search(int r, int g, int b) const;
+
+    int n_;
+    unsigned char c_[256][3], idx_[256];
+    unsigned long exact_[512];
+    unsigned char exact_idx_[512];
+    short* cache_;
+};
+
+enum Dither {
+    DITHER_NONE,
+    DITHER_ORDERED,             /* Bayer 8 x 8 */
+    DITHER_FS                   /* Floyd-Steinberg, serpentine */
+};
+
+/* RGBA rows to a palette's indices, with a dither: row() takes the rows
+ * in order from the top (y counts them). Pixels of alpha below 128 come
+ * out clear (cover 0, index 0), others cover 255. */
+class Remapper {
+public:
+    Remapper();
+    ~Remapper();
+    bool init(const Palette& p, int dither, int width);
+    void row(const unsigned char* rgba, int y, unsigned char* index, unsigned char* cover);
+
+private:
+    Remapper(const Remapper&);
+    Remapper& operator=(const Remapper&);
+
+    Nearest near_;
+    Palette pal_;
+    int dither_, w_, amount_;
+    int* err_;
+};
 
 /* Camera raw files (CR2, CR3, NEF, ARW, RAF, RW2, ORF, DNG, ...) are
  * decoded by libraw, in ti_raw.o (raw.cpp), which only the programs that
@@ -170,6 +360,9 @@ void set_lock(void (*lock)(void* ctx), void (*unlock)(void* ctx), void* ctx);
 
 /* zlib data (RFC 1950) into out, which it must fill exactly. */
 bool inflate(const unsigned char* in, size_t n, unsigned char* out, size_t out_n);
+/* n bytes as zlib data: malloc'd (free() it), its length in *out_n; 0
+ * if out of memory. */
+unsigned char* deflate(const unsigned char* in, size_t n, size_t* out_n);
 
 /* Scale to w x h: an area average when shrinking, nearest pixel when
  * growing. */

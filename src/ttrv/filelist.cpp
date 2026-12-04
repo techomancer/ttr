@@ -152,7 +152,8 @@ bool image_name(const char* name)
 {
     static const char* const exts[] = {
         "png", "jpg", "jpeg", "jpe", "jfif", "gif", "tif", "tiff", "bmp", "dib", "ppm", "pgm",
-        "pnm", "pbm", "rgb", "rgba", "bw", "sgi", "int", "inta", "xpm", 0
+        "pnm", "pbm", "pam", "rgb", "rgba", "bw", "sgi", "int", "inta", "xpm", "iff", "ilbm",
+        "lbm", "pcx", 0
     };
     if (ti::raw_name(name))
         return ti::raw_decoder() != 0;

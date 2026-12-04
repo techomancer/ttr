@@ -14,6 +14,9 @@ Design principles:
 - An mwm-like window manager with a Windows 2000-like taskbar.
 - Motif/Xt for every real widget (menus, taskbar, dialogs, config UI). Window
   frames are drawn by our own code with a Motif look.
+  The one exception is ttrp, the pixel painter: its menus, toolbox and status
+  line are painted in its own pixels, as in DPaint (ttrp/DESIGN.md section 1);
+  its dialogs are still Motif.
 - Motif 2.1 API is the floor (IRIX 6.5 IRIS IM; Open Motif 2.3 on Linux).
   SGI `Sg*` widgets are IRIX-only and must sit behind `#ifdef` with a fallback.
   `GLwMDrawingArea` is available on both platforms but is never required.

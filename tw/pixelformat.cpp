@@ -1,11 +1,11 @@
-/* RGBA into a visual's pixels (pixels.h). */
-#include "pixels.h"
+/* RGBA into a visual's pixels (pixelformat.h). */
+#include "pixelformat.h"
 
 #include <stdlib.h>
 #include <string.h>
 #include <X11/Xutil.h>
 
-namespace ttrv {
+namespace tw {
 
 namespace {
 
@@ -119,7 +119,7 @@ unsigned long PixelFormat::pixel(unsigned long rgb) const
     return cube_[idx];
 }
 
-void PixelFormat::store(char* row, int x, unsigned long p, int bpp, bool swap) const
+void PixelFormat::store(Display* dpy, char* row, int x, unsigned long p, int bpp, bool swap)
 {
     switch (bpp) {
     case 8:
@@ -135,7 +135,7 @@ void PixelFormat::store(char* row, int x, unsigned long p, int bpp, bool swap) c
     case 24: {
         /* Packed: in the server's order, byte by byte. */
         unsigned char* o = (unsigned char*)row + x * 3;
-        bool lsb = ImageByteOrder(dpy_) == LSBFirst;
+        bool lsb = ImageByteOrder(dpy) == LSBFirst;
         o[lsb ? 0 : 2] = (unsigned char)p;
         o[1] = (unsigned char)(p >> 8);
         o[lsb ? 2 : 0] = (unsigned char)(p >> 16);
@@ -153,13 +153,13 @@ void PixelFormat::store(char* row, int x, unsigned long p, int bpp, bool swap) c
     }
 }
 
-void PixelFormat::convert(const ti::Image& im, unsigned long bg, tw::ClientImage* out, int dx,
-                          int dy) const
+void PixelFormat::convert(const unsigned char* rgba, int stride, int w, int h, unsigned long bg,
+                          ClientImage* out, int dx, int dy) const
 {
-    if (im.empty() || !out->image())
+    if (w <= 0 || h <= 0 || !out->image())
         return;
     int x0 = dx < 0 ? -dx : 0, y0 = dy < 0 ? -dy : 0;
-    int x1 = im.w, y1 = im.h;
+    int x1 = w, y1 = h;
     if (dx + x1 > out->width())
         x1 = out->width() - dx;
     if (dy + y1 > out->height())
@@ -171,7 +171,7 @@ void PixelFormat::convert(const ti::Image& im, unsigned long bg, tw::ClientImage
     int bgc[3] = { (int)((bg >> 16) & 255), (int)((bg >> 8) & 255), (int)(bg & 255) };
     int L = levels_;
     for (int y = y0; y < y1; y++) {
-        const unsigned char* s = im.row(y) + x0 * 4;
+        const unsigned char* s = rgba + (size_t)y * stride + x0 * 4;
         char* row = out->row(dy + y);
         for (int x = x0; x < x1; x++, s += 4) {
             int c[3];
@@ -199,9 +199,9 @@ void PixelFormat::convert(const ti::Image& im, unsigned long bg, tw::ClientImage
                 }
                 p = cube_ ? cube_[idx] : 0;
             }
-            store(row, dx + x, p, bpp, swap);
+            store(dpy_, row, dx + x, p, bpp, swap);
         }
     }
 }
 
-} /* namespace ttrv */
+} /* namespace tw */

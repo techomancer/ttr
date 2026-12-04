@@ -1,7 +1,8 @@
 # ti: ttr's images
 
-ti decodes image files into 8-bit RGBA, scales them, and encodes them
-for terminals. ttrc's viewer (F3) shows images with it, ttr's icon
+ti decodes image files into 8-bit RGBA, or keeps their palettes
+(section 6), writes them (section 7), scales them, and encodes them for
+terminals. ttrc's viewer (F3) shows images with it, ttr's icon
 loader reads PNG icons through it, and ttrv (ttrv/DESIGN.md) decodes
 with it in several threads. C++98, no STL, no exceptions; it
 needs only the C library and the image libraries the build names.
@@ -119,7 +120,78 @@ visual key's value in the order c, g, g4, m; `None` is transparent;
 once, with a few names and `grayN` built in when it is missing. A colour
 ti does not know is black, where libXpm would refuse the file.
 
-## 6. Threads
+## 6. Palettes kept: decode_picture()
+
+`decode()` gives RGBA. A paint program (ttrp) needs paletted files as
+they are, so `decode_picture()` fills a `Picture` with either an
+`Indexed` image (a byte a pixel and a palette of up to 256 RGBA entries,
+plus DPaint's colour ranges) or RGBA, as the file holds it:
+
+| Format | Indexed through | Notes |
+|---|---|---|
+| PNG | libpng (palette images, unpacked; tRNS becomes alpha) | no indices without libpng |
+| GIF | ti's own reader (`ti/lzw.cpp`), on every build | the first image; giflib and stb_image both expand palettes, and IRIX has no giflib |
+| BMP | ti's own reader (`ti/bmp.cpp`): 1, 4, 8 bits, RLE4, RLE8 | `decode()` uses it too for paletted BMPs, as stb_image has no RLE |
+| TIFF | libtiff, scanline by scanline (palette images in strips) | tiled palette files come as RGBA |
+| XPM | ti's reader, up to 256 colours | |
+| ILBM | ti's own (`ti/ilbm.cpp`) | below |
+| PCX | ti's own (`ti/pcx.cpp`): 1, 2, 4, 8 bits in 1 to 4 planes, the VGA palette, the header's 16 colours or EGA's | 24 and 32-bit files come as RGBA |
+
+IFF ILBM is Electronic Arts' format of 1985, Deluxe Paint's. ti reads 1
+to 8 bitplanes, uncompressed or ByteRun1, and DPaint IIe's chunky `PBM `.
+A mask plane becomes one more palette entry, transparent (RGBA when the
+palette is full). A transparent colour makes that entry transparent.
+Extra Half-Brite gives 64 entries. HAM6 and HAM8 come as RGBA: a change
+replaces the channel's high bits and keeps the low ones, as AGA does and
+as netpbm's `ilbmtoppm` shows them. 24 and 32-bit deep ILBMs come as
+RGBA. `CRNG` and `CCRT` become ranges, and BMHD's pixel aspect goes to
+`Info::aspect_x` and `aspect_y`. A CMAP with only 4-bit values (low
+nibbles all 0, as old writers stored the Amiga's 12-bit colours) is
+scaled to 8 bits.
+
+`decode()` reads ILBM, PCX and PAM too, so ttrc's viewer and ttrv show
+them.
+
+## 7. Writing: encode()
+
+`encode(format, picture, options)` writes a file into memory. The
+dispatcher (`ti/write.cpp`) first puts the picture in a form the format
+holds, by `encode_caps()`:
+
+- an indexed picture goes as RGB to formats without palettes (JPEG, SGI,
+  PNM), and as RGBA to palette formats that cannot hold a palette's alpha
+  but can hold alpha (BMP, TIFF);
+- an RGBA picture goes to formats with nothing but palettes (GIF, ILBM,
+  XPM) only if it has at most 256 colours (`exact_palette()`); else
+  `encode()` refuses, and says why;
+- alpha the format cannot hold goes over `EncodeOptions::bg` where it
+  has no transparency (JPEG, PCX), and is cut at 128 where it has a mask
+  (GIF's transparent index, ILBM's transparent colour, XPM's `None`:
+  every entry under half alpha is written as the first such one).
+
+| Format | Writes | How |
+|---|---|---|
+| PNG | 1, 2, 4, 8-bit palette with tRNS; RGB; RGBA; tEXt chunks | ti, with stb_image_write's zlib compressor; each RGB row takes the filter with the smallest sum, palette rows none |
+| GIF | GIF87a, or 89a with a transparent index | ti's LZW (the patents ran out in 2004) |
+| ILBM | 1 to 8 planes, ByteRun1, CMAP, CRNG ranges, BMHD aspect | ti |
+| PCX | 8-bit with the VGA palette; 24-bit in 3 planes | ti |
+| BMP | 1, 4, 8-bit; 24-bit; 32-bit with alpha (V5 header, bit fields) | ti |
+| JPEG | RGB at `quality` | libjpeg (its own destination manager, as 6a has no `jpeg_mem_dest`), else stb_image_write |
+| SGI | RGB or RGBA, RLE or verbatim | ti |
+| XPM | XPM 3, one or two characters a pixel | ti |
+| TIFF | palette, RGB, RGBA (unassociated alpha) | libtiff; LZW, or PackBits where the library has no LZW encoder |
+| PNM | P6, or P7 (PAM) RGB_ALPHA with alpha | ti |
+
+The tests write test pictures through every writer and read them back
+through `decode_picture()` and through `decode()`, which uses the
+system libraries (libpng, giflib, libtiff, libjpeg) where there are, so
+each writer is checked by a reader that is not its own. ImageMagick and
+netpbm read every file ti writes the same (checked by hand when the
+writers were made, 2026-12-01). The ILBM, PCX and paletted BMP and TIFF
+fixtures are netpbm's and ImageMagick's, so ti's readers are checked
+against writers that are not ti's.
+
+## 8. Threads
 
 `decode()` and `probe()` can run in several threads at once once the
 program has called `set_lock()` with a mutex (ttr's code stays free of
@@ -139,7 +211,7 @@ message. The tests decode every fixture in four threads with both
 decoder sets and compare the pixels with a single thread's; the
 ThreadSanitizer build reports no races.
 
-## 7. Not done
+## 9. Not done
 
 Animation (GIF shows its first frame), colour profiles, EXIF rotation,
 16-bit output, WebP and AVIF, and zooming in the viewer.

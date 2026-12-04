@@ -224,12 +224,38 @@ bool xpm_decode(Ctx& c)
             table[at] = (int)i;
     }
 
-    if (ok && !c.out->alloc((int)w, (int)h))
+    /* Up to 256 colours to c.idx when it is set: the colours in order. */
+    bool to_idx = c.idx && ncolors <= 256;
+    if (ok && to_idx) {
+        if (!c.idx->alloc((int)w, (int)h)) {
+            ok = fail(c, "Out of memory.");
+        } else {
+            Palette& pal = c.idx->pal;
+            pal.n = (int)ncolors;
+            for (long i = 0; i < ncolors; i++) {
+                pal.c[i][0] = (unsigned char)(rgba[i] >> 24);
+                pal.c[i][1] = (unsigned char)(rgba[i] >> 16);
+                pal.c[i][2] = (unsigned char)(rgba[i] >> 8);
+                pal.c[i][3] = (unsigned char)rgba[i];
+            }
+        }
+    }
+    if (ok && !to_idx && !c.out->alloc((int)w, (int)h))
         ok = fail(c, "Out of memory.");
     for (long y = 0; ok && y < h; y++) {
         if (!st.next(&s, &len) || len < (size_t)(w * cpp)) {
             ok = fail(c, "XPM: row %ld is short or missing.", y + 1);
             break;
+        }
+        if (to_idx) {
+            unsigned char* o = c.idx->row((int)y);
+            for (long x = 0; x < w; x++, s += cpp) {
+                size_t at = hash_chars(s, (int)cpp) & (slots - 1);
+                while (table[at] >= 0 && memcmp(key[table[at]], s, (size_t)cpp) != 0)
+                    at = (at + 1) & (slots - 1);
+                o[x] = (unsigned char)(table[at] >= 0 ? table[at] : 0);
+            }
+            continue;
         }
         unsigned char* o = c.out->row((int)y);
         for (long x = 0; x < w; x++, s += cpp, o += 4) {

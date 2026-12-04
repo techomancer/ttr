@@ -64,6 +64,10 @@ run as a window manager there yet. A Wayland mode is planned for later
   tree, a file list with image sizes, thumbnails, a preview, zip files as
   folders, camera raw files, copy, move, rename and the trash (early; see
   "The image viewer" below).
+- **ttrp**, ttrpaint, a pixel painter modelled on Deluxe Paint: full
+  screen, every tool on one key for the left hand, the magnifier beside
+  the picture, a scratch page, indexed and RGB pictures, layers (early;
+  see "The pixel painter" below).
 
 ## Building
 
@@ -102,8 +106,8 @@ In a checkout made without `--recursive`, run
 ttrt's Unicode fonts, stb_image, ttr's built-in image decoder, and the
 debugger's DWARF reader and x86-64 disassembler). The programs are `build/ttr`,
 `build/ttrt` (the terminal), `build/ttrc` (the file manager), `build/ttre`
-(the text editor), `build/ttrcode` (the code editor) and `build/ttrv` (the
-image viewer).
+(the text editor), `build/ttrcode` (the code editor), `build/ttrv` (the
+image viewer) and `build/ttrp` (the pixel painter).
 
 Other build options:
 
@@ -182,6 +186,7 @@ This installs:
 | `/usr/bin/ttre` | the text editor (ttrc's F4) |
 | `/usr/bin/ttrcode` | the code editor |
 | `/usr/bin/ttrv` | the image viewer |
+| `/usr/bin/ttrp` | the pixel painter |
 | `/usr/share/ttrc/tc.sh`, `tc.csh` | the `tc` command for your shell (see "The file manager") |
 | `/usr/share/ttr/fonts/` | ttrt's Unicode fonts (public domain misc-fixed BDF) |
 | `/usr/share/terminfo/x/xterm-ttrt` | ttrt's terminfo entry, also named `ttrt` (`/usr/share/lib/terminfo` on IRIX; with `DESTDIR` it goes under `DESTDIR`, never into the system directory; `TERMINFO_DIR` names another place) |
@@ -678,7 +683,8 @@ line, or in hex to a file offset such as `0x1f40`, `1f40h` or `8000`;
 `q` quits); it also reads files inside archives. Its top line shows the
 file's full path, shortened from the left when it does not fit.
 
-Images (PNG, JPEG, GIF, TIFF, BMP, PNM, SGI `.rgb` and XPM) show as pictures,
+Images (PNG, JPEG, GIF, TIFF, BMP, PNM, SGI `.rgb`, XPM, IFF ILBM and PCX)
+show as pictures,
 fitted to the screen: through kitty's graphics protocol in kitty,
 ghostty and ttrt, iTerm2's in iTerm2 and WezTerm, sixels in foot, mlterm, konsole
 and Windows Terminal, and in half blocks (two coloured pixels a cell)
@@ -1134,7 +1140,9 @@ again to reverse), and the preview and the file's information at the
 bottom. They are panes: right-click a pane's tab to move or close it, and
 View brings it back; ttrv remembers the layout. Zip files and the other
 archives ttrc opens are folders. The formats are ttrc's viewer's: PNG,
-JPEG, GIF, TIFF, BMP, PNM, SGI and XPM, and on Linux camera raw files.
+JPEG, GIF, TIFF, BMP (RLE ones too), PNM and PAM, SGI, XPM, the Amiga's
+IFF ILBM (HAM and Extra Half-Brite included) and PCX, and on Linux
+camera raw files.
 
 The toolbar has Back, Forward, Up and Refresh; Details and Thumbnails;
 View and Full Screen for the file under the cursor; Cut, Copy, Paste and
@@ -1305,6 +1313,212 @@ along with the pane layout, the last folder and the window's size when
 it is not maximized (`windowSize`) and the wallpaper (`wallpaper`,
 `wallpaperMode`, and the one before, `previousWallpaper`...). A setting left at its default is not written, so
 `TTRv*name` in `~/.Xresources` still applies to it.
+
+### The pixel painter (ttrp)
+
+ttrp (ttrpaint) paints pixel art the way Deluxe Paint did on the Amiga:
+the picture fills the screen, every tool is one key under the left hand,
+the brush is anything you cut out of the picture, and the magnifier sits
+beside the picture. It is young: painting, the tools, the magnifier, the
+scratch page, layers and the Layers pane, transparency, selections, the
+clipboard, text, the palette editor with colour ranges and cycling,
+changing a picture between indexed and RGB, and opening and saving work,
+in ttrp's own format too; sprite sheets and effects are still to come
+(the plan is in [ttrp/DESIGN.md](ttrp/DESIGN.md)).
+
+```sh
+ttrp                        # a new 320x200 picture, full screen
+ttrp sprite.png level.gif   # open pictures (Ctrl+Tab goes from one to the next)
+ttrp -window                # in a window instead of full screen
+ttrp -size 64x64 -rgb       # a new picture of that size, true colour
+ttrp -visual truecolor      # how the picture is drawn: auto, ci, truecolor, default
+```
+
+It reads every format ttrv and ttrc do and saves PNG, GIF, IFF ILBM, PCX,
+BMP, TIFF, SGI RGB, XPM, JPEG, PNM and PAM, chosen by the file name's
+extension (`.png`, `.gif`, `.iff` and so on). Indexed pictures keep their
+palette and are saved as indexed files where the format has palettes; an
+RGB picture goes to GIF, IFF or XPM only if it has at most 256 colours. A
+picture with several layers is saved flattened (the shown layers), and
+ttrp says so. ttrp's own format, `.ttrp`, keeps everything: the layers
+and their settings, the palette with its alpha and ranges, the scratch
+page and where you were looking; Save As offers it for a new picture
+with layers. It is an IFF file (`FORM TTRP`, described in
+[src/ttrp/ttrpfile.h](src/ttrp/ttrpfile.h)).
+
+The left button paints in FG, the right button in BG, in every tool.
+Shift while dragging keeps lines to 45 degrees and shapes square or
+round. The mouse wheel zooms where the pointer is, Space or the middle
+button drags the picture around (in the magnifier, what it shows), and
+Home fits it in the window again.
+
+| Key | What it does |
+|---|---|
+| `` ` `` or `F10` | hide or show the menus, tools and status line (they fade out and in over the picture, which stays where it is) |
+| `Alt`+letter, `Shift+F10` | open a menu (the arrows move, Enter chooses, Esc closes) |
+| `Alt+Enter` | full screen or a window |
+| `Tab` | the picture or its scratch page (same size and palette; try things there and cut them as a brush) |
+| `Esc` | drop the shape being drawn (a moved selection goes back), else the selection, else the cut brush |
+| `1` `2` | FG: the previous or next palette entry (`Shift+1` `Shift+2` for BG; also `[` `]`) |
+| `p` | the palette editor (below; also Picture > Palette) |
+| `Shift+Tab` | colour cycling on and off (Picture > Colour Cycling) |
+| `3` | pick a colour from the picture (left FG, right BG) |
+| `Shift+3` | the 1-pixel brush |
+| `4` / `Shift+4` | the magnifier on and off / move it to the pointer; `5` `Shift+5` zoom it |
+| `d` `s` | freehand / dotted freehand |
+| `v` `q` | straight line / curve (drag the line, then move to bend it and click) |
+| `r` `R` | rectangle / filled rectangle |
+| `c` `C` `e` `E` | circle, filled circle, ellipse, filled ellipse |
+| `w` `W` | polygon / filled polygon (click the corners, then the first one again, or double-click, or Enter) |
+| `f` | flood fill |
+| `a` | airbrush |
+| `b` / `Shift+B` | cut a brush (drag a rectangle; with the right button the area is cleared to BG; with a selection, the selection at once, in its shape) / back to the built-in brush |
+| `Shift+S` `Shift+D` `Shift+F` | select a rectangle, freehand (lasso), the connected colour (magic wand); the ellipse is in the toolbox and the Select menu |
+| `t` | text: type it, choose a font, and it becomes the brush, in FG |
+| `x` `Shift+X` `z` `Shift+Z` | brush: flip left-right, flip top-bottom, turn 90 degrees, rotate by any angle |
+| `h` `Shift+H` `o` | brush: half size, double size, outline in FG |
+| `+` `-` | built-in brush larger, smaller (also Shift+wheel) |
+| `g` / `Shift+G` | snap to an 8x8 grid / show the grid |
+| `/` / `Shift+/` | symmetry on and off / the next kind (mirrors and point symmetry around the picture's centre; Prefs > Symmetry Kind) |
+| `F1` to `F8` | drawing mode: Matte, Color, Replace, Smear, Shade, Blend, Cycle, Smooth |
+| `k` | clear the layer to BG (with a clear BG: erase it) |
+| `l` | the Layers pane (below; also Layer > Layers Pane) |
+| `Ctrl+Z` `Ctrl+Shift+Z` | undo, redo (also `u` `Shift+U`) |
+| `Ins` `Del` `Alt+Up` `Alt+Down` | layer: new, delete, the one above, the one below |
+| `Alt+Shift+Up` `Alt+Shift+Down` | move the layer up or down |
+| `Ctrl+A` `Ctrl+Shift+A` `Ctrl+I` | select all, nothing, the rest |
+| `Ctrl+C` `Ctrl+X` | copy the selection (all of the picture if nothing is selected) / cut it from the layer |
+| `Ctrl+V` `Ctrl+Shift+V` | paste as the brush / as a new picture |
+| `Ctrl+N` `Ctrl+O` `Ctrl+S` `Ctrl+Shift+S` `Ctrl+W` `Ctrl+Q` | new, open, save, save as, close, quit |
+
+Keys are read as the key, not the character it types: `Shift+1` is the
+`1` key with Shift, not `!`. In Matte mode a cut brush's BG
+colour is transparent, as in DPaint; Replace paints it too, and Color
+paints the brush's shape in FG. The toolbox's lower part has the built-in
+brushes, FG over BG (click it to swap them), the clear swatch beside them
+and the palette (left click FG, right click BG).
+
+Transparency works the same in indexed and RGB pictures. The clear swatch
+(the checkerboard beside FG and BG) makes FG clear with a left click and
+BG with a right click: painting with a clear colour erases, in every tool,
+so with a clear BG the right button is an eraser. In RGB the brush's
+strength erases partly, keeping the colour. Picking a clear pixel picks
+clear. A palette entry whose alpha is 0 paints clear too, as GIF and PNG
+files load it, and the palette shows such entries half checkered. Clear
+pixels show the checkerboard. New pictures start in BG, or clear with
+"Clear (transparent)" in the New dialog (on by default when BG is clear).
+
+`p`, or a double click on a swatch, opens the palette editor over the
+picture; edits show at once, in the picture too. Click an entry to edit
+it (and make it FG; right click: BG), Shift+click another to select the
+entries between, and click past the last entry to add entries. RGB and HSV switch
+the sliders between red, green, blue and hue, saturation, value; A is
+alpha (an entry with alpha 0 is the transparent colour GIF and PNG files
+save). The square sets saturation and value, the strip beside it the
+hue. Click the `#hex` or decimal field to type a colour (`#F80`,
+`#FF8800`, `#FF880080`, `255 136 0`; Enter sets it). Ramp fills the
+selection with a gradient from its first entry to its last, HSV Ramp goes
+round the colour wheel instead, Copy gives the whole selection the
+entry's colour and Swap exchanges its two ends. OK (Enter) keeps the edits as
+one undo step, Cancel (Esc) puts the palette back, Reset starts over;
+drag the title bar to move the editor. RGB pictures have a palette too,
+as their swatches.
+
+Ranges are runs of entries, as in DPaint: Shade, Cycle, Blend, Smooth
+and gradient fills work in the range FG is in, and colour cycling turns
+each range's colours round. Underlines in the editor show them (the
+edited entry's range darker). Set Range makes the selected entries a
+range, in place of any it overlaps; Unset removes the edited entry's
+range. Off, `<<` and `>>` set its direction (still, down, up), Speed how
+many steps a second it moves (up to 60), and Cycle turns cycling on and
+off. Cycling only shows the colours moving: the palette and the pixels
+stay as they are, and are saved so. Ranges are saved in IFF files
+(`CRNG`); the default palette has one range for each 16 entries, not
+moving.
+
+Picture > To RGB makes an indexed picture true colour, keeping every
+colour. Picture > To Indexed makes an RGB one indexed, with a palette of
+its own colours (at most as many as you say, 256 by default, chosen by
+Wu's quantizer; exactly its colours if they fit) or the palette it has
+(its swatches), and a dither: none, ordered (Bayer 8x8) or
+Floyd-Steinberg. Pixels under half alpha become clear. The scratch page
+changes with the picture, and undo takes the change back.
+
+A middle click on a swatch opens a small picker for that entry, and on
+FG or BG for that colour (in an RGB picture, the colour itself, alpha
+too): the square, hue and alpha, and `#hex`. A click outside keeps the
+colour; Esc puts it back.
+
+The menus, toolbox and status line are drawn by ttrp itself, in pixels,
+as DPaint drew them, so they look the same on every system and share the
+picture's colours on IRIX. Prefs > Colour Scheme picks Stone (light
+grey), Charcoal (dark grey) or Ink (black with white lines), and Prefs >
+Toolbox on the Left moves the toolbox to the right and back. To keep a
+choice, set it as a resource: `TTRp*uiScheme: charcoal`,
+`TTRp*toolboxSide: right`. `TTRp*uiPixel: 3` makes every UI pixel 3x3
+screen pixels; by default it is the screen's height / 400 (2 on a 1080p
+screen). The open, save and text dialogs are still Motif ones.
+
+`l` opens the Layers pane on the side away from the toolbox (the picture
+makes room). It lists the layers, top first, each with an eye (shown or
+hidden), a small picture, its name, its opacity and combine method, and a
+lock (no painting on it). Click a layer to paint on it, drag it up or
+down to restack it, double-click its name to rename it, and use the
+wheel to scroll a long list. At the top: the current layer's opacity
+(drag the bar), its combine method (in RGB: Normal, Screen door,
+Multiply, Screen, Overlay, Add, Lighten, Darken; click for the next,
+right click for the one before), Lock A (paint only where the layer
+already has pixels), and New, Copy, Del, Merge (down), Up and Down. In an
+indexed picture a layer below 100% shows through a screen door (an
+ordered dither), so the picture keeps to its palette. Every change in
+the pane is an undo step. The Layer menu has the same, and New from
+Selection (the current layer's selected pixels as a new layer above),
+Hidden, Flatten and To New Picture (the layer as a picture of its own).
+
+While something is selected (marching ants show it), painting stays
+inside it. With the select tools, Shift adds to the selection, Ctrl or
+the right button takes away, and Shift+Ctrl keeps the overlap; the
+ellipse is dragged from its centre; a click without a drag selects
+nothing. The lasso follows a drag, or, after a single click, takes
+corners click by click until the first one again (or a double click,
+or Enter). The wand takes the connected pixels of the colour clicked;
+with Ctrl, that colour everywhere. Select > Grow, Shrink and Border
+change the selection by some pixels, and From Layer selects what the
+layer has painted.
+
+Dragging inside the selection with a select tool lifts its pixels from
+the layer and moves them; they float, and can be dragged again or moved
+a pixel at a time with the arrow keys, until Enter or a click outside
+puts them down. On the bottom layer they leave BG behind, on the layers
+above, clear pixels. Undo while they float puts them back; once they are
+down, undo takes the move back, selection and all. The selection is not
+part of undo otherwise, and the part of it moved off the picture is
+lost.
+
+The clipboard goes between ttrp and other programs as `image/png`
+(Ctrl+C in ttrp, paste in GIMP or a browser; copy an image there and
+Ctrl+V in ttrp). A paste becomes the brush, in the picture's palette
+when it is indexed (each colour the nearest entry, half-clear pixels
+clear); Ctrl+Shift+V makes it a picture of its own instead. Brush >
+Load Brush and Save Brush do the same with files, in any format ttrp
+reads and writes, and Remap to Palette takes a brush cut on another
+picture to this one's nearest colours. Brush > Scale sets a brush's
+size, and Trim Outline takes its edge away.
+
+The text tool (`t`, or Brush > Text) uses BDF bitmap fonts: the
+misc-fixed fonts installed with ttr (in `share/ttr/fonts`), any other
+`.bdf` chosen with Font File, or a directory of them set with the
+`TTRp*fontDir` resource. Text is drawn without smoothing, as pixel
+fonts are, in FG, and becomes the brush.
+
+On IRIX, ttrp draws indexed pictures in a colour index window of 12 bits
+where the graphics board has one (8 bits otherwise), with a colormap of
+its own even on a TrueColor desktop, so the palette is exact; the window
+manager switches to it while the pointer is over the picture, as IRIX
+programs do. RGB pictures there are dithered smoothly to 4096 colours.
+On Linux it draws in TrueColor. `-visual` (or the `TTRp*pictureVisual`
+resource) chooses: `ci`, `truecolor`, or `default` for the screen's own
+visual.
 
 ### High-resolution screens
 
@@ -1494,6 +1708,15 @@ The notification area uses common tools when they are installed:
   breakpoints, lines and backtraces work in libraries too; a breakpoint
   in a library not yet loaded waits for it. `dir DIR` says where to look
   for sources that are no longer where they were compiled.
+
+- `src/ttrp/` is the pixel painter ([ttrp/DESIGN.md](ttrp/DESIGN.md)).
+  `make ttrp-test` runs its core tests. `make build/ttrp_bench` builds a
+  benchmark of its drawing (it needs a display; `ttrp_bench put` also
+  puts each frame on the screen, `ttrp_bench check` prints hashes to
+  compare two builds' output and checks the shape tools' damage).
+  `TTRP_TRACE=1 ttrp` prints a line for every drag in the picture: the
+  events handled, the time spent, the pixels drawn and how far behind
+  the pointer ttrp was at the release.
 
 When you add or change a feature that people use, update this README too.
 

@@ -51,7 +51,7 @@ void Image::take(Image& o)
 const char* format_name(Format f)
 {
     static const char* const names[FMT_COUNT] = {
-        "unknown", "PNG", "JPEG", "GIF", "TIFF", "BMP", "PNM", "SGI", "XPM", "RAW"
+        "unknown", "PNG", "JPEG", "GIF", "TIFF", "BMP", "PNM", "SGI", "XPM", "RAW", "ILBM", "PCX"
     };
     return f >= 0 && f < FMT_COUNT ? names[f] : names[0];
 }
@@ -88,6 +88,15 @@ Format sniff(const unsigned char* d, size_t n)
     if (n >= 3 && d[0] == 'P' && (d[1] == '5' || d[1] == '6') &&
         (d[2] == ' ' || d[2] == '\n' || d[2] == '\r' || d[2] == '\t'))
         return FMT_PNM;
+    if (is_pam(d, n))
+        return FMT_PNM;
+    if (n >= 12 && memcmp(d, "FORM", 4) == 0 &&
+        (memcmp(d + 8, "ILBM", 4) == 0 || memcmp(d + 8, "PBM ", 4) == 0))
+        return FMT_ILBM;
+    /* PCX: ZSoft's mark, a known version, RLE or none, a known depth. */
+    if (n >= 128 && d[0] == 0x0a && (d[1] <= 5 && d[1] != 1) && d[2] <= 1 &&
+        (d[3] == 1 || d[3] == 2 || d[3] == 4 || d[3] == 8) && d[65] >= 1 && d[65] <= 4)
+        return FMT_PCX;
     if (n >= 4 && d[0] == 0x01 && d[1] == 0xda && d[2] <= 1 && (d[3] == 1 || d[3] == 2))
         return FMT_SGI;
     {
@@ -133,7 +142,7 @@ const char* decoder_name(Format f, Backend b)
 {
     if (f == FMT_RAW)
         return b == BACKEND_BUILTIN || !g_raw ? 0 : g_raw->name();
-    if (f == FMT_SGI || f == FMT_XPM)
+    if (f == FMT_SGI || f == FMT_XPM || f == FMT_ILBM || f == FMT_PCX)
         return b == BACKEND_SYSTEM ? 0 : "ti";
     const char* s = system_name(f);
     if (b == BACKEND_SYSTEM)
@@ -146,6 +155,11 @@ const char* decoder_name(Format f, Backend b)
 namespace internal {
 
 const RawDecoder* g_raw = 0;
+
+bool system_has(Format f)
+{
+    return system_name(f) != 0;
+}
 
 } /* namespace internal */
 
@@ -250,6 +264,7 @@ bool decode(const unsigned char* d, size_t n, Image* out, Info* info, char* err,
     c.d = d;
     c.n = n;
     c.out = out;
+    c.idx = 0;
     c.info = info;
     c.err = err;
     c.errlen = errlen;
@@ -265,14 +280,29 @@ bool decode(const unsigned char* d, size_t n, Image* out, Info* info, char* err,
         return fail(c, "No %s decoder in this build.", format_name(f));
     info->decoder = name;
     bool ok;
-    if (f == FMT_SGI)
+    if (f == FMT_SGI) {
         ok = sgi_decode(c);
-    else if (f == FMT_XPM)
+    } else if (f == FMT_XPM) {
         ok = xpm_decode(c);
-    else if (opt.backend != BACKEND_BUILTIN && system_name(f))
+    } else if (f == FMT_PNM && is_pam(d, n)) {
+        info->decoder = "ti";
+        ok = pam_decode(c);
+    } else if (f == FMT_ILBM || f == FMT_PCX || (f == FMT_BMP && bmp_paletted(d, n))) {
+        /* Palette files come as indices, expanded here. ti reads
+         * paletted BMPs itself, as stb_image has no RLE. */
+        Indexed idx;
+        c.idx = &idx;
+        if (f == FMT_BMP)
+            info->decoder = "ti";
+        ok = f == FMT_ILBM ? ilbm_decode(c) : f == FMT_PCX ? pcx_decode(c) : bmp_decode(c);
+        c.idx = 0;
+        if (ok && !idx.empty() && !idx.to_rgba(out))
+            ok = fail(c, "Out of memory.");
+    } else if (opt.backend != BACKEND_BUILTIN && system_name(f)) {
         ok = system_decode(c, f);
-    else
+    } else {
         ok = builtin_decode(c, f);
+    }
     if (!ok) {
         out->clear();
         if (err && errlen && !err[0])

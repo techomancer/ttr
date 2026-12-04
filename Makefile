@@ -126,7 +126,7 @@ CORE_H = $(TH_H) src/core/port.h src/core/vector.h src/core/str.h src/core/geom.
 	src/core/theme.h \
 	src/core/audio.h src/core/net.h src/core/storage.h src/core/notify.h
 
-all: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv
+all: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv $(B)/ttrp
 
 $(B)/ttr: $(OBJS) $(B)/libth.a $(B)/libti.a $(B)/libtx.a
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(B)/libth.a $(B)/libti.a $(B)/libtx.a $(TI_LIBS) \
@@ -205,19 +205,21 @@ $(B)/tp_test_tp.o: $(B)/.dir tp/test/test_tp.cpp tp/tp.h
 # tw, the text window drawing engine and its TwGrid widget (tw/DESIGN.md).
 TW_OBJS = $(B)/tw_backgrounds.o \
 	$(B)/tw_bdf.o \
+	$(B)/tw_canvas_widget.o \
 	$(B)/tw_core_render.o \
 	$(B)/tw_fonts.o \
 	$(B)/tw_gl_render.o \
 	$(B)/tw_glyphs.o \
 	$(B)/tw_grid_widget.o \
 	$(B)/tw_palette.o \
+	$(B)/tw_pixelformat.o \
 	$(B)/tw_sdf.o \
 	$(B)/tw_soft_render.o \
 	$(B)/tw_ximage.o \
 	$(B)/tw_surface.o \
 	$(B)/tw_visual.o
 TW_H = tw/tw.h tw/ximage.h tw/bdf.h tw/fonts.h tw/glyphs.h tw/renderer.h tw/palette.h tw/surface.h \
-	tw/backgrounds.h tw/sdf.h
+	tw/backgrounds.h tw/sdf.h tw/pixelformat.h
 
 $(B)/libtw.a: $(TW_OBJS)
 	rm -f $@
@@ -233,10 +235,14 @@ $(B)/tw_core_render.o: $(B)/.dir tw/core_render.cpp $(TW_H)
 	$(COMPILE) -c tw/core_render.cpp -o $@
 $(B)/tw_fonts.o: $(B)/.dir tw/fonts.cpp tw/fonts.h tw/bdf.h tw/tw.h
 	$(COMPILE) -c tw/fonts.cpp -o $@
+$(B)/tw_canvas_widget.o: $(B)/.dir tw/canvas_widget.cpp tw/canvas_widget.h
+	$(COMPILE) -c tw/canvas_widget.cpp -o $@
 $(B)/tw_grid_widget.o: $(B)/.dir tw/grid_widget.cpp tw/grid_widget.h $(TW_H)
 	$(COMPILE) -c tw/grid_widget.cpp -o $@
 $(B)/tw_palette.o: $(B)/.dir tw/palette.cpp tw/palette.h tw/tw.h
 	$(COMPILE) -c tw/palette.cpp -o $@
+$(B)/tw_pixelformat.o: $(B)/.dir tw/pixelformat.cpp $(TW_H)
+	$(COMPILE) -c tw/pixelformat.cpp -o $@
 $(B)/tw_surface.o: $(B)/.dir tw/surface.cpp $(TW_H)
 	$(COMPILE) -c tw/surface.cpp -o $@
 $(B)/tw_soft_render.o: $(B)/.dir tw/soft_render.cpp $(TW_H)
@@ -503,7 +509,15 @@ TI_OBJS = $(B)/ti_image.o \
 	$(B)/ti_stb_image_write.o \
 	$(B)/ti_encode.o \
 	$(B)/ti_exif.o \
-	$(B)/ti_term.o
+	$(B)/ti_term.o \
+	$(B)/ti_indexed.o \
+	$(B)/ti_quant.o \
+	$(B)/ti_write.o \
+	$(B)/ti_lzw.o \
+	$(B)/ti_ilbm.o \
+	$(B)/ti_pcx.o \
+	$(B)/ti_bmp.o \
+	$(B)/ti_pnm.o
 TI_H = ti/ti.h ti/term.h ti/internal.h
 
 $(B)/libti.a: $(TI_OBJS)
@@ -540,6 +554,22 @@ $(B)/ti_encode.o: $(B)/.dir ti/encode.cpp $(TI_H)
 	$(COMPILE) -c ti/encode.cpp -o $@
 $(B)/ti_term.o: $(B)/.dir ti/term.cpp $(TI_H)
 	$(COMPILE) -c ti/term.cpp -o $@
+$(B)/ti_indexed.o: $(B)/.dir ti/indexed.cpp $(TI_H)
+	$(COMPILE) -c ti/indexed.cpp -o $@
+$(B)/ti_quant.o: $(B)/.dir ti/quant.cpp $(TI_H)
+	$(COMPILE) -c ti/quant.cpp -o $@
+$(B)/ti_write.o: $(B)/.dir ti/write.cpp $(TI_H)
+	$(COMPILE) -c ti/write.cpp -o $@
+$(B)/ti_lzw.o: $(B)/.dir ti/lzw.cpp $(TI_H)
+	$(COMPILE) -c ti/lzw.cpp -o $@
+$(B)/ti_ilbm.o: $(B)/.dir ti/ilbm.cpp $(TI_H)
+	$(COMPILE) -c ti/ilbm.cpp -o $@
+$(B)/ti_pcx.o: $(B)/.dir ti/pcx.cpp $(TI_H)
+	$(COMPILE) -c ti/pcx.cpp -o $@
+$(B)/ti_bmp.o: $(B)/.dir ti/bmp.cpp $(TI_H)
+	$(COMPILE) -c ti/bmp.cpp -o $@
+$(B)/ti_pnm.o: $(B)/.dir ti/pnm.cpp $(TI_H)
+	$(COMPILE) -c ti/pnm.cpp -o $@
 
 $(B)/ti_test: $(B)/ti_test_ti.o $(B)/libti.a
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/ti_test_ti.o $(B)/libti.a $(TI_LIBS) -lm $(THREAD_LIBS)
@@ -956,7 +986,6 @@ TTRV_OBJS = $(B)/ttrv_main.o \
 	$(B)/ttrv_glpaint.o \
 	$(B)/ttrv_imageview.o \
 	$(B)/ttrv_loader.o \
-	$(B)/ttrv_pixels.o \
 	$(B)/ttrv_render.o \
 	$(B)/ttrv_settingsdlg.o \
 	$(B)/ttrv_thumbs.o \
@@ -1003,8 +1032,6 @@ $(B)/ttrv_imageview.o: $(B)/.dir src/ttrv/imageview.cpp $(TTRV_H)
 	$(COMPILE) -c src/ttrv/imageview.cpp -o $@
 $(B)/ttrv_loader.o: $(B)/.dir src/ttrv/loader.cpp $(TTRV_H)
 	$(COMPILE) -c src/ttrv/loader.cpp -o $@
-$(B)/ttrv_pixels.o: $(B)/.dir src/ttrv/pixels.cpp $(TTRV_H)
-	$(COMPILE) -c src/ttrv/pixels.cpp -o $@
 $(B)/ttrv_render.o: $(B)/.dir src/ttrv/render.cpp $(TTRV_H)
 	$(COMPILE) -c src/ttrv/render.cpp -o $@
 $(B)/ttrv_thumbs.o: $(B)/.dir src/ttrv/thumbs.cpp $(TTRV_H)
@@ -1037,6 +1064,115 @@ $(B)/ttrv_test_gl.o: $(B)/.dir src/ttrv/test/test_gl.cpp $(TTRV_H)
 
 ttrv-test-gl: $(B)/ttrv_test_gl
 	$(B)/ttrv_test_gl
+
+# ttrp, the pixel painter (ttrp/DESIGN.md). Its core (pictures, layers,
+# undo, brushes, painting, selections) has no X; "make ttrp-test" runs
+# the core's tests and scripts.
+TTRP_CORE_OBJS = $(B)/ttrp_layer.o \
+	$(B)/ttrp_undo.o \
+	$(B)/ttrp_picture.o \
+	$(B)/ttrp_mask.o \
+	$(B)/ttrp_brush.o \
+	$(B)/ttrp_paint.o \
+	$(B)/ttrp_ttrpfile.o
+TTRP_CORE_H = src/ttrp/core.h src/ttrp/layer.h src/ttrp/undo.h src/ttrp/picture.h \
+	src/ttrp/mask.h src/ttrp/brush.h src/ttrp/paint.h src/ttrp/ttrpfile.h src/core/vector.h \
+	$(TI_H)
+
+$(B)/ttrp_layer.o: $(B)/.dir src/ttrp/layer.cpp $(TTRP_CORE_H)
+	$(COMPILE) -c src/ttrp/layer.cpp -o $@
+$(B)/ttrp_undo.o: $(B)/.dir src/ttrp/undo.cpp $(TTRP_CORE_H)
+	$(COMPILE) -c src/ttrp/undo.cpp -o $@
+$(B)/ttrp_picture.o: $(B)/.dir src/ttrp/picture.cpp $(TTRP_CORE_H)
+	$(COMPILE) -c src/ttrp/picture.cpp -o $@
+$(B)/ttrp_mask.o: $(B)/.dir src/ttrp/mask.cpp $(TTRP_CORE_H)
+	$(COMPILE) -c src/ttrp/mask.cpp -o $@
+$(B)/ttrp_brush.o: $(B)/.dir src/ttrp/brush.cpp $(TTRP_CORE_H)
+	$(COMPILE) -c src/ttrp/brush.cpp -o $@
+$(B)/ttrp_ttrpfile.o: $(B)/.dir src/ttrp/ttrpfile.cpp $(TTRP_CORE_H)
+	$(COMPILE) -c src/ttrp/ttrpfile.cpp -o $@
+$(B)/ttrp_paint.o: $(B)/.dir src/ttrp/paint.cpp $(TTRP_CORE_H)
+	$(COMPILE) -c src/ttrp/paint.cpp -o $@
+
+$(B)/ttrp_test: $(B)/ttrp_test_core.o $(TTRP_CORE_OBJS) $(B)/libti.a
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/ttrp_test_core.o $(TTRP_CORE_OBJS) $(B)/libti.a \
+		$(TI_LIBS) -lm
+$(B)/ttrp_test_core.o: $(B)/.dir src/ttrp/test/test_core.cpp $(TTRP_CORE_H)
+	$(COMPILE) -c src/ttrp/test/test_core.cpp -o $@
+
+ttrp-test: $(B)/ttrp_test
+	$(B)/ttrp_test src/ttrp/test/core/*.t
+
+# ttrp_bench: the drawing path's speed (needs a display; see
+# src/ttrp/test/bench.cpp). Not built by all.
+$(B)/ttrp_bench: $(B)/ttrp_bench.o $(B)/ttrp_render.o $(B)/ttrp_tools.o $(B)/ttrp_xcolors.o \
+		$(TTRP_CORE_OBJS) $(B)/libtw.a $(B)/libti.a
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/ttrp_bench.o $(B)/ttrp_render.o $(B)/ttrp_tools.o \
+		$(B)/ttrp_xcolors.o \
+		$(TTRP_CORE_OBJS) $(B)/libtw.a $(B)/libti.a $(TI_LIBS) $(TW_LIBS) $(LIBS)
+
+$(B)/ttrp_bench.o: $(B)/.dir src/ttrp/test/bench.cpp $(TTRP_H)
+	$(COMPILE) -c src/ttrp/test/bench.cpp -o $@
+
+# The window (milestone 3): the TwCanvas view with the painted UI over it,
+# Motif for the dialogs.
+TTRP_OBJS = $(B)/ttrp_main.o \
+	$(B)/ttrp_app.o \
+	$(B)/ttrp_app_edit.o \
+	$(B)/ttrp_canvas.o \
+	$(B)/ttrp_render.o \
+	$(B)/ttrp_tools.o \
+	$(B)/ttrp_layerspane.o \
+	$(B)/ttrp_paled.o \
+	$(B)/ttrp_ui.o \
+	$(B)/ttrp_uifont.o \
+	$(B)/ttrp_uiicons.o \
+	$(B)/ttrp_uipaint.o \
+	$(B)/ttrp_xcolors.o \
+	$(TTRP_CORE_OBJS) \
+	$(B)/core_color.o \
+	$(B)/core_scale.o \
+	$(B)/core_settings.o \
+	$(B)/core_str.o \
+	$(B)/core_text.o \
+	$(B)/core_theme.o
+TTRP_H = $(TTRP_CORE_H) src/ttrp/app.h src/ttrp/canvas.h src/ttrp/render.h \
+	src/ttrp/tools.h src/ttrp/layerspane.h src/ttrp/paled.h src/ttrp/ui.h src/ttrp/uifont.h src/ttrp/uiicons.h \
+	src/ttrp/uipaint.h src/ttrp/xcolors.h tw/canvas_widget.h $(TW_H) $(TX_H) $(TH_H) \
+	src/core/str.h
+
+ttrp: $(B)/ttrp
+
+$(B)/ttrp: $(TTRP_OBJS) $(B)/libtx.a $(B)/libth.a $(B)/libtw.a $(B)/libti.a
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(TTRP_OBJS) $(B)/libtx.a $(B)/libth.a $(B)/libtw.a \
+		$(B)/libti.a $(TI_LIBS) $(TW_LIBS) $(LIBS)
+
+$(B)/ttrp_main.o: $(B)/.dir src/ttrp/main.cpp $(TTRP_H)
+	$(COMPILE) -DTTR_DATADIR=\"$(DATADIR)\" -c src/ttrp/main.cpp -o $@
+$(B)/ttrp_app.o: $(B)/.dir src/ttrp/app.cpp $(TTRP_H)
+	$(COMPILE) -c src/ttrp/app.cpp -o $@
+$(B)/ttrp_app_edit.o: $(B)/.dir src/ttrp/app_edit.cpp $(TTRP_H)
+	$(COMPILE) -c src/ttrp/app_edit.cpp -o $@
+$(B)/ttrp_canvas.o: $(B)/.dir src/ttrp/canvas.cpp $(TTRP_H)
+	$(COMPILE) -c src/ttrp/canvas.cpp -o $@
+$(B)/ttrp_render.o: $(B)/.dir src/ttrp/render.cpp $(TTRP_H)
+	$(COMPILE) -c src/ttrp/render.cpp -o $@
+$(B)/ttrp_tools.o: $(B)/.dir src/ttrp/tools.cpp $(TTRP_H)
+	$(COMPILE) -c src/ttrp/tools.cpp -o $@
+$(B)/ttrp_layerspane.o: $(B)/.dir src/ttrp/layerspane.cpp $(TTRP_H)
+	$(COMPILE) -c src/ttrp/layerspane.cpp -o $@
+$(B)/ttrp_paled.o: $(B)/.dir src/ttrp/paled.cpp $(TTRP_H)
+	$(COMPILE) -c src/ttrp/paled.cpp -o $@
+$(B)/ttrp_ui.o: $(B)/.dir src/ttrp/ui.cpp $(TTRP_H)
+	$(COMPILE) -c src/ttrp/ui.cpp -o $@
+$(B)/ttrp_uipaint.o: $(B)/.dir src/ttrp/uipaint.cpp $(TTRP_H)
+	$(COMPILE) -c src/ttrp/uipaint.cpp -o $@
+$(B)/ttrp_uifont.o: $(B)/.dir src/ttrp/uifont.cpp src/ttrp/uifont.h
+	$(COMPILE) -c src/ttrp/uifont.cpp -o $@
+$(B)/ttrp_uiicons.o: $(B)/.dir src/ttrp/uiicons.cpp src/ttrp/uiicons.h
+	$(COMPILE) -c src/ttrp/uiicons.cpp -o $@
+$(B)/ttrp_xcolors.o: $(B)/.dir src/ttrp/xcolors.cpp $(TTRP_H)
+	$(COMPILE) -c src/ttrp/xcolors.cpp -o $@
 
 # ttrcode, the code editor (ttrcode/DESIGN.md): te + tw + tt in Motif.
 TTRCODE_OBJS = $(B)/ttrcode_main.o \
@@ -1307,7 +1443,7 @@ asan:
 # A running ttr cannot be overwritten ("Text file busy"), but it can be
 # renamed: the old one becomes ttr.old and keeps running, and Restart ttr
 # starts the new one.
-install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv
+install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv $(B)/ttrp
 	mkdir -p $(DESTDIR)$(BINDIR) $(DESTDIR)$(XSESSIONDIR)
 	if [ -f $(DESTDIR)$(BINDIR)/ttr ]; then \
 		mv -f $(DESTDIR)$(BINDIR)/ttr $(DESTDIR)$(BINDIR)/ttr.old; fi
@@ -1322,6 +1458,9 @@ install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv
 	rm -f $(DESTDIR)$(BINDIR)/ttrv
 	cp $(B)/ttrv $(DESTDIR)$(BINDIR)/ttrv
 	chmod 755 $(DESTDIR)$(BINDIR)/ttrv
+	rm -f $(DESTDIR)$(BINDIR)/ttrp
+	cp $(B)/ttrp $(DESTDIR)$(BINDIR)/ttrp
+	chmod 755 $(DESTDIR)$(BINDIR)/ttrp
 	rm -f $(DESTDIR)$(BINDIR)/ttrcode
 	cp $(B)/ttrcode $(DESTDIR)$(BINDIR)/ttrcode
 	chmod 755 $(DESTDIR)$(BINDIR)/ttrcode
@@ -1370,6 +1509,7 @@ uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/ttr $(DESTDIR)$(BINDIR)/ttr.old \
 		$(DESTDIR)$(BINDIR)/ttrt $(DESTDIR)$(BINDIR)/ttr-session \
 		$(DESTDIR)$(BINDIR)/ttrc $(DESTDIR)$(BINDIR)/ttrcode $(DESTDIR)$(BINDIR)/ttrv $(DESTDIR)$(BINDIR)/ttre \
+		$(DESTDIR)$(BINDIR)/ttrp \
 		$(DESTDIR)$(TERMINFO_DIR)/t/ttrt $(DESTDIR)$(TERMINFO_DIR)/x/xterm-ttrt \
 		$(DESTDIR)/usr/share/terminfo/t/ttrt $(DESTDIR)/usr/share/terminfo/x/xterm-ttrt \
 		$(DESTDIR)/usr/share/lib/terminfo/t/ttrt \

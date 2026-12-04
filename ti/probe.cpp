@@ -191,8 +191,92 @@ bool pnm_number(const unsigned char* d, size_t n, size_t* at, long* v)
     return true;
 }
 
+/* PAM (P7): WIDTH, HEIGHT, DEPTH and MAXVAL lines up to ENDHDR. */
+bool pam_header(const unsigned char* d, size_t n, Info* in)
+{
+    long w = -1, h = -1, depth = 0, maxval = 255;
+    size_t at = 3;
+    while (at < n) {
+        size_t e = at;
+        while (e < n && d[e] != '\n')
+            e++;
+        size_t len = e - at;
+        const char* l = (const char*)d + at;
+        long v = 0;
+        for (size_t k = 0; k < len; k++)
+            if (l[k] >= '0' && l[k] <= '9')
+                v = v * 10 + (l[k] - '0');
+        if (len >= 6 && memcmp(l, "ENDHDR", 6) == 0) {
+            in->bits = depth * (maxval > 255 ? 16 : 8);
+            return sized(in, w, h);
+        }
+        if (len > 6 && memcmp(l, "WIDTH ", 6) == 0)
+            w = v;
+        else if (len > 7 && memcmp(l, "HEIGHT ", 7) == 0)
+            h = v;
+        else if (len > 6 && memcmp(l, "DEPTH ", 6) == 0)
+            depth = v;
+        else if (len > 7 && memcmp(l, "MAXVAL ", 7) == 0)
+            maxval = v;
+        at = e + 1;
+    }
+    return false;
+}
+
+/* ILBM: BMHD's size and planes, and CAMG's HAM and EHB, before BODY. */
+bool ilbm_header(const unsigned char* d, size_t n, Info* in)
+{
+    size_t at = 12;
+    long w = -1, h = -1;
+    int planes = 0;
+    unsigned long camg = 0;
+    while (at + 8 <= n) {
+        unsigned long len = be32(d + at + 4);
+        const unsigned char* id = d + at;
+        if (memcmp(id, "BMHD", 4) == 0 && at + 8 + 20 <= n) {
+            w = (long)be16(d + at + 8);
+            h = (long)be16(d + at + 10);
+            planes = d[at + 16];
+            in->aspect_x = d[at + 22];
+            in->aspect_y = d[at + 23];
+        } else if (memcmp(id, "CAMG", 4) == 0 && at + 12 <= n) {
+            camg = be32(d + at + 8);
+        } else if (memcmp(id, "BODY", 4) == 0) {
+            break;
+        }
+        if (len > n)
+            break;
+        at += 8 + len + (len & 1);
+    }
+    if (planes <= 0)
+        return false;
+    bool pbm = memcmp(d + 8, "PBM ", 4) == 0;
+    if (!pbm && (camg & 0x800) && (planes == 6 || planes == 8)) {
+        in->bits = planes == 6 ? 12 : 24;          /* HAM: what it shows */
+    } else {
+        in->bits = planes;
+        if (planes <= 8)
+            in->colors = !pbm && (camg & 0x80) && planes == 6 ? 64 : 1 << planes;
+    }
+    return sized(in, w, h);
+}
+
+bool pcx_header(const unsigned char* d, size_t n, Info* in)
+{
+    if (n < 128)
+        return false;
+    long w = (long)le16(d + 8) - (long)le16(d + 4) + 1;
+    long h = (long)le16(d + 10) - (long)le16(d + 6) + 1;
+    in->bits = d[3] * d[65];
+    if (in->bits <= 8)
+        in->colors = 1 << in->bits;
+    return sized(in, w, h);
+}
+
 bool pnm_header(const unsigned char* d, size_t n, Info* in)
 {
+    if (internal::is_pam(d, n))
+        return pam_header(d, n, in);
     size_t at = 2;
     long w, h, maxval;
     if (!pnm_number(d, n, &at, &w) || !pnm_number(d, n, &at, &h) ||
@@ -218,6 +302,8 @@ bool sgi_header(const unsigned char* d, size_t n, Info* in)
 
 bool tiff_header(const unsigned char* d, size_t n, Info* in)
 {
+    if (n < 8)
+        return false;
     bool le = d[0] == 'I';
     unsigned long off = le ? le32(d + 4) : be32(d + 4);
     if (off + 2 > n)
@@ -315,6 +401,8 @@ bool probe(const unsigned char* d, size_t n, Info* info)
     case FMT_PNM: return pnm_header(d, n, info);
     case FMT_SGI: return sgi_header(d, n, info);
     case FMT_XPM: return xpm_header(d, n, info);
+    case FMT_ILBM: return ilbm_header(d, n, info);
+    case FMT_PCX: return pcx_header(d, n, info);
     default: return false;
     }
 }

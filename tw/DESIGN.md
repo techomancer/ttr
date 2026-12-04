@@ -707,6 +707,11 @@ tw/
   bdf.h/.cpp       BDF reader
   ft.cpp           FreeType source (built only with TTR_HAVE_FREETYPE)
   grid_widget.h/.cpp  TwGrid Motif widget
+  canvas_widget.h/.cpp  TwCanvas: a bare Motif widget in a visual of its
+                   choice that hands its events to a callback (ttrp)
+  pixelformat.h/.cpp  RGBA into a visual's pixels, PseudoColor through a
+                   colour cube (from ttrv, which still uses it)
+  ximage.h/.cpp    ClientImage: an XImage, MIT-SHM where it can
   test/            unit tests and golden-image tests
 data/fonts/        bundled BDF fonts and their licences
 ```

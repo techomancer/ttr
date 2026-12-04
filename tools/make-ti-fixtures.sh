@@ -102,3 +102,28 @@ PY
 magick "$OUT/rgb.png" -interlace PNG "$OUT/rgb_interlaced.png"
 magick "$OUT/rgb.png" -endian MSB -compress None "$OUT/rgb_msb.tif"
 ls -l "$OUT"
+
+# ILBM, PCX, paletted BMP and TIFF, written by netpbm (and ImageMagick's
+# RLE8 BMP) from rgb.ppm, so ti's readers are checked against writers
+# that are not ti's. q16.ppm: rgb.ppm in 16 colours, which the 4-bit
+# files hold; the HAM files' expected pictures come from ilbmtoppm.
+cd "$OUT" || exit 1
+ppmtoilbm -maxplanes 8 -transparent rgb:00/00/ff rgb.ppm > pal.iff
+ppmtoilbm -24force rgb.ppm > rgb24.iff
+ppmtoilbm -hamforce rgb.ppm > ham6.iff
+ppmtoilbm -hamforce -hambits 6 rgb.ppm > ham8.iff
+ilbmtoppm ham6.iff > ham6_ref.ppm
+ilbmtoppm ham8.iff > ham8_ref.ppm
+pnmquant 16 rgb.ppm > q16.ppm
+# ppmtoilbm's mask: black is shown. (0, 0) is the clear pixel.
+printf 'P1\n7 5\n0 1 1 1 1 1 1\n1 1 1 1 1 1 1\n1 1 1 1 1 1 1\n1 1 1 1 1 1 1\n1 1 1 1 1 1 1\n' > mask.pbm
+ppmtoilbm -maskfile mask.pbm q16.ppm > mask16.iff
+rm -f mask.pbm
+ppmtopcx -8bit rgb.ppm > pal.pcx
+ppmtopcx -24bit rgb.ppm > rgb.pcx
+ppmtopcx -planes 4 q16.ppm > pal16.pcx
+ppmtopcx -packed q16.ppm > pal16p.pcx
+ppmtobmp -bpp 8 rgb.ppm > pal.bmp
+ppmtobmp -bpp 4 q16.ppm > pal4.bmp
+magick rgb.ppm -type palette -compress RLE BMP3:pal_rle8.bmp
+pnmtotiff rgb.ppm > pal.tif
