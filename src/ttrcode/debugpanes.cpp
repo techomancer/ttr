@@ -16,6 +16,7 @@
  * - QuickWatch (Shift+F9): one expression in a dialog, to add to Watch.
  */
 #include "app.h"
+#include "../../tx/textfield.h"
 
 #include "core/settings.h"
 
@@ -379,6 +380,7 @@ Widget App::build_debug_pane(Pane* p, Widget parent)
                                               XmNleftWidget, label,
                                               XmNrightAttachment, XmATTACH_WIDGET,
                                               XmNrightWidget, mem_format_w_, (char*)0);
+        tx::edit_field(mem_addr_w_);
         XmTextFieldSetString(mem_addr_w_, (char*)mem_expr_.c_str());
         XtAddCallback(mem_addr_w_, XmNactivateCallback, mem_addr_cb, (XtPointer)this);
         mem_list_ = make_list(mem_box_, "list", tag);
@@ -974,6 +976,7 @@ void App::show_quickwatch()
                                               XmNrightAttachment, XmATTACH_WIDGET,
                                               XmNrightWidget, buttons, XmNrightOffset, scaled(8),
                                               (char*)0);
+        tx::edit_field(quick_expr_);
         XtAddCallback(quick_expr_, XmNactivateCallback, quick_enter_cb, (XtPointer)this);
         Widget cur = XtVaCreateManagedWidget("Current value:", xmLabelWidgetClass, quick_dlg_,
                                              XmNtopAttachment, XmATTACH_WIDGET,

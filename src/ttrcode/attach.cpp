@@ -6,6 +6,7 @@
  * it is. Stop Debugging lets it go on (it is detached, not killed).
  */
 #include "app.h"
+#include "../../tx/textfield.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,6 +52,7 @@ void App::show_attach()
         XtSetArg(a[0], XmNautoUnmanage, False);
         XtSetArg(a[1], XmNmustMatch, False);
         attach_dlg_ = XmCreateSelectionDialog(top_, (char*)"attach", a, 2);
+        tx::edit_fields(attach_dlg_);
         XtVaSetValues(XtParent(attach_dlg_), XmNtitle, "Attach to Process", (char*)0);
         int i;
         for (i = 0; i < 3; i++) {

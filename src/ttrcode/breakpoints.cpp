@@ -8,6 +8,7 @@
  * and ends when the frame returns.
  */
 #include "app.h"
+#include "../../tx/textfield.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -135,6 +136,7 @@ void App::show_breakpoints()
                                            XmNrightAttachment, XmATTACH_WIDGET,
                                            XmNrightWidget, add_at, XmNrightOffset, scaled(8),
                                            (char*)0);
+        tx::edit_field(bp_at_w_);
         XtAddCallback(bp_at_w_, XmNactivateCallback, bp_at_cb, (XtPointer)this);
         /* Break when this expression changes: [field] [Add] */
         Widget l2 = XtVaCreateManagedWidget("Break when this expression changes:",
@@ -154,6 +156,7 @@ void App::show_breakpoints()
                                              XmNrightAttachment, XmATTACH_WIDGET,
                                              XmNrightWidget, add_data, XmNrightOffset, scaled(8),
                                              (char*)0);
+        tx::edit_field(bp_expr_w_);
         XtAddCallback(bp_expr_w_, XmNactivateCallback, bp_expr_cb, (XtPointer)this);
         /* The list, with Remove, Remove All and Go To Code beside it. */
         Widget l3 = XtVaCreateManagedWidget("Breakpoints:", xmLabelWidgetClass, bp_dlg_,

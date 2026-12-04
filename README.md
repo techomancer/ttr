@@ -353,6 +353,15 @@ The Alt+function keys are mwm's and CDE's. The docking keys use the Windows
 add keys of your own to start programs in Settings > Start Menu > Edit
 Shortcuts....
 
+Text fields in every ttr program, the Motif ones in ttr, ttrcode, ttrv
+and ttrp and the input lines of ttrc's and ttre's dialogs, work alike, as
+in Windows. A field that opens with text in it, or that you reach with
+Tab, has its text selected: typing, Backspace or Delete replaces it.
+Home and End, or Left and Right, drop the selection and put the cursor at
+the start or the end. A click puts the cursor where you click. Where a
+program selects part of the text (Rename in ttrv selects the name without
+its extension), that part stays selected.
+
 ### Settings
 
 Start > Settings... opens the Settings dialog. Pick a category on the left:

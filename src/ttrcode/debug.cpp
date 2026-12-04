@@ -12,6 +12,7 @@
  * a running program to debug it; Stop Debugging then lets it go on.
  */
 #include "app.h"
+#include "../../tx/textfield.h"
 
 #include "../../td/core.h"
 
@@ -701,6 +702,7 @@ void App::show_debug_settings()
             XtVaCreateManagedWidget(labels[i], xmLabelWidgetClass, rc, (char*)0);
             *fields[i] = XtVaCreateManagedWidget("field", xmTextFieldWidgetClass, rc,
                                                  XmNcolumns, 50, (char*)0);
+            tx::edit_field(*fields[i]);
         }
         Widget note = XtVaCreateManagedWidget(
             "The program runs with its input and output in the terminal pane; an empty "

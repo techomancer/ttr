@@ -1,4 +1,5 @@
 #include "shell/settings.h"
+#include "../../tx/textfield.h"
 #include "../../tx/dialog.h"
 #include "../../tx/fontchooser.h"
 #include "../../tx/pages.h"
@@ -186,6 +187,7 @@ Widget SettingsDialog::text_field(Widget parent, const char* value,
     XtSetArg(args[0], XmNcolumns, columns);
     Widget t = XmCreateTextField(parent, (char*)"text", args, 1);
     XmTextFieldSetString(t, (char*)value);
+    tx::edit_field(t);
     XtManageChild(t);
     return t;
 }

@@ -1,12 +1,14 @@
 /*
  * Tests for tu: terminfo reading, tparm, key decoding, and the screen
- * diff, checked by feeding tu's output into tl's terminal emulator.
+ * diff, checked by feeding tu's output into tl's terminal emulator, and
+ * the dialogs' input line.
  */
 #include "../input.h"
 #include "../screen.h"
 #include "../term.h"
 #include "../terminfo.h"
 #include "../tparm.h"
+#include "../widgets.h"
 
 #include "../../tl/terminal.h"
 
@@ -382,6 +384,80 @@ static void test_screen()
     }
 }
 
+static tu::Event key_ev(int key, uint32_t ch = 0, unsigned mods = 0)
+{
+    tu::Event ev;
+    ev.key = key;
+    ev.ch = ch;
+    ev.mods = mods;
+    return ev;
+}
+
+/* An input line given text starts with it selected. */
+static void test_input_line()
+{
+    using tu::InputLine;
+    {
+        InputLine in("hello"); /* typing replaces it */
+        in.key(key_ev(tu::KEY_CHAR, 'X'));
+        in.key(key_ev(tu::KEY_CHAR, 'y'));
+        CHECK(strcmp(in.text(), "Xy") == 0);
+    }
+    {
+        InputLine in("hello"); /* End keeps it, then types after it */
+        in.key(key_ev(tu::KEY_END));
+        in.key(key_ev(tu::KEY_CHAR, 'X'));
+        CHECK(strcmp(in.text(), "helloX") == 0);
+    }
+    {
+        InputLine in("hello"); /* Home keeps it, types in front */
+        in.key(key_ev(tu::KEY_HOME));
+        in.key(key_ev(tu::KEY_CHAR, 'X'));
+        CHECK(strcmp(in.text(), "Xhello") == 0);
+    }
+    {
+        InputLine in("hello"); /* Left goes to the start */
+        in.key(key_ev(tu::KEY_LEFT));
+        in.key(key_ev(tu::KEY_CHAR, 'X'));
+        CHECK(strcmp(in.text(), "Xhello") == 0);
+    }
+    {
+        InputLine in("hello"); /* Right to the end */
+        in.key(key_ev(tu::KEY_RIGHT));
+        in.key(key_ev(tu::KEY_CHAR, 'X'));
+        CHECK(strcmp(in.text(), "helloX") == 0);
+    }
+    {
+        InputLine in("hello"); /* Backspace erases it all, once */
+        CHECK(in.key(key_ev(tu::KEY_BACKSPACE)));
+        CHECK(strcmp(in.text(), "") == 0);
+        in.set("abc");
+        CHECK(in.key(key_ev(tu::KEY_DELETE)));
+        CHECK(strcmp(in.text(), "") == 0);
+    }
+    {
+        InputLine in("hello"); /* keys it does not use keep it selected */
+        CHECK(!in.key(key_ev(tu::KEY_TAB)));
+        in.key(key_ev(tu::KEY_CHAR, 'X'));
+        CHECK(strcmp(in.text(), "X") == 0);
+    }
+    {
+        InputLine in("hello"); /* after a click, typing inserts */
+        in.click(2, 0, false);
+        in.key(key_ev(tu::KEY_CHAR, 'X'));
+        CHECK(strcmp(in.text(), "heXllo") == 0);
+        in.focus_in(); /* and Tab back in selects it again */
+        in.key(key_ev(tu::KEY_CHAR, 'Z'));
+        CHECK(strcmp(in.text(), "Z") == 0);
+    }
+    {
+        InputLine in(""); /* empty: plain typing */
+        in.key(key_ev(tu::KEY_CHAR, 'a'));
+        in.key(key_ev(tu::KEY_CHAR, 'b'));
+        CHECK(strcmp(in.text(), "ab") == 0);
+    }
+}
+
 int main()
 {
     test_tparm();
@@ -389,6 +465,7 @@ int main()
     test_terminfo_files();
     test_input();
     test_screen();
+    test_input_line();
     printf("tu tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

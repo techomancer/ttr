@@ -7,6 +7,7 @@
  * ~/.config/ttrcode/settings.
  */
 #include "app.h"
+#include "../../tx/textfield.h"
 
 #include "../../tw/grid_widget.h"
 #include "../../tx/fontchooser.h"
@@ -62,8 +63,10 @@ void pressed(void* data, int which)
 
 Widget field(Widget parent, int columns)
 {
-    return XtVaCreateManagedWidget("field", xmTextFieldWidgetClass, parent, XmNcolumns, columns,
-                                   (char*)0);
+    Widget t = XtVaCreateManagedWidget("field", xmTextFieldWidgetClass, parent, XmNcolumns,
+                                       columns, (char*)0);
+    tx::edit_field(t);
+    return t;
 }
 
 Widget toggle(Widget parent, const char* label)

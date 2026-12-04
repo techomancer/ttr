@@ -155,3 +155,33 @@ frame (about 6 pixels of border and 24 of title) at 0,0, which they
 place as the frame's corner. `is_maximized(shell)` reads `_NET_WM_STATE`
 back, for a program that saves its size only when it is not. ttrv uses
 both; `wm_supports(dpy, atom)` is the `_NET_SUPPORTED` check on its own.
+
+## Text fields (`tx/textfield.h`)
+
+Every single-line text field (XmTextField, or XmText in single-line
+mode) goes through `tx::edit_field`, or `tx::edit_fields` for Motif's
+own dialogs (prompt, selection, file selection), so that they all work as
+Windows' do:
+
+- Getting the focus from the keyboard (Tab, or a dialog opening) selects
+  the text, so typing replaces it (Motif's pendingDelete). A selection the
+  program made first is kept (ttrv's Rename selects the name without its
+  extension).
+- A click puts the cursor where it lands. A click and Tab both reach the
+  focus callback as a FocusIn, so the field notes the times of its
+  button presses and releases: when the last event with a time was one of
+  those, the focus came from a click.
+- The focus coming back to the window (a FocusOut before) keeps the
+  cursor; leaving by Tab or a click elsewhere, the dialog closing (its
+  dialog shell unmapped) or the program setting the text selects again
+  next time.
+- Stock Motif keeps the selection when End or Right does not move the
+  cursor, which it does not after selecting all (the cursor is at the
+  end), so typing would still replace everything. The fields' own
+  tx-left(), tx-right() and tx-end() actions (for unmodified osfLeft,
+  osfRight, osfEndLine) drop a selection and put the cursor at its start
+  or end; without one they call Motif's actions. Home already drops it.
+
+The text-mode dialogs of ttrc and ttre (tu::InputLine) do the same, with
+the selected text drawn in reverse.
+

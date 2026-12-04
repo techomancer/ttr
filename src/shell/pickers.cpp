@@ -1,4 +1,5 @@
 #include "shell/pickers.h"
+#include "../../tx/textfield.h"
 #include "core/apps.h"
 
 #include <Xm/Xm.h>
@@ -92,6 +93,7 @@ void ProgramPicker::show(Widget parent)
         delete [] items;
         XtUnmanageChild(XtNameToWidget(dialog_, "Help"));
         XtUnmanageChild(XtNameToWidget(dialog_, "Apply"));
+        tx::edit_fields(dialog_);
         XtAddCallback(dialog_, XmNokCallback, ok_cb, (XtPointer)this);
         XtAddCallback(dialog_, XmNdestroyCallback, destroyed_cb,
                       (XtPointer)this);
@@ -140,6 +142,7 @@ void FileBrowser::show(Widget parent, const char* title, const char* dir)
 {
     if (!dialog_) {
         dialog_ = XmCreateFileSelectionDialog(parent, (char*)"browse", 0, 0);
+        tx::edit_fields(dialog_);
         XtUnmanageChild(XtNameToWidget(dialog_, "Help"));
         XtAddCallback(dialog_, XmNokCallback, ok_cb, (XtPointer)this);
         XtAddCallback(dialog_, XmNdestroyCallback, destroyed_cb,

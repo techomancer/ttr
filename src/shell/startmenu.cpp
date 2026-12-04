@@ -1,4 +1,5 @@
 #include "shell/startmenu.h"
+#include "../../tx/textfield.h"
 #include "core/launch.h"
 #include "shell/settings.h"
 #include "core/apps.h"
@@ -408,6 +409,7 @@ void StartMenu::run_dialog()
         XmStringFree(title);
         XmStringFree(label);
         XtUnmanageChild(XtNameToWidget(run_dialog_, "Help"));
+        tx::edit_fields(run_dialog_);
         XtAddCallback(run_dialog_, XmNokCallback, run_ok_cb, (XtPointer)this);
     }
     XtManageChild(run_dialog_);

@@ -2,6 +2,7 @@
  * ttrv's file operations' dialogs (fileops.h).
  */
 #include "fileops.h"
+#include "../../tx/textfield.h"
 
 #include "filelist.h"
 
@@ -105,6 +106,7 @@ int Ops::wait(Widget dlg)
 bool Ops::ask_name(const char* title, const char* label, ttr::Str* inout)
 {
     Widget dlg = XmCreatePromptDialog(top_, (char*)"name", 0, 0);
+    tx::edit_fields(dlg);
     set_title(dlg, title);
     XmString l = XmStringCreateLocalized((char*)label);
     XmString t = XmStringCreateLocalized((char*)inout->c_str());

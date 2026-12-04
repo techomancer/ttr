@@ -1,4 +1,5 @@
 #include "shell/colorpicker.h"
+#include "../../tx/textfield.h"
 #include "../../tx/dialog.h"
 #include "core/scale.h"
 #include "core/theme.h"     /* parse_hex_color() */
@@ -166,6 +167,7 @@ void ColorPicker::build(Widget parent)
     XtSetArg(args[n], XmNmaxLength, 7); n++;
     hex_ = XmCreateTextField(r, (char*)"hex", args, n);
     XtAddCallback(hex_, XmNvalueChangedCallback, hex_cb, (XtPointer)this);
+    tx::edit_field(hex_);
     XtManageChild(hex_);
 
     /* Basic colors, in two rows. */

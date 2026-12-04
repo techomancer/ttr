@@ -12,6 +12,7 @@
  * are skipped.
  */
 #include "app.h"
+#include "../../tx/textfield.h"
 
 #include "../../te/file.h"
 #include "../../tw/grid_widget.h"
@@ -221,6 +222,7 @@ void App::show_find_in_files(bool replace)
             XmStringFree(s);
             *fields[i] = XtVaCreateManagedWidget("field", xmTextFieldWidgetClass, r,
                                                  XmNcolumns, 44, (char*)0);
+            tx::edit_field(*fields[i]);
             if (i == 1)
                 fif_with_label_ = r;
             (void)l;

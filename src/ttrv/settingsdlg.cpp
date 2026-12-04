@@ -1,5 +1,6 @@
 /* ttrv's Settings dialog (settingsdlg.h). */
 #include "settingsdlg.h"
+#include "../../tx/textfield.h"
 
 #include "app.h"
 #include "filelist.h"
@@ -179,6 +180,7 @@ void SettingsDialog::build()
     r = row(f, "");
     folder_w_ = XtVaCreateManagedWidget("folder", xmTextFieldWidgetClass, r, XmNcolumns, 36,
                                         (char*)0);
+    tx::edit_field(folder_w_);
     if (*sf && strcmp(sf, "last") != 0)
         XmTextFieldSetString(folder_w_, (char*)sf);
     note(row(f, ""), "When ttrv is started without a folder or an image.");

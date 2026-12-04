@@ -1,4 +1,5 @@
 #include "shell/shortcutsdlg.h"
+#include "../../tx/textfield.h"
 #include "shell/pickers.h"
 #include "core/apps.h"
 #include "core/icon.h"
@@ -113,6 +114,7 @@ Widget ShortcutsDialog::field_row(Widget parent, const char* label,
         *text = XmCreateTextField(rc, (char*)"text", args, 1);
         XtAddCallback(*text, XmNvalueChangedCallback, field_cb,
                       (XtPointer)this);
+        tx::edit_field(*text);
         XtManageChild(*text);
     }
     XtManageChild(rc);

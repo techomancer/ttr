@@ -1,4 +1,5 @@
 #include "app.h"
+#include "../../tx/textfield.h"
 
 #include "../../tx/dialog.h"
 #include "../../tx/fontchooser.h"
@@ -1199,6 +1200,7 @@ int App::ask_save(Doc* d)
 bool App::ask_file(const char* title, const char* start, ttr::Str* out)
 {
     Widget dlg = XmCreateFileSelectionDialog(top_, (char*)"fileDialog", 0, 0);
+    tx::edit_fields(dlg);
     XtVaSetValues(XtParent(dlg), XmNtitle, title, (char*)0);
     XtVaSetValues(dlg, XmNdialogStyle, XmDIALOG_FULL_APPLICATION_MODAL, (char*)0);
     XtUnmanageChild(child(dlg, "Help"));
@@ -1287,6 +1289,7 @@ bool App::ask_dir(const char* title, const char* start, ttr::Str* out)
     Arg a[1];
     XtSetArg(a[0], XmNfileTypeMask, XmFILE_DIRECTORY);
     Widget dlg = XmCreateFileSelectionDialog(top_, (char*)"dirDialog", a, 1);
+    tx::edit_fields(dlg);
     XtVaSetValues(XtParent(dlg), XmNtitle, title, (char*)0);
     XtVaSetValues(dlg, XmNdialogStyle, XmDIALOG_FULL_APPLICATION_MODAL, (char*)0);
     XtUnmanageChild(child(dlg, "Help"));
@@ -1326,6 +1329,7 @@ bool App::ask_dir(const char* title, const char* start, ttr::Str* out)
 bool App::ask_text(const char* title, const char* label, ttr::Str* out)
 {
     Widget dlg = XmCreatePromptDialog(top_, (char*)"prompt", 0, 0);
+    tx::edit_fields(dlg);
     XtVaSetValues(XtParent(dlg), XmNtitle, title, (char*)0);
     XmString l = XmStringCreateLocalized((char*)label);
     XtVaSetValues(dlg, XmNselectionLabelString, l,
@@ -1442,6 +1446,7 @@ void App::show_find(bool replace)
                                              XmNleftAttachment, XmATTACH_FORM,
                                              XmNleftOffset, scaled(90),
                                              XmNrightAttachment, XmATTACH_FORM, (char*)0);
+        tx::edit_field(find_what_);
         replace_row_ = XtVaCreateManagedWidget("Replace with:", xmLabelWidgetClass, work,
                                                XmNtopAttachment, XmATTACH_WIDGET,
                                                XmNtopWidget, find_what_, XmNtopOffset, scaled(10),
@@ -1453,6 +1458,7 @@ void App::show_find(bool replace)
                                                 XmNleftAttachment, XmATTACH_FORM,
                                                 XmNleftOffset, scaled(90),
                                                 XmNrightAttachment, XmATTACH_FORM, (char*)0);
+        tx::edit_field(replace_with_);
         case_toggle_ = XtVaCreateManagedWidget("Match case", xmToggleButtonWidgetClass, work,
                                                XmNtopAttachment, XmATTACH_WIDGET,
                                                XmNtopWidget, replace_with_, XmNtopOffset, scaled(6),

@@ -68,6 +68,8 @@ public:
     virtual bool cursor(int* cx, int* cy) const { (void)cx; (void)cy; return false; }
     /* Its hotkey was pressed (after it got the focus). */
     virtual void activate() {}
+    /* It got the focus from the keyboard (Tab, a hotkey). */
+    virtual void focus_in() {}
     /* Enter anywhere ends the dialog with this, if non-zero. */
     virtual int default_result() const { return 0; }
 
@@ -88,17 +90,19 @@ private:
 
 class InputLine : public Widget {
 public:
+    /* The text starts selected (shown reversed), as in Motif and Windows,
+     * when given here or to set() and when the line gets the focus from
+     * the keyboard: the first character typed, Backspace or Delete
+     * replaces it; a cursor key keeps it. */
     InputLine(const char* text = "");
     void set(const char* text);
-    /* The first character typed replaces the text (a suggestion, such
-     * as the last search); moving first keeps it. */
-    void replace_on_type() { fresh_ = len_ > 0; }
     const char* text() const { return buf_; }
     bool focusable() const { return true; }
     void draw(Screen& s, const DialogStyle& st, int sx, int sy, bool focused);
     bool key(const Event& ev);
     bool cursor(int* cx, int* cy) const;
     void click(int rx, int ry, bool dbl);
+    void focus_in();
     /* Shared history for Up and Down (not owned). */
     void set_history(StrList* h) { history_ = h; hpos_ = h ? h->size() : 0; }
     /* Hide the text (passwords). */

@@ -166,6 +166,13 @@ void InputLine::set(const char* text)
     buf_[n] = 0;
     len_ = pos_ = n;
     scroll_ = 0;
+    fresh_ = n > 0;
+}
+
+void InputLine::focus_in()
+{
+    pos_ = len_;
+    fresh_ = len_ > 0;
 }
 
 size_t InputLine::prev(size_t p) const
@@ -190,8 +197,11 @@ size_t InputLine::next(size_t p) const
 
 void InputLine::draw(Screen& s, const DialogStyle& st, int sx, int sy, bool focused)
 {
-    const Style& style = focused ? st.input_focus : st.input;
+    Style style = focused ? st.input_focus : st.input;
     s.fill(sx, sy, w, 1, ' ', style);
+    /* Selected (fresh): the text in reverse. */
+    if (focused && fresh_)
+        style.attrs ^= ATTR_REVERSE;
     last_sx_ = sx;
     char before[2048];
     memcpy(before, buf_, pos_);
@@ -247,14 +257,37 @@ void InputLine::click(int rx, int, bool)
         p = n;
     }
     pos_ = p;
+    fresh_ = false;
 }
 
 bool InputLine::key(const Event& ev)
 {
-    bool typed = ev.key == KEY_CHAR && !(ev.mods & (MOD_CTRL | MOD_ALT));
-    if (fresh_ && typed)
-        set("");
-    fresh_ = false;
+    if (fresh_) {
+        /* The selected text: typing and erasing replace all of it, Left
+         * and Right go to its ends; keys the line does not use (Tab,
+         * Enter) keep it selected. */
+        switch (ev.key) {
+        case KEY_CHAR:
+            if (ev.mods & MOD_ALT)
+                return false;
+            if (!(ev.mods & MOD_CTRL))
+                set("");
+            break;
+        case KEY_BACKSPACE:
+        case KEY_DELETE: set(""); return true;
+        case KEY_LEFT: fresh_ = false; pos_ = 0; return true;
+        case KEY_RIGHT: fresh_ = false; pos_ = len_; return true;
+        case KEY_HOME:
+        case KEY_END: break;
+        case KEY_UP:
+        case KEY_DOWN:
+            if (!history_ || history_->size() == 0)
+                return false;
+            break;
+        default: return false;
+        }
+        fresh_ = false;
+    }
     switch (ev.key) {
     case KEY_LEFT: pos_ = prev(pos_); return true;
     case KEY_RIGHT: pos_ = next(pos_); return true;
@@ -284,6 +317,7 @@ bool InputLine::key(const Event& ev)
         else if (ev.key == KEY_DOWN && hpos_ < history_->size())
             hpos_++;
         set(hpos_ < history_->size() ? (*history_)[hpos_] : "");
+        fresh_ = false;
         return true;
     case KEY_CHAR:
         if (ev.mods & MOD_CTRL) {
@@ -627,6 +661,7 @@ void Dialog::move_focus(int dir)
         i = (i + dir + n_) % n_;
         if (widgets_[i]->focusable()) {
             focus_ = i;
+            widgets_[i]->focus_in();
             return;
         }
     }
@@ -722,8 +757,10 @@ void Dialog::handle(const Event& ev)
         for (int i = 0; i < n_; i++) {
             uint32_t h = widgets_[i]->hotkey();
             if (h && h == lower(ev.ch)) {
-                if (widgets_[i]->focusable())
+                if (widgets_[i]->focusable() && focus_ != i) {
                     focus_ = i;
+                    widgets_[i]->focus_in();
+                }
                 widgets_[i]->activate();
                 return;
             }

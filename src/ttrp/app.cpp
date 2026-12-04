@@ -1,5 +1,6 @@
 /* ttrp's window (app.h). */
 #include "app.h"
+#include "../../tx/textfield.h"
 #include "ttrpfile.h"
 #include "uiicons.h"
 
@@ -1674,6 +1675,7 @@ void App::open_dialog(bool for_save)
     Widget& dlg = for_save ? save_dialog_ : file_dialog_;
     if (!dlg) {
         dlg = XmCreateFileSelectionDialog(top_, (char*)(for_save ? "save" : "open"), 0, 0);
+        tx::edit_fields(dlg);
         XtAddCallback(dlg, XmNokCallback, file_ok_cb, this);
         XtAddCallback(dlg, XmNcancelCallback, unmanage_cb, 0);
         XtUnmanageChild(XtNameToWidget(dlg, "Help"));
@@ -1705,6 +1707,7 @@ void App::file_dialog(Widget* dlg, const char* name, const char* title, const ch
 {
     if (!*dlg) {
         *dlg = XmCreateFileSelectionDialog(top_, (char*)name, 0, 0);
+        tx::edit_fields(*dlg);
         XtAddCallback(*dlg, XmNokCallback, file_ok_cb, this);
         XtAddCallback(*dlg, XmNcancelCallback, unmanage_cb, 0);
         XtUnmanageChild(XtNameToWidget(*dlg, "Help"));
@@ -1837,6 +1840,7 @@ void App::new_dialog()
 {
     if (!new_dialog_) {
         new_dialog_ = XmCreatePromptDialog(top_, (char*)"newPicture", 0, 0);
+        tx::edit_fields(new_dialog_);
         XtUnmanageChild(XtNameToWidget(new_dialog_, "Help"));
         XtUnmanageChild(XtNameToWidget(new_dialog_, "Text"));
         XtUnmanageChild(XtNameToWidget(new_dialog_, "Selection"));
@@ -1847,9 +1851,11 @@ void App::new_dialog()
         XtVaCreateManagedWidget("Width:", xmLabelWidgetClass, rc, (char*)0);
         new_w_ = XtVaCreateManagedWidget("width", xmTextFieldWidgetClass, rc, XmNcolumns, 6,
                                          (char*)0);
+        tx::edit_field(new_w_);
         XtVaCreateManagedWidget("Height:", xmLabelWidgetClass, rc, (char*)0);
         new_h_ = XtVaCreateManagedWidget("height", xmTextFieldWidgetClass, rc, XmNcolumns, 6,
                                          (char*)0);
+        tx::edit_field(new_h_);
         XtVaCreateManagedWidget("Colours:", xmLabelWidgetClass, rc, (char*)0);
         XmString l = xms("RGB (true colour)");
         new_rgb_ = XtVaCreateManagedWidget("rgb", xmToggleButtonWidgetClass, rc, XmNlabelString,
@@ -1898,6 +1904,7 @@ void App::indexed_dialog()
 {
     if (!ix_dialog_) {
         ix_dialog_ = XmCreatePromptDialog(top_, (char*)"toIndexed", 0, 0);
+        tx::edit_fields(ix_dialog_);
         XtUnmanageChild(XtNameToWidget(ix_dialog_, "Help"));
         XtUnmanageChild(XtNameToWidget(ix_dialog_, "Text"));
         XtUnmanageChild(XtNameToWidget(ix_dialog_, "Selection"));
@@ -1921,6 +1928,7 @@ void App::indexed_dialog()
         XtVaCreateManagedWidget("Colours, at most:", xmLabelWidgetClass, row, (char*)0);
         ix_n_ = XtVaCreateManagedWidget("colours", xmTextFieldWidgetClass, row, XmNcolumns, 4,
                                         XmNvalue, "256", (char*)0);
+        tx::edit_field(ix_n_);
         XtVaCreateManagedWidget("Dither:", xmLabelWidgetClass, col, (char*)0);
         Widget dith = XtVaCreateManagedWidget("dither", xmRowColumnWidgetClass, col,
                                               XmNorientation, XmHORIZONTAL, XmNradioBehavior,
@@ -2030,6 +2038,7 @@ void App::prompt(int kind, const char* title, const char* label, const char* ini
 {
     if (!prompt_) {
         prompt_ = XmCreatePromptDialog(top_, (char*)"prompt", 0, 0);
+        tx::edit_fields(prompt_);
         XtUnmanageChild(XtNameToWidget(prompt_, "Help"));
         XtAddCallback(prompt_, XmNokCallback, prompt_ok_cb, this);
         XtAddCallback(prompt_, XmNcancelCallback, unmanage_cb, 0);

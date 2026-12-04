@@ -600,7 +600,6 @@ void Editor::dialog_find(bool replace)
     }
     tu::InputLine* what = new tu::InputLine(start.c_str());
     what->set_history(&hist_find_);
-    what->replace_on_type();
     d.add(what, 3, 3, w - 6);
     tu::InputLine* with = 0;
     int y = 4;

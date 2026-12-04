@@ -283,7 +283,6 @@ bool App::ask_search(SearchQuery* q)
     d.add(new tu::Label("Find:"), 3, 2, w - 6);
     tu::InputLine* in = new tu::InputLine(q->text.c_str());
     in->set_history(&hist_search_);
-    in->replace_on_type();
     d.add(in, 3, 3, w - 6);
     tu::RadioGroup* mode = new tu::RadioGroup();
     mode->add("&Text");

@@ -1,5 +1,6 @@
 /* ttrv's window (app.h). */
 #include "app.h"
+#include "../../tx/textfield.h"
 
 #include "settingsdlg.h"
 #include "thumbs.h"
@@ -561,6 +562,7 @@ void App::build_toolbar()
                                         XmNrightOffset, 2,
                                         XmNtopAttachment, XmATTACH_FORM,
                                         XmNbottomAttachment, XmATTACH_FORM, (char*)0);
+    tx::edit_field(location_);
     XtAddCallback(location_, XmNactivateCallback, location_cb, 0);
 }
 
