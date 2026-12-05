@@ -1,0 +1,5 @@
+# Oil paint, by ImageMagick: each pixel the commonest colour around it.
+name: Oil Paint (ImageMagick)
+command: magick pam:- -paint $RADIUS pam:-
+needs: magick
+param: RADIUS int 1 8 2 Radius

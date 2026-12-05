@@ -1077,9 +1077,15 @@ TTRP_CORE_OBJS = $(B)/ttrp_layer.o \
 	$(B)/ttrp_mask.o \
 	$(B)/ttrp_brush.o \
 	$(B)/ttrp_paint.o \
-	$(B)/ttrp_ttrpfile.o
+	$(B)/ttrp_ttrpfile.o \
+	$(B)/ttrp_effect.o \
+	$(B)/ttrp_fx_colour.o \
+	$(B)/ttrp_fx_pixel.o \
+	$(B)/ttrp_fx_filter.o \
+	$(B)/ttrp_extfx.o
 TTRP_CORE_H = src/ttrp/core.h src/ttrp/layer.h src/ttrp/undo.h src/ttrp/picture.h \
-	src/ttrp/mask.h src/ttrp/brush.h src/ttrp/paint.h src/ttrp/ttrpfile.h src/core/vector.h \
+	src/ttrp/mask.h src/ttrp/brush.h src/ttrp/paint.h src/ttrp/ttrpfile.h src/ttrp/effect.h \
+	src/ttrp/extfx.h src/core/vector.h \
 	$(TI_H)
 
 $(B)/ttrp_layer.o: $(B)/.dir src/ttrp/layer.cpp $(TTRP_CORE_H)
@@ -1096,6 +1102,16 @@ $(B)/ttrp_ttrpfile.o: $(B)/.dir src/ttrp/ttrpfile.cpp $(TTRP_CORE_H)
 	$(COMPILE) -c src/ttrp/ttrpfile.cpp -o $@
 $(B)/ttrp_paint.o: $(B)/.dir src/ttrp/paint.cpp $(TTRP_CORE_H)
 	$(COMPILE) -c src/ttrp/paint.cpp -o $@
+$(B)/ttrp_effect.o: $(B)/.dir src/ttrp/effect.cpp $(TTRP_CORE_H)
+	$(COMPILE) -c src/ttrp/effect.cpp -o $@
+$(B)/ttrp_fx_colour.o: $(B)/.dir src/ttrp/fx_colour.cpp $(TTRP_CORE_H)
+	$(COMPILE) -c src/ttrp/fx_colour.cpp -o $@
+$(B)/ttrp_fx_pixel.o: $(B)/.dir src/ttrp/fx_pixel.cpp $(TTRP_CORE_H)
+	$(COMPILE) -c src/ttrp/fx_pixel.cpp -o $@
+$(B)/ttrp_fx_filter.o: $(B)/.dir src/ttrp/fx_filter.cpp $(TTRP_CORE_H)
+	$(COMPILE) -c src/ttrp/fx_filter.cpp -o $@
+$(B)/ttrp_extfx.o: $(B)/.dir src/ttrp/extfx.cpp $(TTRP_CORE_H)
+	$(COMPILE) -c src/ttrp/extfx.cpp -o $@
 
 $(B)/ttrp_test: $(B)/ttrp_test_core.o $(TTRP_CORE_OBJS) $(B)/libti.a
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/ttrp_test_core.o $(TTRP_CORE_OBJS) $(B)/libti.a \
@@ -1122,15 +1138,19 @@ $(B)/ttrp_bench.o: $(B)/.dir src/ttrp/test/bench.cpp $(TTRP_H)
 TTRP_OBJS = $(B)/ttrp_main.o \
 	$(B)/ttrp_app.o \
 	$(B)/ttrp_app_edit.o \
+	$(B)/ttrp_app_sprite.o \
+	$(B)/ttrp_app_effects.o \
 	$(B)/ttrp_canvas.o \
 	$(B)/ttrp_render.o \
 	$(B)/ttrp_tools.o \
 	$(B)/ttrp_layerspane.o \
 	$(B)/ttrp_paled.o \
+	$(B)/ttrp_spritepanes.o \
 	$(B)/ttrp_ui.o \
 	$(B)/ttrp_uifont.o \
 	$(B)/ttrp_uiicons.o \
 	$(B)/ttrp_uipaint.o \
+	$(B)/ttrp_uipane.o \
 	$(B)/ttrp_xcolors.o \
 	$(TTRP_CORE_OBJS) \
 	$(B)/core_color.o \
@@ -1139,9 +1159,9 @@ TTRP_OBJS = $(B)/ttrp_main.o \
 	$(B)/core_str.o \
 	$(B)/core_text.o \
 	$(B)/core_theme.o
-TTRP_H = $(TTRP_CORE_H) src/ttrp/app.h src/ttrp/canvas.h src/ttrp/render.h \
-	src/ttrp/tools.h src/ttrp/layerspane.h src/ttrp/paled.h src/ttrp/ui.h src/ttrp/uifont.h src/ttrp/uiicons.h \
-	src/ttrp/uipaint.h src/ttrp/xcolors.h tw/canvas_widget.h $(TW_H) $(TX_H) $(TH_H) \
+TTRP_H = $(TTRP_CORE_H) src/ttrp/app.h src/ttrp/commands.h src/ttrp/canvas.h src/ttrp/render.h \
+	src/ttrp/tools.h src/ttrp/layerspane.h src/ttrp/paled.h src/ttrp/spritepanes.h src/ttrp/ui.h \
+	src/ttrp/uifont.h src/ttrp/uiicons.h src/ttrp/uipaint.h src/ttrp/uipane.h src/ttrp/xcolors.h tw/canvas_widget.h $(TW_H) $(TX_H) $(TH_H) \
 	src/core/str.h
 
 ttrp: $(B)/ttrp
@@ -1156,6 +1176,10 @@ $(B)/ttrp_app.o: $(B)/.dir src/ttrp/app.cpp $(TTRP_H)
 	$(COMPILE) -c src/ttrp/app.cpp -o $@
 $(B)/ttrp_app_edit.o: $(B)/.dir src/ttrp/app_edit.cpp $(TTRP_H)
 	$(COMPILE) -c src/ttrp/app_edit.cpp -o $@
+$(B)/ttrp_app_sprite.o: $(B)/.dir src/ttrp/app_sprite.cpp $(TTRP_H)
+	$(COMPILE) -c src/ttrp/app_sprite.cpp -o $@
+$(B)/ttrp_app_effects.o: $(B)/.dir src/ttrp/app_effects.cpp $(TTRP_H)
+	$(COMPILE) -c src/ttrp/app_effects.cpp -o $@
 $(B)/ttrp_canvas.o: $(B)/.dir src/ttrp/canvas.cpp $(TTRP_H)
 	$(COMPILE) -c src/ttrp/canvas.cpp -o $@
 $(B)/ttrp_render.o: $(B)/.dir src/ttrp/render.cpp $(TTRP_H)
@@ -1164,6 +1188,10 @@ $(B)/ttrp_tools.o: $(B)/.dir src/ttrp/tools.cpp $(TTRP_H)
 	$(COMPILE) -c src/ttrp/tools.cpp -o $@
 $(B)/ttrp_layerspane.o: $(B)/.dir src/ttrp/layerspane.cpp $(TTRP_H)
 	$(COMPILE) -c src/ttrp/layerspane.cpp -o $@
+$(B)/ttrp_spritepanes.o: $(B)/.dir src/ttrp/spritepanes.cpp $(TTRP_H)
+	$(COMPILE) -c src/ttrp/spritepanes.cpp -o $@
+$(B)/ttrp_uipane.o: $(B)/.dir src/ttrp/uipane.cpp $(TTRP_H)
+	$(COMPILE) -c src/ttrp/uipane.cpp -o $@
 $(B)/ttrp_paled.o: $(B)/.dir src/ttrp/paled.cpp $(TTRP_H)
 	$(COMPILE) -c src/ttrp/paled.cpp -o $@
 $(B)/ttrp_ui.o: $(B)/.dir src/ttrp/ui.cpp $(TTRP_H)
@@ -1473,6 +1501,9 @@ install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv $(B)/ttrp
 	mkdir -p $(DESTDIR)$(TTRC_DATADIR)
 	cp data/ttrc/tc.sh data/ttrc/tc.csh $(DESTDIR)$(TTRC_DATADIR)
 	chmod 644 $(DESTDIR)$(TTRC_DATADIR)/tc.sh $(DESTDIR)$(TTRC_DATADIR)/tc.csh
+	mkdir -p $(DESTDIR)$(DATADIR)/ttrp/effects
+	cp data/ttrp/effects/*.effect $(DESTDIR)$(DATADIR)/ttrp/effects
+	chmod 644 $(DESTDIR)$(DATADIR)/ttrp/effects/*
 	mkdir -p $(DESTDIR)$(DATADIR)/fonts
 	cp $(TW_FONTS) third_party/misc-misc/COPYING $(DESTDIR)$(DATADIR)/fonts
 	chmod 644 $(DESTDIR)$(DATADIR)/fonts/*

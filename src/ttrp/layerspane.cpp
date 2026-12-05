@@ -13,14 +13,11 @@ namespace ttrp {
 namespace {
 
 /* The layout, in UI pixels from the pane's top left. */
-const int k_w = 124;
-const int k_head_h = 11;
+const int k_w = k_pane_w;
 const int k_list_y = 65;
 const int k_row_h = 20;
 const int k_name_x = 42;
 
-const char* const k_cross[7] = { ".......", ".#...#.", "..#.#..", "...#...", "..#.#..",
-                                 ".#...#.", "......." };
 const char* const k_eye[7] = { ".......", "..###..", ".#...#.", "#..#..#", ".#...#.",
                                "..###..", "......." };
 const char* const k_locked[7] = { "..###..", ".#...#.", ".#...#.", "#######", "###.###",
@@ -33,20 +30,9 @@ const char* const k_labels[LB_COUNT] = { "New", "Copy", "Del", "Merge", "Up", "D
 } /* namespace */
 
 LayersPane::LayersPane(ViewColors& vc, UiHost* host)
-    : UiPaint(vc), host_(host), pic_(0), scroll_(0), drag_(D_NONE), drag_layer_(0), grab_y_(0),
+    : UiPane(vc, host), pic_(0), scroll_(0), drag_(D_NONE), drag_layer_(0), grab_y_(0),
       moved_(false), drop_(-1), last_click_(0), last_layer_(-1)
 {
-}
-
-int LayersPane::width()
-{
-    return k_w;
-}
-
-void LayersPane::set_style(int u, bool bevels)
-{
-    u_ = u;
-    bevels_ = bevels;
 }
 
 void LayersPane::place(const Rect& r)
@@ -78,19 +64,9 @@ void LayersPane::changed()
     damage();
 }
 
-void LayersPane::damage()
-{
-    host_->ui_damage(r_);
-}
-
 /* ---- layout ------------------------------------------------------------- */
 
 #define R(X, Y, W, H) Rect(r_.x + (X) * u_, r_.y + (Y) * u_, (W) * u_, (H) * u_)
-
-Rect LayersPane::close_box() const
-{
-    return R(k_w - 11, 1, 9, 9);
-}
 
 Rect LayersPane::opacity() const
 {
@@ -343,28 +319,10 @@ void LayersPane::draw(tw::ClientImage* frame, const Rect& wr, int level)
     end_part();
 }
 
-void LayersPane::draw_button(const Rect& r, const char* label, bool on, bool dim)
-{
-    if (!visible(r))
-        return;
-    fill(r, ov(on ? OV_UI_ACC : OV_UI_FACE));
-    bevel(r, on);
-    if (label)
-        text(r.x + (r.w - ui_text_w(label) * u_) / 2, r.y + u_, label,
-             ov(on ? OV_UI_ACC_INK : dim ? OV_UI_DIM : OV_UI_INK));
-}
-
 void LayersPane::draw_all()
 {
-    fill(r_, ov(OV_UI_FACE));
-    fill(Rect(r_.x, r_.y, u_, r_.h), ov(OV_UI_DARK));
-    fill(Rect(r_.x + r_.w - u_, r_.y, u_, r_.h), ov(OV_UI_DARK));
+    draw_head("Layers");
     unsigned long ink = ov(OV_UI_INK), dim = ov(OV_UI_DIM);
-    text(r_.x + 3 * u_, r_.y + u_, "Layers", ink);
-    Rect cb = close_box();
-    draw_button(cb, 0, false, false);
-    mini(k_cross, cb.x + u_, cb.y + u_, ink);
-    fill(Rect(r_.x, r_.y + k_head_h * u_, r_.w, u_), ov(OV_UI_DARK));
     if (!pic_)
         return;
     const Layer* cur = pic_->cur();

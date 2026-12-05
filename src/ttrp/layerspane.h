@@ -11,7 +11,7 @@
 #define TTRP_LAYERSPANE_H
 
 #include "core.h"
-#include "uipaint.h"
+#include "uipane.h"
 
 #include <X11/Xlib.h>
 
@@ -40,17 +40,11 @@ enum {
     LP_COMBINE
 };
 
-class LayersPane : public UiPaint {
+class LayersPane : public UiPane {
 public:
     LayersPane(ViewColors& vc, UiHost* host);
 
-    void set_style(int u, bool bevels);
-    /* The pane's rectangle in the window (from Ui's layout). */
     void place(const Rect& r);
-    Rect rect() const { return r_; }
-    /* Width in UI pixels. */
-    static int width();
-
     void set_picture(const Picture* p);
     /* The picture's layers or pixels changed: draw again. */
     void changed();
@@ -65,7 +59,6 @@ public:
 private:
     enum Drag { D_NONE, D_ROW, D_OPACITY };
 
-    Rect close_box() const;
     Rect opacity() const;
     Rect combine() const;
     Rect lock_alpha() const;
@@ -86,15 +79,11 @@ private:
     void scroll(int d);
     void opacity_to(int x, bool commit);
 
-    void damage();
     void draw_all();
-    void draw_button(const Rect& r, const char* label, bool on, bool dim);
     void draw_row(int k);
     void draw_thumb(const Rect& r, int layer);
 
-    UiHost* host_;
     const Picture* pic_;
-    Rect r_;
     int scroll_;
     Drag drag_;
     int drag_layer_, grab_y_;

@@ -15,6 +15,7 @@
 #include "layerspane.h"
 #include "paint.h"
 #include "paled.h"
+#include "spritepanes.h"
 #include "uipaint.h"
 
 #include "../core/str.h"
@@ -105,6 +106,10 @@ public:
     virtual void layer_rename(int i) = 0;
     virtual void layer_button(int b) = 0;
     virtual void layers_pane(bool on) = 0;
+    /* The sprite panes (spritepanes.h): a cell clicked in the Sheet pane
+     * (button 1 or 3); a pane closed (PANE_SHEET, PANE_PREVIEW). */
+    virtual void sheet_cell(int col, int row, int button) = 0;
+    virtual void sprite_pane(int pane, bool on) = 0;
 };
 
 /* The colour schemes. */
@@ -163,11 +168,17 @@ public:
     /* The editor drawn again (cycling went on or off). */
     void palette_damage() { pal_.refresh(); }
 
-    /* The Layers pane, on the side away from the toolbox, and the
-     * picture whose layers it shows. */
-    void show_layers(bool on);
-    bool layers_shown() const { return layers_on_; }
-    void set_picture(const Picture* p) { layers_.set_picture(p); }
+    /* The dock panes (uipane.h), in a column on the side away from the
+     * toolbox: Layers on top, Sheet under it, Preview at the bottom; and
+     * the page they show. */
+    void show_pane(int pane, bool on);
+    bool pane_shown(int pane) const { return pane_on_[pane]; }
+    void show_layers(bool on) { show_pane(PANE_LAYERS, on); }
+    bool layers_shown() const { return pane_on_[PANE_LAYERS]; }
+    void set_picture(const Picture* p, SpriteView* s = 0);
+    /* The sheet's pixels or the current cell changed: the Sheet pane
+     * drawn again. */
+    void sheet_changed();
 
     /* CanvasOverlay */
     void draw_over(tw::ClientImage* frame, const Rect& wr);
@@ -185,7 +196,11 @@ private:
     Rect toolbox() const;
     Rect tool_rect(int i) const;
     Rect brush_rect(int i) const;
-    Rect layers_rect() const;
+    /* The dock column, and each pane's place in it. */
+    Rect dock_rect() const;
+    Rect pane_rect(int pane) const;
+    void place_panes();
+    UiPane* pane(int i);
     Rect fgbg_rect() const;
     Rect clear_rect() const;
     void palette_geom(int* x, int* y, int* cw, int* ch, int* cols, int* n) const;
@@ -243,8 +258,10 @@ private:
     int last_entry_;
     PalEditor pal_;
     LayersPane layers_;
-    bool layers_on_;
-    bool layers_pressed_;       /* a press in the pane: its motion and release go there */
+    SheetPane sheet_;
+    PreviewPane preview_;
+    bool pane_on_[PANE_COUNT];
+    int pane_pressed_;          /* a press in that pane: its motion and release go there; -1 */
 };
 
 } /* namespace ttrp */

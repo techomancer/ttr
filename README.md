@@ -66,8 +66,9 @@ run as a window manager there yet. A Wayland mode is planned for later
   "The image viewer" below).
 - **ttrp**, ttrpaint, a pixel painter modelled on Deluxe Paint: full
   screen, every tool on one key for the left hand, the magnifier beside
-  the picture, a scratch page, indexed and RGB pictures, layers (early;
-  see "The pixel painter" below).
+  the picture, a scratch page, indexed and RGB pictures, layers, sprite
+  sheets, effects, and any program as an effect (early; see "The pixel
+  painter" below).
 
 ## Building
 
@@ -189,6 +190,7 @@ This installs:
 | `/usr/bin/ttrp` | the pixel painter |
 | `/usr/share/ttrc/tc.sh`, `tc.csh` | the `tc` command for your shell (see "The file manager") |
 | `/usr/share/ttr/fonts/` | ttrt's Unicode fonts (public domain misc-fixed BDF) |
+| `/usr/share/ttr/ttrp/effects/` | ttrp's external effects (see "The pixel painter") |
 | `/usr/share/terminfo/x/xterm-ttrt` | ttrt's terminfo entry, also named `ttrt` (`/usr/share/lib/terminfo` on IRIX; with `DESTDIR` it goes under `DESTDIR`, never into the system directory; `TERMINFO_DIR` names another place) |
 | `/usr/bin/ttr-session` | starts a ttr session (see below) |
 | `/usr/share/xsessions/ttr.desktop` | makes display managers offer "To The Roots" |
@@ -1331,9 +1333,10 @@ the brush is anything you cut out of the picture, and the magnifier sits
 beside the picture. It is young: painting, the tools, the magnifier, the
 scratch page, layers and the Layers pane, transparency, selections, the
 clipboard, text, the palette editor with colour ranges and cycling,
-changing a picture between indexed and RGB, and opening and saving work,
-in ttrp's own format too; sprite sheets and effects are still to come
-(the plan is in [ttrp/DESIGN.md](ttrp/DESIGN.md)).
+changing a picture between indexed and RGB, sprite sheets (the sprite
+view, onion skin, a preview, importing and exporting cells), effects
+(built in, and any program as one), and opening and saving work, in
+ttrp's own format too (the plan is in [ttrp/DESIGN.md](ttrp/DESIGN.md)).
 
 ```sh
 ttrp                        # a new 320x200 picture, full screen
@@ -1350,9 +1353,10 @@ palette and are saved as indexed files where the format has palettes; an
 RGB picture goes to GIF, IFF or XPM only if it has at most 256 colours. A
 picture with several layers is saved flattened (the shown layers), and
 ttrp says so. ttrp's own format, `.ttrp`, keeps everything: the layers
-and their settings, the palette with its alpha and ranges, the scratch
-page and where you were looking; Save As offers it for a new picture
-with layers. It is an IFF file (`FORM TTRP`, described in
+and their settings, the palette with its alpha and ranges, the sprite
+grid and view, the scratch page and where you were looking; Save As
+offers it for a new picture with layers. PNG files keep the sprite grid
+too (a `ttrp:grid` text chunk). It is an IFF file (`FORM TTRP`, described in
 [src/ttrp/ttrpfile.h](src/ttrp/ttrpfile.h)).
 
 The left button paints in FG, the right button in BG, in every tool.
@@ -1387,11 +1391,14 @@ Home fits it in the window again.
 | `x` `Shift+X` `z` `Shift+Z` | brush: flip left-right, flip top-bottom, turn 90 degrees, rotate by any angle |
 | `h` `Shift+H` `o` | brush: half size, double size, outline in FG |
 | `+` `-` | built-in brush larger, smaller (also Shift+wheel) |
-| `g` / `Shift+G` | snap to an 8x8 grid / show the grid |
+| `g` / `Shift+G` | snap to the grid (the sprite grid, else 8x8) / show it |
 | `/` / `Shift+/` | symmetry on and off / the next kind (mirrors and point symmetry around the picture's centre; Prefs > Symmetry Kind) |
 | `F1` to `F8` | drawing mode: Matte, Color, Replace, Smear, Shade, Blend, Cycle, Smooth |
 | `k` | clear the layer to BG (with a clear BG: erase it) |
 | `l` | the Layers pane (below; also Layer > Layers Pane) |
+| `Ctrl+T` | the sprite view on and off (below; Sprite > Sprite View) |
+| `Ctrl`+arrows, `PgUp` `PgDn` | the cell left, right, above, below / the previous, next cell in reading order |
+| `Ctrl+F` | the last effect again, as it was set (Effects > Repeat) |
 | `Ctrl+Z` `Ctrl+Shift+Z` | undo, redo (also `u` `Shift+U`) |
 | `Ins` `Del` `Alt+Up` `Alt+Down` | layer: new, delete, the one above, the one below |
 | `Alt+Shift+Up` `Alt+Shift+Down` | move the layer up or down |
@@ -1483,6 +1490,108 @@ ordered dither), so the picture keeps to its palette. Every change in
 the pane is an undo step. The Layer menu has the same, and New from
 Selection (the current layer's selected pixels as a new layer above),
 Hidden, Flatten and To New Picture (the layer as a picture of its own).
+
+Sprite sheets: Sprite > Grid sets the sheet's cells (their width and
+height, where the first one starts, and the gap between them).
+`Ctrl+T` then shows the sprite view: the current cell in the middle of
+its eight neighbours, at a zoom of its own. Only the current cell is
+painted; the neighbours are dimmed (Sprite > Dim Neighbours). They show
+the cells next to it on the sheet, or, with Sprite > Neighbours: Itself
+(Tiles), the cell again on every side: painting wraps around its edges,
+so a stroke that leaves on the right comes back on the left, which is
+how seamless tiles are made. With Neighbours: Chosen, click a neighbour
+and then a cell in the Sheet pane to show that cell there (grass next to
+water; a right click there puts back the sheet's own). `Ctrl`+arrows and
+PgUp/PgDn go to other cells, keeping the view where it was. The
+magnifier (`4`) shows the whole current cell, as large as it fits.
+Sprite > Onion Skin shows the 1 to 3 cells before the current one (in
+red) and after it (in blue) where the current cell is clear. Symmetry
+mirrors about the cell's centre in the sprite view.
+
+Sprite > Sheet Pane shows the whole sheet under the Layers pane: click a
+cell to make it current. Sprite > Preview Pane plays the cells as an
+animation, from and to the cells you set, 1 to 60 frames a second,
+looping or back and forth (Stop holds a frame); colour cycling shows
+there too. Sprite > Import Cells reads a file and the numbered files
+after it (`walk_000.png`, `walk_001.png` ...) into the cells from the
+current one; with no grid the first file's size sets it, and in a new,
+untouched picture it makes a sheet for all of them, up to 16 across.
+Export Cells writes every cell to its own file, `walk_000.png` on, in
+the format of the name you give.
+
+The Effects menu changes the selection, else the sprite view's cell,
+else the whole current layer, as one undo step. Built in:
+
+- colours: Invert, Hue, Saturation, Lightness, Brightness, Contrast,
+  Posterize, Threshold (dark and light pixels to FG and BG), Desaturate,
+  Replace Colour (FG with BG, or with clear; with a tolerance in RGB),
+  Dither to Palette (an RGB picture to its swatches, or to FG's range,
+  with or without a dither);
+- pixel art: Outline (a line round the painted pixels in FG, outside or
+  inside, with or without corners), Drop Shadow, Remove Lone Pixels
+  (each pixel no neighbour matches takes its neighbours' commonest
+  colour), Scale2x and Scale3x (the pixel art scalers: the selection
+  grows from its top left), RotSprite (turns pixel art by any angle
+  without blurring it, about the selection's centre);
+- filters: Blur and Sharpen.
+
+An effect with settings opens a dialog, and shows what it does in the
+picture as you change them (Preview); OK keeps it, Cancel takes it back,
+Defaults puts back its first settings. ttrp remembers each effect's
+settings while it runs, and `Ctrl+F` repeats the last one. In an indexed
+picture the effects that compare pixels (Outline, Scale2x, ...) keep the
+palette's indices; the ones that make new colours (Blur, Hue, ...) work
+in RGB and map the result back to the palette, to the nearest entries or
+with a dither chosen in the dialog, and the pixels they did not change
+keep their index. Soft selections in RGB pictures blend the effect in.
+
+Any program that reads a picture and writes one can be an effect. A file
+`NAME.effect` in `~/.config/ttrp/effects` describes one, for example:
+
+```
+# Oil paint, by ImageMagick.
+name: Oil Paint (ImageMagick)
+command: magick pam:- -paint $RADIUS pam:-
+needs: magick
+param: RADIUS int 1 8 2 Radius
+```
+
+The command is a `/bin/sh` command line, so it can be a pipeline
+(`a | b | c`). The selection goes to its standard input as PAM (`P7`,
+RGBA), and what it writes on its standard output comes back in any
+format ttrp reads (PAM, PNM, PNG, ...); output of another size goes at
+the selection's top left, or its centre with `anchor: centre`. `needs`
+names a program that must be on `PATH`, or the effect is not listed.
+Each `param` line adds a setting to the effect's dialog, which reaches
+the command as an environment variable, so as `$NAME`:
+
+| `param:` | the value |
+|---|---|
+| `NAME int MIN MAX DEFAULT Label` | a whole number |
+| `NAME number MIN MAX DEFAULT Label` | a number with two decimals |
+| `NAME toggle DEFAULT Label` | 0 or 1 |
+| `NAME choice a\|b\|c DEFAULT Label` | the word chosen (DEFAULT is its number, from 0) |
+| `NAME colour fg\|bg\|clear Label` | `#rrggbb` (`#rrggbbaa` when not opaque) |
+
+The command also gets `TTRP_WIDTH` and `TTRP_HEIGHT` (the selection's
+size) and `TTRP_FG` and `TTRP_BG`. Effects > External lists them;
+Effects > Edit External Effects shows every effect file, ttrp's own and
+yours, to change, try on the picture (Try), save (into
+`~/.config/ttrp/effects`; a changed copy of one of ttrp's takes its
+place) or delete, and Reload External Effects reads the folder again
+after you edit files there by hand. ttrp comes with a few, which need
+ImageMagick: Oil Paint, Swirl, Emboss, Charcoal, Wave, Pixelate and
+Vignette. Effects > Filter Through Command runs a command line once,
+without a file. If it fails, ttrp shows the last line of its error
+output.
+
+An effect that takes longer than a moment shows a progress dialog with
+Stop (or Esc in it). For a built-in effect the bar fills as it works,
+and Stop leaves the picture as it was. For a program, the bar shows the
+picture being sent to it; then a block moves along the bar each time
+data comes back, with how much has come; Stop kills the program. The
+rest of the window waits meanwhile. A setting changed while a preview is
+being made stops it and starts again with the new value.
 
 While something is selected (marching ants show it), painting stays
 inside it. With the select tools, Shift adds to the selection, Ctrl or

@@ -110,9 +110,11 @@ Ui::Ui(Widget timer_widget, ViewColors& vc, UiHost* host, const UiMenu* menus, i
       ntools_(ntools), left_(true), scheme_(SCHEME_STONE), W_(1), H_(1), level_(16),
       target_(16), timer_(0), mode_(MODE_INDEXED), colors_(0), brush_(-1), menu_(-1), hot_(-1),
       sub_(-1), sub_hot_(-1), menu_pressed_(false), moved_(false), pressed_(false),
-      last_click_(0), last_entry_(-1), pal_(vc, host), layers_(vc, host), layers_on_(false),
-      layers_pressed_(false)
+      last_click_(0), last_entry_(-1), pal_(vc, host), layers_(vc, host), sheet_(vc, host),
+      preview_(vc, host, timer_widget), pane_pressed_(-1)
 {
+    for (int i = 0; i < PANE_COUNT; i++)
+        pane_on_[i] = false;
     set_scheme(SCHEME_STONE);
 }
 
@@ -131,8 +133,9 @@ void Ui::set_scale(int s)
         s = 8;
     u_ = s;
     pal_.set_style(u_, bevels_);
-    layers_.set_style(u_, bevels_);
-    layers_.place(layers_rect());
+    for (int i = 0; i < PANE_COUNT; i++)
+        pane(i)->set_style(u_, bevels_);
+    place_panes();
 }
 
 void Ui::set_left(bool left)
@@ -141,7 +144,7 @@ void Ui::set_left(bool left)
         return;
     damage_all();
     left_ = left;
-    layers_.place(layers_rect());
+    place_panes();
     damage_all();
 }
 
@@ -161,7 +164,8 @@ void Ui::set_scheme(int s)
     set_overlay_rgb(OV_OUTSIDE, k.desk);
     bevels_ = k.bevel;
     pal_.set_style(u_, bevels_);
-    layers_.set_style(u_, bevels_);
+    for (int i = 0; i < PANE_COUNT; i++)
+        pane(i)->set_style(u_, bevels_);
 }
 
 void Ui::resize(int w, int h)
@@ -169,18 +173,51 @@ void Ui::resize(int w, int h)
     W_ = w > 1 ? w : 1;
     H_ = h > 1 ? h : 1;
     pal_.resize(W_, H_);
-    layers_.place(layers_rect());
+    place_panes();
 }
 
-void Ui::show_layers(bool on)
+UiPane* Ui::pane(int i)
 {
-    if (on == layers_on_)
+    if (i == PANE_SHEET)
+        return &sheet_;
+    if (i == PANE_PREVIEW)
+        return &preview_;
+    return &layers_;
+}
+
+void Ui::show_pane(int i, bool on)
+{
+    if (on == pane_on_[i])
         return;
-    host_->ui_damage(layers_rect());
-    layers_on_ = on;
-    layers_pressed_ = false;
-    layers_.place(layers_rect());
-    layers_.changed();
+    host_->ui_damage(dock_rect());
+    pane_on_[i] = on;
+    pane_pressed_ = -1;
+    if (i == PANE_PREVIEW)
+        preview_.show(on);
+    place_panes();
+    host_->ui_damage(dock_rect());
+}
+
+void Ui::place_panes()
+{
+    for (int i = 0; i < PANE_COUNT; i++) {
+        pane(i)->place(pane_rect(i));
+        if (pane_on_[i])
+            pane(i)->changed();
+    }
+}
+
+void Ui::set_picture(const Picture* p, SpriteView* s)
+{
+    layers_.set_picture(p);
+    sheet_.set_page(p, s);
+    preview_.set_page(p, s);
+}
+
+void Ui::sheet_changed()
+{
+    if (pane_on_[PANE_SHEET])
+        sheet_.changed();
 }
 
 void Ui::open_palette(int i)
@@ -211,14 +248,39 @@ Rect Ui::toolbox() const
 Rect Ui::free_area() const
 {
     int w = k_tb_w * u_;
-    int pw = layers_on_ ? LayersPane::width() * u_ : 0;
+    int pw = dock_rect().w;
     return Rect(left_ ? w : pw, k_bar_h * u_, W_ - w - pw, H_ - (k_bar_h + k_status_h) * u_);
 }
 
-Rect Ui::layers_rect() const
+Rect Ui::dock_rect() const
 {
-    int w = LayersPane::width() * u_;
+    bool any = false;
+    for (int i = 0; i < PANE_COUNT; i++)
+        any = any || pane_on_[i];
+    if (!any)
+        return Rect();
+    int w = k_pane_w * u_;
     return Rect(left_ ? W_ - w : 0, k_bar_h * u_, w, H_ - (k_bar_h + k_status_h) * u_);
+}
+
+/* Preview keeps its height at the bottom; Layers and Sheet share the
+ * rest, half each when both are shown. */
+Rect Ui::pane_rect(int i) const
+{
+    Rect d = dock_rect();
+    if (!pane_on_[i] || d.empty())
+        return Rect();
+    int ph = pane_on_[PANE_PREVIEW] ? PreviewPane::height() * u_ : 0;
+    if (ph > d.h)
+        ph = d.h;
+    if (i == PANE_PREVIEW)
+        return Rect(d.x, d.y + d.h - ph, d.w, ph);
+    int rest = d.h - ph;
+    if (pane_on_[PANE_LAYERS] && pane_on_[PANE_SHEET]) {
+        int top = rest / 2;
+        return i == PANE_LAYERS ? Rect(d.x, d.y, d.w, top) : Rect(d.x, d.y + top, d.w, rest - top);
+    }
+    return Rect(d.x, d.y, d.w, rest);
 }
 
 Rect Ui::tool_rect(int i) const
@@ -565,7 +627,7 @@ void Ui::draw_menu(const MenuItem* const* it, int n, const Rect& r, int hot)
             label = other;
         int lx = r.x + 12 * u_;
         text(lx, y + u_, label, ink);
-        const char* k = strchr(label, m->mnemonic);
+        const char* k = m->mnemonic ? strchr(label, m->mnemonic) : 0;
         if (k)
             fill(Rect(lx + (int)(k - label) * k_ui_font_w * u_, y + 10 * u_, k_ui_font_w * u_, u_),
                  ink);
@@ -599,8 +661,9 @@ void Ui::draw_over(tw::ClientImage* frame, const Rect& wr)
             parts[np].r = sub_rect(), parts[np].level = 16, parts[np].which = 4, np++;
     }
     /* The pane first: the menus open over it. */
-    if (layers_on_)
-        layers_.draw(frame, wr, level_);
+    for (int i = 0; i < PANE_COUNT; i++)
+        if (pane_on_[i])
+            pane(i)->draw(frame, wr, level_);
     for (int k = 0; k < np; k++) {
         if (!begin_part(frame, parts[k].r, wr, parts[k].level))
             continue;
@@ -638,8 +701,7 @@ void Ui::damage_all()
     host_->ui_damage(bar());
     host_->ui_damage(status());
     host_->ui_damage(toolbox());
-    if (layers_on_)
-        host_->ui_damage(layers_rect());
+    host_->ui_damage(dock_rect());
     damage_menus();
 }
 
@@ -684,8 +746,7 @@ void Ui::tick()
     host_->ui_damage(bar());
     host_->ui_damage(status());
     host_->ui_damage(toolbox());
-    if (layers_on_)
-        host_->ui_damage(layers_rect());
+    host_->ui_damage(dock_rect());
     host_->ui_flush();
     if (level_ != target_)
         timer(true);
@@ -733,7 +794,7 @@ void Ui::changed()
 {
     if (level_ > 0)
         host_->ui_damage(toolbox());
-    if (level_ > 0 && layers_on_)
+    if (level_ > 0 && pane_on_[PANE_LAYERS])
         layers_.changed();
     if (menu_ >= 0)
         damage_menus();
@@ -756,7 +817,7 @@ bool Ui::covers(int wx, int wy) const
     if (target_ < 16)
         return false;
     return bar().contains(wx, wy) || status().contains(wx, wy) || toolbox().contains(wx, wy) ||
-           (layers_on_ && layers_rect().contains(wx, wy));
+           dock_rect().contains(wx, wy);
 }
 
 /* ---- menus -------------------------------------------------------------- */
@@ -945,10 +1006,10 @@ void Ui::middle_click(int x, int y)
 
 bool Ui::input(XEvent* ev)
 {
-    if (layers_pressed_ && (ev->type == MotionNotify || ev->type == ButtonRelease)) {
-        layers_.input(ev);
+    if (pane_pressed_ >= 0 && (ev->type == MotionNotify || ev->type == ButtonRelease)) {
+        pane(pane_pressed_)->input(ev);
         if (ev->type == ButtonRelease) {
-            layers_pressed_ = false;
+            pane_pressed_ = -1;
             pressed_ = false;
         }
         return true;
@@ -990,11 +1051,12 @@ bool Ui::input(XEvent* ev)
         if (!covers(x, y))
             return false;
         pressed_ = true;
-        if (layers_on_ && layers_rect().contains(x, y)) {
-            layers_pressed_ = true;
-            layers_.input(ev);
-            return true;
-        }
+        for (int i = 0; i < PANE_COUNT; i++)
+            if (pane_on_[i] && pane_rect(i).contains(x, y)) {
+                pane_pressed_ = i;
+                pane(i)->input(ev);
+                return true;
+            }
         if (b == 4 || b == 5)
             return true;
         if (bar().contains(x, y)) {

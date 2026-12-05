@@ -108,7 +108,8 @@ Canvas::Canvas(Widget parent, const char* name, ViewColors& vc, CanvasHost* host
       npending_(0), brush_(0), brush_px_(0), brush_shape_(false), has_clear_(false),
       brush_shown_(true), cur_in_(false), cur_x_(0),
       cur_y_(0), grid_(0), sel_(0), phase_(0), edges_valid_(false), ants_id_(0), idle_id_(0),
-      last_flush_ms_(0), drawn_px_(0), wait_ms_(0), path_closed_(false), over_(0), arrow_(false)
+      last_flush_ms_(0), drawn_px_(0), wait_ms_(0), path_closed_(false), over_(0), arrow_(false),
+      highlight_(-1), onion_ok_(false)
 {
     Arg a[12];
     int n = 0;
@@ -215,23 +216,126 @@ int Canvas::view_at(int wx, int wy) const
     return VIEW_NONE;
 }
 
+/* ---- the sprite view ---------------------------------------------------- */
+
+bool Canvas::sprite() const
+{
+    if (!pic_ || !view_ || !view_->sprite.on)
+        return false;
+    const Grid& g = pic_->grid;
+    const SpriteView& s = view_->sprite;
+    return s.col >= 0 && s.row >= 0 && s.col < g.cols(pic_->width()) &&
+           s.row < g.rows(pic_->height());
+}
+
+Rect Canvas::cell() const
+{
+    if (!pic_ || !view_)
+        return Rect();
+    return pic_->grid.cell(view_->sprite.col, view_->sprite.row);
+}
+
+Rect Canvas::slot(int k) const
+{
+    Rect c = cell();
+    return Rect(c.x + (k % 3 - 1) * c.w, c.y + (k / 3 - 1) * c.h, c.w, c.h);
+}
+
+bool Canvas::slot_source(int k, Rect* src) const
+{
+    const SpriteView& s = view_->sprite;
+    const Grid& g = pic_->grid;
+    int c = s.col + k % 3 - 1, r = s.row + k / 3 - 1;
+    if (k == 4 || s.arrange == ARR_SELF) {
+        c = s.col;
+        r = s.row;
+    } else if (s.arrange == ARR_CHOSEN && s.chosen_col[k] >= 0) {
+        c = s.chosen_col[k];
+        r = s.chosen_row[k];
+    }
+    if (c < 0 || r < 0 || c >= g.cols(pic_->width()) || r >= g.rows(pic_->height()))
+        return false;
+    *src = g.cell(c, r);
+    return true;
+}
+
+int Canvas::slot_at(int px, int py) const
+{
+    if (!sprite())
+        return -1;
+    for (int k = 0; k < 9; k++)
+        if (slot(k).contains(px, py))
+            return k;
+    return -1;
+}
+
+bool Canvas::source(int px, int py, int* sx, int* sy) const
+{
+    if (!pic_)
+        return false;
+    if (sprite()) {
+        int k = slot_at(px, py);
+        Rect src;
+        if (k < 0 || !slot_source(k, &src))
+            return false;
+        Rect s = slot(k);
+        px += src.x - s.x;
+        py += src.y - s.y;
+    }
+    if (px < 0 || py < 0 || px >= pic_->width() || py >= pic_->height())
+        return false;
+    *sx = px;
+    *sy = py;
+    return true;
+}
+
+void Canvas::sprite_changed()
+{
+    onion_ok_ = false;
+    if (view_ && !view_->placed && frame_.image())
+        fit();
+    else
+        clamp();
+    redraw();
+}
+
+void Canvas::set_highlight(int k)
+{
+    if (k == highlight_)
+        return;
+    highlight_ = k;
+    redraw();
+}
+
+Rect Canvas::content() const
+{
+    if (sprite()) {
+        Rect c = cell();
+        return Rect(c.x - c.w, c.y - c.h, 3 * c.w, 3 * c.h);
+    }
+    return pic_ ? pic_->bounds() : Rect();
+}
+
 void Canvas::clamp()
 {
     if (!pic_ || !view_)
         return;
     const Rect& a = geom_[VIEW_MAIN].area;
-    int pw = floor_div(pic_->width() * view_->num, view_->den);
-    int ph = floor_div(pic_->height() * view_->num, view_->den);
+    Rect c = content();
+    int pw = floor_div(c.w * view_->num, view_->den);
+    int ph = floor_div(c.h * view_->num, view_->den);
+    /* Where the content's top left is drawn, from the view's. */
+    int cx = floor_div(c.x * view_->num, view_->den), cy = floor_div(c.y * view_->num, view_->den);
     const int keep = 32;
     int kx = pw < keep ? pw : keep, ky = ph < keep ? ph : keep;
-    if (view_->ox > a.w - kx)
-        view_->ox = a.w - kx;
-    if (view_->ox < kx - pw)
-        view_->ox = kx - pw;
-    if (view_->oy > a.h - ky)
-        view_->oy = a.h - ky;
-    if (view_->oy < ky - ph)
-        view_->oy = ky - ph;
+    if (view_->ox + cx > a.w - kx)
+        view_->ox = a.w - kx - cx;
+    if (view_->ox + cx < kx - pw)
+        view_->ox = kx - pw - cx;
+    if (view_->oy + cy > a.h - ky)
+        view_->oy = a.h - ky - cy;
+    if (view_->oy + cy < ky - ph)
+        view_->oy = ky - ph - cy;
 }
 
 void Canvas::zoom_at(int dir, int wx, int wy)
@@ -301,10 +405,11 @@ void Canvas::fit()
     if (f.empty())
         f = geom_[VIEW_MAIN].area;
     int aw = f.w - 16, ah = f.h - 16;
+    Rect c = content();
     int pick = 0;
     for (int i = k_nzooms - 1; i >= 0; i--) {
-        int pw = floor_div(pic_->width() * k_zooms[i].num, k_zooms[i].den);
-        int ph = floor_div(pic_->height() * k_zooms[i].num, k_zooms[i].den);
+        int pw = floor_div(c.w * k_zooms[i].num, k_zooms[i].den);
+        int ph = floor_div(c.h * k_zooms[i].num, k_zooms[i].den);
         if (pw <= aw && ph <= ah) {
             pick = i;
             break;
@@ -312,10 +417,10 @@ void Canvas::fit()
     }
     view_->num = k_zooms[pick].num;
     view_->den = k_zooms[pick].den;
-    int pw = floor_div(pic_->width() * view_->num, view_->den);
-    int ph = floor_div(pic_->height() * view_->num, view_->den);
-    view_->ox = f.x - geom_[VIEW_MAIN].area.x + (f.w - pw) / 2;
-    view_->oy = f.y - geom_[VIEW_MAIN].area.y + (f.h - ph) / 2;
+    int pw = floor_div(c.w * view_->num, view_->den);
+    int ph = floor_div(c.h * view_->num, view_->den);
+    view_->ox = f.x - geom_[VIEW_MAIN].area.x + (f.w - pw) / 2 - floor_div(c.x * view_->num, view_->den);
+    view_->oy = f.y - geom_[VIEW_MAIN].area.y + (f.h - ph) / 2 - floor_div(c.y * view_->num, view_->den);
     redraw();
 }
 
@@ -346,6 +451,27 @@ void Canvas::mag_centre(int cx, int cy)
         return;
     view_->mag_cx = cx;
     view_->mag_cy = cy;
+    redraw();
+}
+
+void Canvas::fit_magnifier()
+{
+    if (!sprite() || !mag_)
+        return;
+    Rect c = cell();
+    Rect vis = geom_[VIEW_MAG].area;
+    if (!free_.empty())
+        vis.clip(free_);
+    static const int steps[] = { 32, 24, 20, 16, 12, 10, 8, 6, 5, 4, 3, 2 };
+    int z = 2;
+    for (int i = 0; i < (int)(sizeof(steps) / sizeof(steps[0])); i++)
+        if (c.w * steps[i] <= vis.w - 16 && c.h * steps[i] <= vis.h - 16) {
+            z = steps[i];
+            break;
+        }
+    view_->mag_num = z;
+    view_->mag_cx = c.x + c.w / 2;
+    view_->mag_cy = c.y + c.h / 2;
     redraw();
 }
 
@@ -433,12 +559,45 @@ void Canvas::damage(const Rect& r)
 {
     if (r.empty())
         return;
-    for (int v = 0; v < (mag_ ? 2 : 1); v++)
+    bool sp = sprite();
+    bool onion_hit = false;
+    if (sp && view_->sprite.onion > 0) {
+        /* The cells the onion skin shows, around the current one. */
+        const Grid& g = pic_->grid;
+        int cols = g.cols(pic_->width());
+        int i = view_->sprite.row * cols + view_->sprite.col, n = view_->sprite.onion;
+        Rect span;
+        for (int d = -n; d <= n; d++)
+            if (i + d >= 0)
+                span.unite(g.cell((i + d) % cols, (i + d) / cols));
+        if (!intersect(span, r).empty()) {
+            onion_hit = true;
+            onion_ok_ = false;
+        }
+    }
+    for (int v = 0; v < (mag_ ? 2 : 1); v++) {
         add_pending(geom_[v].to_win(r));
+        if (!sp)
+            continue;
+        for (int k = 0; k < 9; k++) {
+            Rect src, s = slot(k);
+            if (!slot_source(k, &src))
+                continue;
+            Rect i = intersect(r, src);
+            if (k == 4 && onion_hit)
+                i = src;
+            if (i.empty())
+                continue;
+            i.x += s.x - src.x;
+            i.y += s.y - src.y;
+            add_pending(geom_[v].to_win(i));
+        }
+    }
 }
 
 void Canvas::redraw()
 {
+    onion_ok_ = false;
     layout();
     npending_ = 0;
     add_pending(Rect(0, 0, w_->core.width, w_->core.height));
@@ -546,7 +705,10 @@ void Canvas::paint(const Rect& wr)
             floor_div(grid_->w * geom_[v].num, geom_[v].den) >= 4 &&
             floor_div(grid_->h * geom_[v].num, geom_[v].den) >= 4)
             grid = grid_;
-        render(*pic_, vc_, geom_[v], a, grid, &frame_);
+        if (sprite())
+            paint_sprite(v, a, grid);
+        else
+            render(*pic_, vc_, geom_[v], a, grid, &frame_);
     }
     if (mag_) {
         Rect d = intersect(wr, divider_);
@@ -577,6 +739,133 @@ void Canvas::paint(const Rect& wr)
     draw_brush(wr);
     if (over_)
         over_->draw_over(&frame_, wr);
+}
+
+/* The 3 x 3 slots of view v where a is: each the cell it shows, the
+ * neighbours dimmed, the onion skin under the current cell, and a line
+ * around it. */
+void Canvas::paint_sprite(int v, const Rect& a, const Grid* grid)
+{
+    const ViewGeom& g = geom_[v];
+    fill_frame(&frame_, a, vc_.overlay(OV_OUTSIDE));
+    for (int k = 0; k < 9; k++) {
+        Rect s = slot(k), src;
+        Rect sw = g.to_win(s);
+        sw.clip(a);
+        if (sw.empty() || !slot_source(k, &src))
+            continue;
+        ViewGeom gs = g;
+        gs.ox += floor_div((s.x - src.x) * g.num, g.den);
+        gs.oy += floor_div((s.y - src.y) * g.num, g.den);
+        /* Only the cell, though the slot's window pixels may round past
+         * it when shrunk. */
+        Rect cw = gs.to_win(src);
+        cw.clip(sw);
+        render(*pic_, vc_, gs, cw, grid, &frame_);
+        if (k == 4 && view_->sprite.onion > 0)
+            onion(gs, src, cw);
+        if (k != 4 && view_->sprite.dim && k != highlight_)
+            dim(cw);
+    }
+    /* The current cell's edge (and a highlighted neighbour's) just
+     * outside it, where it does not hide its pixels. */
+    if (g.num >= 2) {
+        draw_frame_rect(a, slot(4), v, vc_.overlay(OV_WHITE), vc_.overlay(OV_BLACK));
+        if (highlight_ >= 0 && highlight_ != 4)
+            draw_frame_rect(a, slot(highlight_), v, vc_.overlay(OV_UI_ACC),
+                            vc_.overlay(OV_UI_ACC));
+    }
+}
+
+void Canvas::dim(const Rect& wr)
+{
+    unsigned long out = vc_.overlay(OV_OUTSIDE);
+    for (int y = wr.y; y < wr.y + wr.h; y++)
+        for (int x = wr.x; x < wr.x + wr.w; x++)
+            put_pixel(&frame_, x, y, vc_.mix(get_pixel(&frame_, x, y), out, 9, x, y));
+}
+
+/* For each of the current cell's pixels that is clear: the nearest of
+ * the cells before it (tinted red) or after it (blue) that has one
+ * there, fainter the further it is. */
+void Canvas::make_onion()
+{
+    onion_ok_ = true;
+    Rect c = cell();
+    int n = c.w * c.h;
+    onion_px_.clear();
+    onion_lv_.clear();
+    for (int i = 0; i < n; i++) {
+        onion_px_.push_back(0);
+        onion_lv_.push_back(0);
+    }
+    const Grid& g = pic_->grid;
+    int cols = g.cols(pic_->width()), rows = g.rows(pic_->height());
+    int cur = view_->sprite.row * cols + view_->sprite.col;
+    int depth = view_->sprite.onion;
+    bool indexed = pic_->mode() == MODE_INDEXED;
+    for (int y = 0; y < c.h; y++)
+        for (int x = 0; x < c.w; x++) {
+            unsigned char px[4];
+            pic_->composite_pixel(c.x + x, c.y + y, px);
+            if (indexed ? px[1] : px[3] == 255)
+                continue;
+            for (int d = 1; d <= depth; d++) {
+                bool done = false;
+                for (int side = -1; side <= 1 && !done; side += 2) {
+                    int i = cur + side * d;
+                    if (i < 0 || i >= cols * rows)
+                        continue;
+                    Rect o = g.cell(i % cols, i / cols);
+                    unsigned char q[4];
+                    pic_->composite_pixel(o.x + x, o.y + y, q);
+                    int r, gg, b;
+                    if (indexed) {
+                        if (!q[1])
+                            continue;
+                        const unsigned char* e = pic_->colors.pal.c[q[0]];
+                        r = e[0], gg = e[1], b = e[2];
+                    } else {
+                        if (q[3] < 128)
+                            continue;
+                        r = q[0], gg = q[1], b = q[2];
+                    }
+                    /* Tinted: half the colour's brightness, half red or blue. */
+                    int l = (r * 3 + gg * 6 + b) / 20;
+                    if (side < 0)
+                        r = 128 + l, gg = l / 2, b = l / 2;
+                    else
+                        r = l / 2, gg = l / 2 + 32, b = 128 + l;
+                    onion_px_[y * c.w + x] = vc_.any_pixel(r, gg, b > 255 ? 255 : b, x, y);
+                    onion_lv_[y * c.w + x] = d == 1 ? 10 : d == 2 ? 7 : 4;
+                    done = true;
+                }
+                if (done)
+                    break;
+            }
+        }
+}
+
+void Canvas::onion(const ViewGeom& g, const Rect& src, const Rect& wr)
+{
+    if (!onion_ok_)
+        make_onion();
+    if (onion_lv_.size() != src.w * src.h)
+        return;
+    for (int y = wr.y; y < wr.y + wr.h; y++) {
+        int cy = g.to_pic_y(y) - src.y;
+        if (cy < 0 || cy >= src.h)
+            continue;
+        for (int x = wr.x; x < wr.x + wr.w; x++) {
+            int cx = g.to_pic_x(x) - src.x;
+            if (cx < 0 || cx >= src.w)
+                continue;
+            int i = cy * src.w + cx;
+            if (onion_lv_[i])
+                put_pixel(&frame_, x, y,
+                          vc_.mix(get_pixel(&frame_, x, y), onion_px_[i], onion_lv_[i], x, y));
+        }
+    }
 }
 
 /* ---- the selection ------------------------------------------------------ */

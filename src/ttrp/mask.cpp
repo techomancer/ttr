@@ -488,12 +488,15 @@ bool like(const Similar& s, int x, int y)
 } /* namespace */
 
 void mask_similar(Mask* m, const Picture& p, const Layer* l, int x, int y, int tolerance,
-                  bool contiguous)
+                  bool contiguous, const Rect* within)
 {
     m->clear();
-    int w = m->width(), h = m->height();
-    if (x < 0 || y < 0 || x >= w || y >= h)
+    Rect b(0, 0, m->width(), m->height());
+    if (within)
+        b.clip(*within);
+    if (!b.contains(x, y))
         return;
+    const int x0 = b.x, y0 = b.y, w = b.x + b.w, h = b.y + b.h;
     Similar s;
     s.p = &p;
     s.l = l;
@@ -501,8 +504,8 @@ void mask_similar(Mask* m, const Picture& p, const Layer* l, int x, int y, int t
     s.tol = tolerance;
     ref_pixel(s, x, y, s.want);
     if (!contiguous) {
-        for (int yy = 0; yy < h; yy++)
-            for (int xx = 0; xx < w; xx++)
+        for (int yy = y0; yy < h; yy++)
+            for (int xx = x0; xx < w; xx++)
                 if (like(s, xx, yy))
                     m->set(xx, yy, 255);
         return;
@@ -515,7 +518,7 @@ void mask_similar(Mask* m, const Picture& p, const Layer* l, int x, int y, int t
         if (m->at(pt.x, pt.y) || !like(s, pt.x, pt.y))
             continue;
         int xl = pt.x, xr = pt.x;
-        while (xl > 0 && !m->at(xl - 1, pt.y) && like(s, xl - 1, pt.y))
+        while (xl > x0 && !m->at(xl - 1, pt.y) && like(s, xl - 1, pt.y))
             xl--;
         while (xr < w - 1 && !m->at(xr + 1, pt.y) && like(s, xr + 1, pt.y))
             xr++;
@@ -523,7 +526,7 @@ void mask_similar(Mask* m, const Picture& p, const Layer* l, int x, int y, int t
             m->set(xx, pt.y, 255);
         for (int dy = -1; dy <= 1; dy += 2) {
             int ny = pt.y + dy;
-            if (ny < 0 || ny >= h)
+            if (ny < y0 || ny >= h)
                 continue;
             bool in = false;
             for (int xx = xl; xx <= xr; xx++) {

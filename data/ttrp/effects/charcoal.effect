@@ -1,0 +1,5 @@
+# A charcoal drawing, by ImageMagick.
+name: Charcoal (ImageMagick)
+command: magick pam:- -charcoal $FACTOR pam:-
+needs: magick
+param: FACTOR number 0.5 5 1 Strength

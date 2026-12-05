@@ -414,7 +414,7 @@ Only the current cell can be painted. Each neighbour shows one of:
   cell in the Sheet pane). This shows how grass meets water.
 
 The arrangement is a property of the view, saved with the picture.
-Neighbours are drawn dimmed (View > Dim neighbours, on). The cell lines
+Neighbours are drawn dimmed (Sprite > Dim Neighbours, on). The cell lines
 show the edges.
 
 Ctrl+arrows move to the cell next to the current one. PgUp and PgDn go
@@ -598,9 +598,12 @@ Arts' container from 1985 and DPaint's own family:
 - `CMAP`: the palette, RGBA (four bytes an entry, unlike ILBM's).
 - `CRNG`: ranges, ILBM's chunk as is.
 - `GRID`: the sprite grid.
-- `VIEW`: the zoom and sprite views.
+- `VIEW`: the zoom and the magnifier.
+- `SPRT`: the sprite view (section 6): on or off, the current cell, the
+  arrangement and chosen cells, the onion skin, the preview, and the
+  zoom of the other kind of view.
 - `SCRT`: the scratch page, as a body of its own (`THDR`, `VIEW`,
-  `LAYR`s), since it can have layers too.
+  `SPRT`, `LAYR`s), since it can have layers too.
 - One `LAYR` chunk per layer: its properties, then its tiles,
   deflated.
 
@@ -670,8 +673,9 @@ on an RGB copy, and the result is mapped back to the palette with the
 dither chosen in the dialog.
 
 **External effects.** Any program can be one. A file in
-`~/.config/ttrp/effects/` (or `/usr/share/ttrp/effects/`) gives a
-name, a command line, and parameters in the same terms. ttrp runs the
+`~/.config/ttrp/effects/` (or ttr's data directory,
+`/usr/share/ttr/ttrp/effects/`) gives a name, a command line, and
+parameters in the same terms. ttrp runs the
 command with the region on its standard input as PAM (P7 RGBA) and
 reads PAM back from its standard output. The child is watched with
 `XtAppAddInput`, so the window keeps answering, and Esc stops it.
@@ -994,7 +998,150 @@ IRIX and Linux, and an effect can be written in any language.
    flattening (ttrp says so after the save instead).
 7. **Sprites:** the grid, the sprite view and its arrangements, wrap
    painting, onion skin, the preview, importing and exporting cells.
+
+   As built (2026-12-03):
+   - Sprite > Grid (a Motif dialog) sets the picture's grid; grid snap
+     and grid lines use it (8 x 8 without one). It is kept in `GRID`
+     and in PNG as `tEXt ttrp:grid` (`16x16+0+0 gap 0x0`), which ttrp
+     reads back itself (ti does not read text chunks).
+   - The sprite view (`SpriteView` in the page's view, `canvas.h`) is a
+     view space of its own: the current cell where it is on the sheet,
+     the eight slots around it a cell away (no gaps), each drawn from
+     its source cell by `render` with a shifted geometry. Tools work in
+     that space; the canvas maps it back where a pixel is read (pick,
+     the status line). Damage of a sheet area goes to every slot that
+     shows it. Each kind of view (picture, sprite) keeps its own zoom
+     and place; changing cells keeps the view where it was.
+   - Painting is kept to the cell by `PaintState::clip`; `wrap` (the
+     Itself arrangement) adds each dab again a cell's width and height
+     away each way, fills wrap their mask into the cell, and a flood
+     started past an edge starts at the cell's pixel there, and stays
+     in the cell (`mask_similar` takes a rectangle). Symmetry mirrors
+     about the cell's centre.
+   - Chosen: a click on a neighbour (instead of painting there)
+     highlights it; a click on a cell in the Sheet pane gives it that
+     cell, a right click the sheet's own, Esc nothing.
+   - Dimming and the onion skin use `ViewColors::mix`: blended in
+     TrueColor, a screen door in colour index windows. The onion skin
+     shows, where the current cell is clear, the nearest of the 1 to 3
+     cells before (red) and after (blue) that has a pixel there,
+     fainter the further away; it is computed once per cell change or
+     damage to those cells.
+   - Section 6.3 is simpler than planned: both halves show the sprite
+     view; the magnifier fits the current cell when it is turned on in
+     the sprite view (or the view is turned on with it), and moves with
+     the cells.
+   - The Sheet and Preview panes share the dock column with Layers
+     (`UiPane`, `uipane.h`, the base the three share): Preview keeps
+     its height at the bottom, Layers and Sheet split the rest. The
+     Preview's controls are -/+ buttons (from, to, frames a second),
+     Loop/Bounce and Play/Stop.
+   - Import Cells takes the file chosen and the numbered files after it
+     in its directory; a blank new picture gives way to a sheet made
+     for them (up to 16 across), otherwise they fill the cells from the
+     current one, cropped to the cell, and what does not fit is left
+     out (ttrp cannot grow a picture yet). Export Cells writes every
+     cell, composited, as `name_000.ext` on.
+   - Tested in `ttrp_test` (clip and wrap painting, the bounded flood,
+     the grid's text form, `SPRT` in the round trip) and by hand in
+     Xephyr at 24 and 8 bits.
+   Not done: onion skin as a screen door choice (it is the tint only),
+   the preview at a zoom of its own (it fits the pane), import into a
+   sheet too small for the files (no picture resize yet).
 8. **Effects:** the built-in ones and external effects.
+
+   As built (2026-12-04):
+   - The core (`effect.h`, no X): an `Effect` has parameters (int,
+     number, toggle, choice, colour as FG, BG or clear), says whether it
+     works on indices as they are (`indexed()`: outline, drop shadow,
+     lone pixels, threshold, replace colour, Scale2x/3x, RotSprite) or on
+     RGBA, how far past the region it reads (`margin`: blur), and
+     whether its output has another size (`resizes`: Scale2x, RotSprite;
+     anchored top left or centred). `FxRun` does the rest for every
+     effect: the region is the selection's bounds, else the sprite view's
+     cell (`PaintState::clip`), else the layer; the input is taken with
+     the margin (inside the cell), and the output goes back as one undo
+     step through `Layer::put`, inside the selection (soft masks blend
+     in RGB, indexed ones cut at half), under the alpha lock, refused on
+     a locked layer. RGBA output in an indexed picture is mapped back by
+     `ti::Remapper` (nearest, ordered or Floyd-Steinberg, chosen in the
+     dialog), and pixels the effect left as they were keep their index.
+     Output of another size lifts the selected pixels and goes over
+     what is left, clipped to the cell or the layer.
+   - Built in (`fx_colour.cpp`, `fx_pixel.cpp`, `fx_filter.cpp`): the
+     list above. Scale2x and Scale3x treat the outside as clear when the
+     area's edge has clear pixels (a sprite), else repeat the edge (an
+     opaque picture), so neither gets corners eaten. RotSprite is
+     Scale2x three times (fewer above 16M pixels), turned and sampled
+     back at the pixels' centres, with the bounding box of the turned
+     area; not the smarter neighbour choice of Xenowhirl's original.
+     Blur is three box blurs (close to a Gaussian) on premultiplied
+     alpha, the edge repeated; Sharpen an unsharp mask on it.
+   - The dialog (`app_effects.cpp`, Motif) is built from the parameters
+     each time: scales, toggles, radio boxes, the dither row for RGB
+     effects in indexed pictures, and Preview. It is application modal,
+     so nothing else changes the picture while it is open, and it opens
+     at the screen's top right. The preview is the effect applied as an
+     undo step, undone (if still the top step) and applied again on each
+     change; OK keeps it, Cancel undoes it. Each effect's settings are
+     kept for the session; Ctrl+F (Effects > Repeat) runs the last one
+     with them. The Effects menu is built at start, the external effects
+     in a submenu, mnemonics given by first free letter.
+   - External effects (`extfx.h`): the file format there; parameters
+     reach the command as environment variables (so `$NAME` in a `/bin/sh`
+     command line, pipelines and all), with `TTRP_WIDTH`, `TTRP_HEIGHT`,
+     `TTRP_FG`, `TTRP_BG`. `needs:` hides an effect whose program is not
+     on `PATH`. The child gets its own process group; its three pipes are
+     non-blocking and watched by `XtAppAddInput` (the PAM written as it
+     takes it, its output read as it comes, the last 4 KB of its errors
+     kept); when both outputs close it is reaped (polled with `WNOHANG`).
+     Its output is decoded by ti (any format; ti's PAM reader takes 16-bit
+     and grey PAM, which ImageMagick writes). While one runs for the
+     picture (not a preview), canvas input and commands wait, Esc sends
+     SIGTERM to the group, then SIGKILL after 200 ms. Failures show the
+     last line of its error output. Filter Through Command runs a typed
+     command line the same way.
+   - Effects > Edit External Effects: a list of every effect file (yours,
+     then ttrp's), its text in an editor, New, Save (checked by the
+     parser first; into `~/.config/ttrp/effects`, a new one named after
+     its `name:`), Delete (yours only, asked first), Try (runs the text
+     in the editor without saving). ttrp comes with seven ImageMagick
+     effects in `data/ttrp/effects`, installed to
+     `$(DATADIR)/ttrp/effects`.
+   - Tested in `ttrp_test` (`effects.t`: each pixel effect on indices,
+     the selection, the cell, the alpha lock, undo; C++ checks of blur
+     and soft selections in RGB, HSL, RGB-only refusal, the locked layer,
+     the file parser and environment, PAM round trip, the shipped files),
+     under ASan and UBSan, and by hand in Xephyr (every dialog kind,
+     preview and Cancel, mapping back in an indexed picture, ImageMagick
+     effects with preview, a slow command stopped with Esc and reaped,
+     a missing command's error, the editor's New, Save, Try and Delete),
+     also with an ASan build of ttrp.
+   - Progress and Stop (added the same day): `FxProgress`, which
+     `FxEnv::tick` calls a row at a time (blur by line within each of its
+     six passes, RotSprite by its Scale2x passes and the turn; commit's
+     mapping to the palette too). The window's `FxProgress` handles the X
+     events every 50 ms while the effect runs (not the timers: the effect
+     may run from a scale's callback, whose repeat timer would step it on;
+     and events queued before the dialog's grab are handled first, or a
+     scale's button release would be lost), and shows an application
+     modal dialog (Motif's working dialog, a drawn bar, Stop) after
+     0.3 s. Stop ends the effect before commit, so nothing changes and no
+     undo step is made. The effect dialog's previews start from a 20 ms
+     timer, not inside the widgets' callbacks; a value changed while one
+     is made stops it and starts it again; OK or Cancel pressed then is
+     acted on when it ends (Cancel stops it). For a program: the bytes of
+     the PAM sent fill the bar, then a block moves a step on each read of
+     its output, with the bytes received and the seconds so far; Stop
+     kills its process group. Blur divides by a reciprocal multiply now.
+     On a 1024 x 1024 layer blur takes 0.3 s and RotSprite 0.2 to 0.4 s
+     on a Ryzen; on the emulated Indy blur takes 17 to 21 s (25 before
+     the multiply), RotSprite 12 to 18 s, Scale2x 4 s, outline 0.6 s.
+   Not done: a faster blur on IRIX (the vertical passes walk the image
+   down its columns, which an R4400's caches do not like: rows of column
+   sums would be better);
+   colour parameters beyond FG, BG and clear; keeping effect settings
+   between sessions (milestone 9's settings file).
 9. **The rest:**
    - Settings (`~/.config/ttrp/settings`, `tx::PagedDialog`);
    - the IRIX tardist entry and desktop icon;

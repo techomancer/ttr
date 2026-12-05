@@ -48,6 +48,13 @@ struct Grid {
      * outside. */
     bool cell_at(int px, int py, int* col, int* row) const;
     Rect cell(int col, int row) const;
+    /* The whole cells a picture of pw x ph holds, across and down. */
+    int cols(int pw) const;
+    int rows(int ph) const;
+    /* "16x16+0+0 gap 0x0", as PNG files keep it (tEXt ttrp:grid), and
+     * back (false if s is not one). */
+    void format(char* buf) const;
+    bool parse(const char* s);
 };
 
 /* ttrp's default palette: 16 greys, then 15 hues of 16 shades, each a

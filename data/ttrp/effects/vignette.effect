@@ -1,0 +1,6 @@
+# Darkened corners, by ImageMagick; the colour comes in as #rrggbb.
+name: Vignette (ImageMagick)
+command: magick pam:- -background "$COLOUR" -vignette 0x$SOFTNESS pam:-
+needs: magick
+param: SOFTNESS int 1 64 16 Softness
+param: COLOUR colour bg Colour

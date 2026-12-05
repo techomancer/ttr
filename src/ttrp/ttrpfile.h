@@ -20,8 +20,16 @@
  *         its index (row by row), u32 length, the tile's k_tile x k_tile
  *         pixels deflated (zlib), 2 bytes a pixel (index, coverage) or 4
  *         (R G B A)
- *   SCRT  the scratch page: THDR, VIEW and LAYR chunks as above (the
- *         palette is the picture's)
+ *   SPRT  the sprite view (section 6.2): u8 flags (1 on, 2 neighbours
+ *         dimmed, 4 the preview goes back and forth, 8 the other view
+ *         placed), u8 arrangement (0 sheet, 1 self, 2 chosen), u8 onion
+ *         skin depth, u8 the preview's frames a second, u16 the current
+ *         cell's column, row, s32 the preview's first and last cell (-1:
+ *         the last), s32 the other view's (the picture's while the sprite
+ *         view is on) zoom num, den, x, y, then for each of the 9 slots
+ *         s16 its chosen cell's column, row (-1: the sheet's)
+ *   SCRT  the scratch page: THDR, VIEW, SPRT and LAYR chunks as above
+ *         (the palette is the picture's)
  */
 #ifndef TTRP_TTRPFILE_H
 #define TTRP_TTRPFILE_H
@@ -32,10 +40,25 @@ namespace ttrp {
 
 class Picture;
 
+/* A page's sprite view as the file keeps it (SpriteView's numbers). */
+struct FileSprite {
+    bool have, on, dim, bounce, placed;
+    int arrange, onion, fps, col, row, from, to, num, den, ox, oy;
+    int chosen_col[9], chosen_row[9];
+    FileSprite()
+        : have(false), on(false), dim(true), bounce(false), placed(false), arrange(0), onion(0),
+          fps(8), col(0), row(0), from(0), to(-1), num(1), den(1), ox(0), oy(0)
+    {
+        for (int i = 0; i < 9; i++)
+            chosen_col[i] = chosen_row[i] = -1;
+    }
+};
+
 /* A page's view as the file keeps it (PageView's numbers). */
 struct FileView {
     int num, den, ox, oy, mag_num, mag_cx, mag_cy;
     bool placed, have;
+    FileSprite sprite;
     FileView() : num(1), den(1), ox(0), oy(0), mag_num(8), mag_cx(0), mag_cy(0), placed(false),
                  have(false) {}
 };

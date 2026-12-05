@@ -111,11 +111,16 @@ struct PaintState {
     FillSettings fill;
     const Brush* brush;
     const Mask* selection;  /* 0: none */
+    /* The sprite view (section 6.2): only clip is painted (empty: all),
+     * and with wrap a dab past one edge comes back at the other, so
+     * strokes cross the seams of a tile. */
+    Rect clip;
+    bool wrap;
     int airbrush_radius, airbrush_dabs;
     unsigned long seed;     /* the airbrush's and random dither's */
     PaintState()
         : mode(DM_MATTE), opacity(255), blend(128), pixel_perfect(false), brush(0),
-          selection(0), airbrush_radius(8), airbrush_dabs(6), seed(1)
+          selection(0), wrap(false), airbrush_radius(8), airbrush_dabs(6), seed(1)
     {
     }
 };

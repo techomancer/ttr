@@ -1,0 +1,5 @@
+# A swirl about the centre, by ImageMagick.
+name: Swirl (ImageMagick)
+command: magick pam:- -background none -swirl $DEGREES pam:-
+needs: magick
+param: DEGREES int -360 360 90 Degrees

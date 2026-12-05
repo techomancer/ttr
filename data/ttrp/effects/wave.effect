@@ -1,0 +1,8 @@
+# A sine wave down the picture, by ImageMagick. The result is taller
+# than the region: it goes centred on it.
+name: Wave (ImageMagick)
+command: magick pam:- -background none -wave ${HEIGHT}x$LENGTH pam:-
+needs: magick
+anchor: centre
+param: HEIGHT int 1 32 4 Height
+param: LENGTH int 4 256 32 Wave length

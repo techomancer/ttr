@@ -88,9 +88,9 @@ void mask_polygon(Mask* m, const int* xy, int n);
 /* The pixels like the one at x, y in the layer (or, when l is 0, in
  * what the picture shows): connected to it (4 neighbours) or anywhere.
  * tolerance: RGB, the largest difference of a channel; indexed pixels
- * must be the same. */
+ * must be the same. within: only there (a sprite's cell; 0: all). */
 void mask_similar(Mask* m, const Picture& p, const Layer* l, int x, int y, int tolerance,
-                  bool contiguous);
+                  bool contiguous, const Rect* within = 0);
 /* The layer's pixels that are not clear. */
 void mask_opaque(Mask* m, const Layer& l);
 

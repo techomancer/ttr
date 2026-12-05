@@ -88,6 +88,22 @@ const char* font_dir(const char* res, const char* argv0)
     return 0;
 }
 
+/* The external effects that come with ttrp: installed, else (run
+ * from the build tree) the source's. */
+const char* effects_dir(const char* argv0)
+{
+    static char buf[1200];
+    if (is_dir(TTR_DATADIR "/ttrp/effects"))
+        return TTR_DATADIR "/ttrp/effects";
+    const char* slash = strrchr(argv0, '/');
+    if (slash && slash - argv0 < 1000) {
+        sprintf(buf, "%.*s/../data/ttrp/effects", (int)(slash - argv0), argv0);
+        if (is_dir(buf))
+            return buf;
+    }
+    return 0;
+}
+
 } /* namespace */
 
 int main(int argc, char** argv)
@@ -127,6 +143,7 @@ int main(int argc, char** argv)
     o.visual = res.visual;
     o.new_rgb = res.rgb != False;
     o.font_dir = font_dir(res.font_dir, argv[0]);
+    o.effects_dir = effects_dir(argv[0]);
     o.toolbox_left = !res.toolbox_side || strcmp(res.toolbox_side, "right") != 0;
     o.scheme = ttrp::ui_scheme_by_name(res.ui_scheme);
     if (o.scheme < 0)

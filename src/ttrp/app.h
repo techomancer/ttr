@@ -43,17 +43,22 @@ struct Doc {
     bool modified() const { return changes != saved; }
 };
 
+struct FxState;
+class Effect;
+struct FxValues;
+
 struct Options {
     bool fullscreen;
     const char* visual;     /* ViewColors::init's choice */
     int new_w, new_h;
     bool new_rgb;
     const char* font_dir;   /* the BDF fonts the text tool lists */
+    const char* effects_dir; /* the external effects that come with ttrp */
     bool toolbox_left;      /* the toolbox on the left (righties) or the right */
     int scheme;             /* the UI's colour scheme (ui.h) */
     int ui_pixel;           /* window pixels a UI pixel (0: by the screen's height) */
     Options()
-        : fullscreen(true), visual("auto"), new_w(320), new_h(200), new_rgb(false), font_dir(0),
+        : fullscreen(true), visual("auto"), new_w(320), new_h(200), new_rgb(false), font_dir(0), effects_dir(0),
           toolbox_left(true), scheme(SCHEME_STONE), ui_pixel(0)
     {
     }
@@ -73,6 +78,8 @@ const char* base_name(const char* path);
 bool read_file(const char* path, unsigned char** data, size_t* len, char* err, size_t errlen);
 bool write_file(const char* path, const unsigned char* data, size_t len, char* err,
                 size_t errlen);
+/* A PNG file's tEXt value for key, into out (false: none). */
+bool png_text(const unsigned char* d, size_t n, const char* key, char* out, size_t outlen);
 
 class App : public CanvasHost, public ToolsHost, public UiHost {
 public:
@@ -129,6 +136,8 @@ public:
     void layer_rename(int i);
     void layer_button(int b);
     void layers_pane(bool on);
+    void sheet_cell(int col, int row, int button);
+    void sprite_pane(int pane, bool on);
 
     /* Callbacks (public for the C trampolines). */
     void timer_tick();
@@ -137,6 +146,7 @@ public:
     void question_answer(int answer);
     void new_dialog_ok();
     void indexed_dialog_ok();
+    void grid_dialog_ok();
     void prompt_ok(const char* text);
     void map_event();
     /* The clipboard (app_edit.cpp). */
@@ -147,6 +157,18 @@ public:
     void got_image(Atom type, XtPointer value, unsigned long length);
     void text_ok();
     void font_file(const char* path);
+    /* Effects (app_effects.cpp). */
+    void fx_dialog_changed();
+    void fx_dialog_apply();
+    void fx_dialog_done(int button);
+    void fx_proc_input(int fd);
+    void fx_proc_poll();
+    void fx_edit_button(int b);
+    void fx_edit_select(int i);
+    bool fx_meter_step(double done);
+    void fx_meter_stop();
+    void fx_meter_draw();
+    void fx_meter_tick();
 
 private:
     App(const App&);
@@ -215,6 +237,59 @@ private:
     void scan_fonts();
     void brush_file(bool save, const char* path);
     void remap_brush();
+    /* app_sprite.cpp: the grid, the sprite view, its cells and panes,
+     * importing and exporting cells (section 6). */
+    bool sprite_command(int c);
+    const Grid* shown_grid() const;
+    void set_sprite(bool on);
+    /* The current cell to col, row (clamped to the sheet), the sprite
+     * view showing it where it showed the last one. */
+    void set_cell(int col, int row);
+    /* A cell dx, dy away, or di on in reading order. */
+    void step_cell(int dx, int dy, int di);
+    void set_arrange(int a);
+    /* The painting clip and wrap from the sprite view (PaintState). */
+    void update_clip();
+    void grid_dialog();
+    /* A press at window x, y in view v that chooses a neighbour's cell
+     * (Chosen arrangement): true if taken. */
+    bool choose_slot(int wx, int wy, int v);
+    void import_cells(const char* first);
+    void export_cells(const char* path);
+    /* app_effects.cpp: the Effects menu (section 10). Effects are named
+     * by "which": a built-in's index, or an external one's. */
+    void fx_init(const char* sys_dir);
+    void fx_free();
+    void fx_scan();
+    void fx_build_menu();
+    const MenuItem* fx_menu() const;
+    const Effect* fx_effect(int which) const;
+    FxValues* fx_values(int which);
+    /* An external effect's program runs for the picture: the rest waits. */
+    bool fx_busy() const;
+    const char* fx_label(int c);
+    bool fx_enabled(int c, bool* on);
+    bool fx_command(int c);
+    void fx_filter(const char* command);
+    const char* fx_last_command() const;
+    void fx_go(int which, const FxValues& v, bool preview);
+    void fx_failed(const char* why, bool preview);
+    void fx_applied(int which, const FxValues& v, bool preview, Picture& p, unsigned before,
+                    const Rect& dirty);
+    void fx_unpreview();
+    void fx_dialog(int which);
+    void fx_dialog_values(FxValues* v);
+    void fx_start(int which, const FxValues& v, bool preview);
+    void fx_stop();
+    void fx_stop_preview_run();
+    /* The progress dialog (Stop). */
+    void fx_meter_begin(const char* title, bool external);
+    void fx_meter_show();
+    void fx_meter_text();
+    void fx_meter_data();
+    void fx_meter_end();
+    void fx_edit();
+    void fx_edit_fill(const char* select);
 
     Widget top_, form_;
     ViewColors& vc_;
@@ -262,6 +337,8 @@ private:
     unsigned move_step_;
     int move_dx_, move_dy_;
     Widget new_w_, new_h_, new_rgb_, new_clear_;
+    Widget grid_dialog_, grid_f_[6], import_dialog_, export_dialog_;
+    bool sprite_after_grid_;    /* Sprite View asked for the grid first */
     Widget ix_dialog_, ix_quant_, ix_n_, ix_dither_[3];
     int pending_;               /* what to do after the question (or a save) */
     ttr::Str message_;
@@ -272,6 +349,9 @@ private:
     double cycle_t0_;
     XtIntervalId cycle_timer_;
     int cycle_shown_[ti::k_max_ranges];
+    FxState* fx_;
+    UiMenu menus_[12];
+    int nmenus_;
 };
 
 } /* namespace ttrp */

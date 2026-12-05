@@ -26,12 +26,45 @@ class Picture;
 class ViewColors;
 struct Grid;
 
+/* What the sprite view's neighbours show (section 6.2). */
+enum Arrange {
+    ARR_SHEET,              /* the cells next to it on the sheet */
+    ARR_SELF,               /* the current cell again: painting wraps */
+    ARR_CHOSEN,             /* a cell picked for each place */
+    ARR_COUNT
+};
+
+/* The sprite view of a page: 3 x 3 slots, the current cell in slot 4
+ * (slots row by row), and the preview's settings. */
+struct SpriteView {
+    bool on;
+    int col, row;           /* the current cell */
+    int arrange;
+    int chosen_col[9], chosen_row[9];   /* ARR_CHOSEN: each slot's cell; col -1: the sheet's */
+    bool dim;               /* the neighbours dimmed */
+    int onion;              /* cells before and after shown under the current one (0: off) */
+    int from, to, fps;      /* the preview: cells from to to (reading order), frames a second */
+    bool bounce;            /* back and forth, else looping */
+    /* The main view's zoom and position of the other kind (the picture's
+     * while the sprite view is on, and the other way round). */
+    int num, den, ox, oy;
+    bool placed;
+    SpriteView()
+        : on(false), col(0), row(0), arrange(ARR_SHEET), dim(true), onion(0), from(0), to(-1),
+          fps(8), bounce(false), num(1), den(1), ox(0), oy(0), placed(false)
+    {
+        for (int i = 0; i < 9; i++)
+            chosen_col[i] = chosen_row[i] = -1;
+    }
+};
+
 /* A page's place in the window: the main view's zoom and position, and
  * the magnifier's zoom and centre. */
 struct PageView {
     int num, den, ox, oy;
     bool placed;            /* moved or zoomed by the user; until then fitted to the window */
     int mag_num, mag_cx, mag_cy;
+    SpriteView sprite;
     PageView() : num(1), den(1), ox(0), oy(0), placed(false), mag_num(8), mag_cx(0), mag_cy(0) {}
 };
 
@@ -72,8 +105,24 @@ public:
     void set_free(const Rect& r);
 
     /* Window to picture pixels (rounded down), through the view at
-     * x, y; false if there is no picture or x, y is on the divider. */
+     * x, y; false if there is no picture or x, y is on the divider. In
+     * the sprite view these are the view's own: the current cell where
+     * it is on the sheet, its neighbours around it a cell away. */
     bool to_pic(int wx, int wy, int* px, int* py, int* view = 0) const;
+    /* The sprite view is on (it has a grid and a current cell). */
+    bool sprite() const;
+    /* The current cell; slot k's place in the view's pixels (4: the
+     * cell's own), and the cell it shows (false: none, off the sheet). */
+    Rect cell() const;
+    Rect slot(int k) const;
+    bool slot_source(int k, Rect* src) const;
+    /* The slot holding view pixel x, y, or -1. */
+    int slot_at(int px, int py) const;
+    /* A view pixel as the picture pixel it shows (through the slots in
+     * the sprite view); false where it shows none. */
+    bool source(int px, int py, int* sx, int* sy) const;
+    /* The sprite view's settings or cell changed: drawn again. */
+    void sprite_changed();
     int view_at(int wx, int wy) const;
     const ViewGeom& geom(int view) const { return geom_[view]; }
 
@@ -92,6 +141,9 @@ public:
     void set_magnifier(bool on, int cx, int cy);
     void mag_centre(int cx, int cy);
     void mag_zoom(int dir);
+    /* The sprite view: the magnifier on the current cell, at the largest
+     * zoom that shows all of it (section 6.3). */
+    void fit_magnifier();
     int mag_zoom() const { return view_ ? view_->mag_num : 8; }
 
     /* The brush under the pointer: shape-only brushes in 'pixel', others
@@ -163,6 +215,18 @@ private:
     void ants_timer(bool on);
     void damage_overlays();
     void clamp();
+    /* What the main view fits and keeps in sight: the picture, or the
+     * sprite view's 3 x 3 cells. */
+    Rect content() const;
+    void paint_sprite(int v, const Rect& a, const Grid* grid);
+    void dim(const Rect& wr);
+    void onion(const ViewGeom& g, const Rect& src, const Rect& wr);
+    void make_onion();
+public:
+    /* A neighbour drawn highlighted (choosing its cell), or -1. */
+    void set_highlight(int k);
+    int highlight() const { return highlight_; }
+private:
 
     Widget w_;
     ViewColors& vc_;
@@ -203,6 +267,10 @@ private:
     bool path_closed_;
     CanvasOverlay* over_;
     bool arrow_;
+    int highlight_;             /* the slot drawn highlighted, or -1 */
+    bool onion_ok_;
+    ttr::Vector<unsigned long> onion_px_;   /* a cell's worth: the tint shown, */
+    ttr::Vector<int> onion_lv_;             /* and its strength (0: none) */
 };
 
 } /* namespace ttrp */

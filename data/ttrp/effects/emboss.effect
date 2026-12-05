@@ -1,0 +1,5 @@
+# Emboss, by ImageMagick.
+name: Emboss (ImageMagick)
+command: magick pam:- -emboss $RADIUS pam:-
+needs: magick
+param: RADIUS number 0.5 4 1 Radius

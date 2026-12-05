@@ -1,5 +1,6 @@
 /* ttrp's window (app.h). */
 #include "app.h"
+#include "commands.h"
 #include "../../tx/textfield.h"
 #include "ttrpfile.h"
 #include "uiicons.h"
@@ -35,35 +36,6 @@ namespace ttrp {
 
 namespace {
 
-enum Command {
-    C_NONE,
-    C_NEW, C_OPEN, C_SAVE, C_SAVE_AS, C_CLOSE, C_QUIT,
-    C_UNDO, C_REDO, C_CLEAR,
-    C_BRUSH_BIGGER, C_BRUSH_SMALLER, C_BRUSH_ROUND, C_BRUSH_SQUARE, C_BRUSH_DITHER,
-    C_BRUSH_DOT, C_BRUSH_RESTORE, C_FLIP_X, C_FLIP_Y, C_TURN, C_ROTATE, C_HALVE, C_DOUBLE,
-    C_OUTLINE,
-    C_SCRATCH, C_TO_SCRATCH, C_NEXT_PIC, C_TO_RGB, C_TO_INDEXED,
-    C_ZOOM_IN, C_ZOOM_OUT, C_ZOOM_1, C_FIT, C_MAG, C_MAG_CENTRE, C_MAG_IN, C_MAG_OUT,
-    C_GRID_SNAP, C_GRID_SHOW, C_FULLSCREEN, C_UI,
-    C_LAYER_NEW, C_LAYER_DUP, C_LAYER_DEL, C_LAYER_MERGE, C_LAYER_FLATTEN, C_LAYER_UP,
-    C_LAYER_DOWN, C_LAYER_RAISE, C_LAYER_LOWER, C_LAYER_FROM_SEL, C_LAYER_RENAME, C_LAYER_HIDE,
-    C_LAYER_TO_PIC, C_LAYERS,
-    C_SYM, C_SYM_NEXT, C_PIXEL_PERFECT,
-    C_FG_PREV, C_FG_NEXT, C_BG_PREV, C_BG_NEXT, C_PICK, C_ESC, C_ENTER, C_CYCLE, C_PALETTE,
-    C_TEXT,
-    C_SEL_ALL, C_SEL_NONE, C_SEL_INVERT, C_SEL_GROW, C_SEL_SHRINK, C_SEL_BORDER, C_SEL_LAYER,
-    C_CUT, C_COPY, C_PASTE, C_PASTE_NEW,
-    C_BRUSH_SCALE, C_BRUSH_TRIM, C_BRUSH_REMAP, C_BRUSH_LOAD, C_BRUSH_SAVE,
-    C_PAN_LEFT, C_PAN_RIGHT, C_PAN_UP, C_PAN_DOWN, C_CELL_PREV, C_CELL_NEXT,
-    C_TOOLBOX_LEFT,
-    C_SCHEME,                       /* + the scheme (ui.h) */
-    C_SCHEME_END = C_SCHEME + SCHEME_COUNT - 1,
-    C_MODE,                         /* + DrawMode */
-    C_SYM_KIND = C_MODE + DM_COUNT, /* + 0 off, 1 left-right, 2 top-bottom, 3 both, 4.. point */
-    C_TOOL = C_SYM_KIND + 8,        /* + ToolId */
-    C_COUNT = C_TOOL + T_COUNT
-};
-
 /* What the prompt asks for. */
 enum PromptKind {
     PK_NONE,
@@ -72,7 +44,8 @@ enum PromptKind {
     PK_GROW,
     PK_SHRINK,
     PK_BORDER,
-    PK_RENAME
+    PK_RENAME,
+    PK_COMMAND
 };
 
 /* After a question about unsaved changes, or a save. */
@@ -147,6 +120,9 @@ const KeyBinding k_keys[] = {
     { XK_Left, 0, C_PAN_LEFT }, { XK_Right, 0, C_PAN_RIGHT },
     { XK_Up, 0, C_PAN_UP }, { XK_Down, 0, C_PAN_DOWN },
     { XK_Prior, 0, C_CELL_PREV }, { XK_Next, 0, C_CELL_NEXT },
+    { XK_t, M_CTRL, C_SPRITE },
+    { XK_Left, M_CTRL, C_CELL_LEFT }, { XK_Right, M_CTRL, C_CELL_RIGHT },
+    { XK_Up, M_CTRL, C_CELL_UP }, { XK_Down, M_CTRL, C_CELL_DOWN },
     { XK_Insert, 0, C_LAYER_NEW }, { XK_Delete, 0, C_LAYER_DEL },
     { XK_Up, M_ALT, C_LAYER_UP }, { XK_Down, M_ALT, C_LAYER_DOWN },
     { XK_Up, M_ALT | M_SHIFT, C_LAYER_RAISE }, { XK_Down, M_ALT | M_SHIFT, C_LAYER_LOWER },
@@ -159,7 +135,8 @@ const KeyBinding k_keys[] = {
     { XK_a, M_CTRL, C_SEL_ALL }, { XK_a, M_CTRL | M_SHIFT, C_SEL_NONE },
     { XK_i, M_CTRL, C_SEL_INVERT },
     { XK_x, M_CTRL, C_CUT }, { XK_c, M_CTRL, C_COPY }, { XK_v, M_CTRL, C_PASTE },
-    { XK_v, M_CTRL | M_SHIFT, C_PASTE_NEW }
+    { XK_v, M_CTRL | M_SHIFT, C_PASTE_NEW },
+    { XK_f, M_CTRL, C_FX_REPEAT }
 };
 const int k_nkeys = (int)(sizeof(k_keys) / sizeof(k_keys[0]));
 
@@ -291,6 +268,32 @@ const MenuItem k_layer[] = {
     { MI_END, 0, 0, 0, 0 }
 };
 
+const MenuItem k_sprite[] = {
+    { MI_TOGGLE, "Sprite View", 'V', "Ctrl+T", C_SPRITE },
+    { MI_PUSH, "Grid...", 'G', 0, C_SPRITE_GRID },
+    { MI_SEP, 0, 0, 0, 0 },
+    { MI_RADIO, "Neighbours: the Sheet", 'S', 0, C_ARRANGE + ARR_SHEET },
+    { MI_RADIO, "Neighbours: Itself (Tiles)", 'T', 0, C_ARRANGE + ARR_SELF },
+    { MI_RADIO, "Neighbours: Chosen", 'C', 0, C_ARRANGE + ARR_CHOSEN },
+    { MI_TOGGLE, "Dim Neighbours", 'D', 0, C_DIM },
+    { MI_SUB, "Onion Skin", 'O', 0, 0 },
+    { MI_RADIO, "Off", 'O', 0, C_ONION + 0 },
+    { MI_RADIO, "1 Cell Each Way", '1', 0, C_ONION + 1 },
+    { MI_RADIO, "2 Cells Each Way", '2', 0, C_ONION + 2 },
+    { MI_RADIO, "3 Cells Each Way", '3', 0, C_ONION + 3 },
+    { MI_END, 0, 0, 0, 0 },
+    { MI_SEP, 0, 0, 0, 0 },
+    { MI_PUSH, "Previous Cell", 'P', "PgUp", C_CELL_PREV },
+    { MI_PUSH, "Next Cell", 'N', "PgDn", C_CELL_NEXT },
+    { MI_SEP, 0, 0, 0, 0 },
+    { MI_TOGGLE, "Sheet Pane", 'h', 0, C_SHEET },
+    { MI_TOGGLE, "Preview Pane", 'r', 0, C_PREVIEW },
+    { MI_SEP, 0, 0, 0, 0 },
+    { MI_PUSH, "Import Cells...", 'I', 0, C_CELLS_IMPORT },
+    { MI_PUSH, "Export Cells...", 'E', 0, C_CELLS_EXPORT },
+    { MI_END, 0, 0, 0, 0 }
+};
+
 const MenuItem k_prefs[] = {
     { MI_TOGGLE, "Symmetry", 'S', "/", C_SYM },
     { MI_SUB, "Symmetry Kind", 'K', 0, 0 },
@@ -317,7 +320,7 @@ const MenuItem k_prefs[] = {
 const UiMenu k_menus[] = {
     { "Project", 'P', k_project }, { "Edit", 'E', k_edit }, { "Select", 'S', k_select },
     { "Brush", 'B', k_brush }, { "Mode", 'M', k_mode }, { "Picture", 'i', k_picture },
-    { "Layer", 'L', k_layer }, { "Prefs", 'r', k_prefs }
+    { "Layer", 'L', k_layer }, { "Sprite", 't', k_sprite }, { "Prefs", 'r', k_prefs }
 };
 const int k_nmenus = (int)(sizeof(k_menus) / sizeof(k_menus[0]));
 
@@ -504,6 +507,17 @@ void to_file_view(const PageView& p, FileView* v)
     v->mag_cx = p.mag_cx;
     v->mag_cy = p.mag_cy;
     v->placed = p.placed;
+    const SpriteView& s = p.sprite;
+    FileSprite& f = v->sprite;
+    f.have = true;
+    f.on = s.on, f.dim = s.dim, f.bounce = s.bounce, f.placed = s.placed;
+    f.arrange = s.arrange, f.onion = s.onion, f.fps = s.fps;
+    f.col = s.col, f.row = s.row, f.from = s.from, f.to = s.to;
+    f.num = s.num, f.den = s.den, f.ox = s.ox, f.oy = s.oy;
+    for (int i = 0; i < 9; i++) {
+        f.chosen_col[i] = s.chosen_col[i];
+        f.chosen_row[i] = s.chosen_row[i];
+    }
 }
 
 void from_file_view(const FileView& v, PageView* p)
@@ -518,6 +532,18 @@ void from_file_view(const FileView& v, PageView* p)
     p->mag_cx = v.mag_cx;
     p->mag_cy = v.mag_cy;
     p->placed = v.placed;
+    const FileSprite& f = v.sprite;
+    if (!f.have)
+        return;
+    SpriteView& s = p->sprite;
+    s.on = f.on, s.dim = f.dim, s.bounce = f.bounce, s.placed = f.placed;
+    s.arrange = f.arrange, s.onion = f.onion, s.fps = f.fps;
+    s.col = f.col, s.row = f.row, s.from = f.from, s.to = f.to;
+    s.num = f.num, s.den = f.den, s.ox = f.ox, s.oy = f.oy;
+    for (int i = 0; i < 9; i++) {
+        s.chosen_col[i] = f.chosen_col[i];
+        s.chosen_row[i] = f.chosen_row[i];
+    }
 }
 
 XmString xms(const char* s)
@@ -537,8 +563,12 @@ App::App(Widget top, ViewColors& vc, const Options& o)
       text_text_(0), text_fonts_(0), font_(-1), own_clip_(false), paste_new_(false),
       a_clipboard_(0), a_targets_(0), a_png_(0), move_pic_(0), move_step_(0), move_dx_(0),
       move_dy_(0), new_w_(0), new_h_(0), new_rgb_(0), new_clear_(0), ix_dialog_(0), ix_quant_(0), ix_n_(0), pending_(P_NONE), mapped_(false),
-      cycling_(false), cycle_t0_(0), cycle_timer_(0)
+      cycling_(false), cycle_t0_(0), cycle_timer_(0), fx_(0), nmenus_(0)
 {
+    grid_dialog_ = import_dialog_ = export_dialog_ = 0;
+    for (int i = 0; i < 6; i++)
+        grid_f_[i] = 0;
+    sprite_after_grid_ = false;
     grid_.w = grid_.h = 8;
     st_.pixel_perfect = true;
     st_.fg.index = 15;
@@ -550,7 +580,17 @@ App::App(Widget top, ViewColors& vc, const Options& o)
     XtVaSetValues(canvas_->widget(), XmNtopAttachment, XmATTACH_FORM, XmNbottomAttachment,
                   XmATTACH_FORM, XmNleftAttachment, XmATTACH_FORM, XmNrightAttachment,
                   XmATTACH_FORM, (char*)0);
-    ui_view_ = new Ui(top_, vc_, this, k_menus, k_nmenus, k_tool_buttons, k_ntool_buttons);
+    /* The menus, with the Effects menu (its external effects found now)
+     * before Prefs. */
+    fx_init(opt_.effects_dir);
+    for (int i = 0; i < k_nmenus; i++) {
+        if (i == k_nmenus - 1) {
+            UiMenu fx = { "Effects", 'f', fx_menu() };
+            menus_[nmenus_++] = fx;
+        }
+        menus_[nmenus_++] = k_menus[i];
+    }
+    ui_view_ = new Ui(top_, vc_, this, menus_, nmenus_, k_tool_buttons, k_ntool_buttons);
     ui_view_->set_scheme(opt_.scheme);
     ui_view_->set_left(opt_.toolbox_left);
     int px = opt_.ui_pixel;
@@ -572,6 +612,7 @@ App::App(Widget top, ViewColors& vc, const Options& o)
 
 App::~App()
 {
+    fx_free();
     for (int i = 0; i < docs_.size(); i++)
         delete docs_[i];
     canvas_->set_overlay(0);
@@ -720,11 +761,15 @@ bool App::open_file(const char* path, char* err, size_t errlen)
         ti::Picture tp;
         ti::Info info;
         bool ok = ti::decode_picture(data, len, &tp, &info, err, errlen);
+        char grid[100];
+        bool has_grid = ok && png_text(data, len, "ttrp:grid", grid, sizeof(grid));
         free(data);
         if (!ok || !d->main.pic.load(tp, info, err, errlen)) {
             delete d;
             return false;
         }
+        if (has_grid)
+            d->main.pic.grid.parse(grid);
     }
     d->path = path;
     /* A blank picture nobody painted on gives way. */
@@ -766,10 +811,12 @@ void App::page_changed()
         memcpy(st_.bg.rgba, p.colors.pal.c[st_.bg.index & 255], 4);
     }
     view_colors();
-    ui_view_->set_picture(&p);
+    ui_view_->set_picture(&p, &pg.view.sprite);
+    canvas_->set_highlight(-1);
     canvas_->set_page(&p, &pg.view);
     canvas_->set_magnifier(canvas_->magnifier(), pg.view.mag_cx, pg.view.mag_cy);
-    canvas_->set_grid(grid_shown_ ? &grid_ : 0);
+    canvas_->set_grid(grid_shown_ ? shown_grid() : 0);
+    update_clip();
     st_.selection = pg.has_sel ? &pg.sel : 0;
     canvas_->set_selection(st_.selection);
     update_brush();
@@ -921,7 +968,7 @@ void App::update_status()
     where[0] = 0;
     if (canvas_->pointer_in()) {
         int x = canvas_->pointer_x(), y = canvas_->pointer_y();
-        if (x >= 0 && y >= 0 && x < p.width() && y < p.height()) {
+        if (canvas_->source(x, y, &x, &y)) {
             unsigned char px[4];
             p.composite_pixel(x, y, px);
             if (p.mode() == MODE_INDEXED) {
@@ -937,12 +984,18 @@ void App::update_status()
             sprintf(where, "%d,%d", x, y);
         }
     }
-    char zoom[20], sel[40];
+    char zoom[20], sel[80];
     canvas_->geom(VIEW_MAIN).zoom_name(zoom);
     sel[0] = 0;
     if (d->page().has_sel && !d->page().sel.bounds().empty()) {
         Rect b = d->page().sel.bounds();
         sprintf(sel, "  sel %dx%d", b.w, b.h);
+    }
+    if (p.grid.on()) {
+        const SpriteView& s = d->page().view.sprite;
+        char c[40];
+        sprintf(c, "  %dx%d cell %d,%d", p.grid.w, p.grid.h, s.col, s.row);
+        strcat(sel, c);
     }
     snprintf(buf, sizeof(buf), "%-28s  %s  %s  %s  layer %d/%d  %dx%d %s%s%s%s%s", where,
              tool_name(tools_.tool()), draw_mode_name(st_.mode), zoom, p.current() + 1,
@@ -992,6 +1045,19 @@ bool App::ui_checked(int c)
         return ui_view_->layers_shown();
     if (c == C_LAYER_HIDE)
         return !d->page().pic.cur()->visible;
+    const SpriteView& sv = d->page().view.sprite;
+    if (c == C_SPRITE)
+        return canvas_->sprite();
+    if (c == C_DIM)
+        return sv.dim;
+    if (c >= C_ARRANGE && c < C_ARRANGE + ARR_COUNT)
+        return sv.arrange == c - C_ARRANGE;
+    if (c >= C_ONION && c < C_ONION + 4)
+        return sv.onion == c - C_ONION;
+    if (c == C_SHEET)
+        return ui_view_->pane_shown(PANE_SHEET);
+    if (c == C_PREVIEW)
+        return ui_view_->pane_shown(PANE_PREVIEW);
     if (c >= C_SCHEME && c <= C_SCHEME_END)
         return ui_view_->scheme() == c - C_SCHEME;
     if (c >= C_TOOL && c < C_TOOL + T_COUNT)
@@ -1024,6 +1090,9 @@ bool App::ui_enabled(int c)
         return p.mode() == MODE_INDEXED;
     if (c == C_TO_INDEXED)
         return p.mode() == MODE_RGB;
+    bool fx_on;
+    if (fx_enabled(c, &fx_on))
+        return fx_on;
     int cur = p.current(), n = p.nlayers();
     switch (c) {
     case C_LAYER_DEL:
@@ -1034,6 +1103,13 @@ bool App::ui_enabled(int c)
     case C_LAYER_RAISE:
     case C_LAYER_UP: return cur + 1 < n;
     case C_LAYER_FROM_SEL: return docs_[doc_]->page().has_sel;
+    case C_CELL_PREV:
+    case C_CELL_NEXT:
+    case C_CELL_LEFT:
+    case C_CELL_RIGHT:
+    case C_CELL_UP:
+    case C_CELL_DOWN:
+    case C_CELLS_EXPORT: return p.grid.on();
     default: return true;
     }
 }
@@ -1044,7 +1120,7 @@ const char* App::ui_label(int c)
         return undo_label_;
     if (c == C_REDO && redo_label_[0])
         return redo_label_;
-    return 0;
+    return fx_label(c);
 }
 
 void App::ui_command(int c)
@@ -1276,6 +1352,7 @@ void App::undo_redo(bool redo)
     } else {
         canvas_->damage(r);
     }
+    ui_view_->sheet_changed();
     canvas_->flush();
     message(name);
     update_title();
@@ -1363,6 +1440,7 @@ void App::layer_done(const char* what)
     d->blank = false;
     canvas_->redraw();
     canvas_->flush();
+    ui_view_->sheet_changed();
     char m[120];
     snprintf(m, sizeof(m), "%s: layer %d of %d, %s", what, p.current() + 1, p.nlayers(),
              p.cur()->name);
@@ -1605,6 +1683,13 @@ bool App::save(const char* path)
     ti::EncodeOptions eo;
     eo.aspect_x = d->main.pic.aspect_x;
     eo.aspect_y = d->main.pic.aspect_y;
+    /* The sprite grid survives a PNG round trip (section 6.1). */
+    char grid[100];
+    const char* text[3] = { "ttrp:grid", grid, 0 };
+    if (d->main.pic.grid.on()) {
+        d->main.pic.grid.format(grid);
+        eo.text = text;
+    }
     unsigned char* data = 0;
     size_t len = 0;
     if (!ti::encode(f, tp, eo, &data, &len, err, sizeof(err))) {
@@ -1731,6 +1816,14 @@ void App::file_chosen(Widget dialog, const char* path)
     }
     if (dialog == font_dialog_) {
         font_file(path);
+        return;
+    }
+    if (dialog == import_dialog_) {
+        import_cells(path);
+        return;
+    }
+    if (dialog == export_dialog_) {
+        export_cells(path);
         return;
     }
     if (dialog == file_dialog_) {
@@ -2109,6 +2202,7 @@ void App::prompt_ok(const char* text)
         layer_done("Rename layer");
         break;
     }
+    case PK_COMMAND: fx_filter(text); break;
     default:
         break;
     }
@@ -2166,10 +2260,28 @@ void App::key(XEvent* ev)
 
 void App::snap(int* x, int* y) const
 {
-    if (!snap_ || grid_.w <= 0 || grid_.h <= 0)
+    const Grid& g = *shown_grid();
+    if (!snap_ || g.w <= 0 || g.h <= 0)
         return;
-    *x = grid_.x + floor_div(*x - grid_.x + grid_.w / 2, grid_.w) * grid_.w;
-    *y = grid_.y + floor_div(*y - grid_.y + grid_.h / 2, grid_.h) * grid_.h;
+    /* To the cells' corners (the gaps' far side too). */
+    int sx = g.w + g.gap_x, sy = g.h + g.gap_y;
+    int bx = g.x + floor_div(*x - g.x + sx / 2, sx) * sx;
+    int by = g.y + floor_div(*y - g.y + sy / 2, sy) * sy;
+    if (g.gap_x && abs(*x - (bx - g.gap_x)) < abs(*x - bx))
+        bx -= g.gap_x;
+    if (g.gap_y && abs(*y - (by - g.gap_y)) < abs(*y - by))
+        by -= g.gap_y;
+    *x = bx;
+    *y = by;
+}
+
+/* The grid snap and the grid lines use: the picture's sprite grid, else
+ * 8 x 8. */
+const Grid* App::shown_grid() const
+{
+    if (doc_ >= 0 && docs_[doc_]->page().pic.grid.on())
+        return &docs_[doc_]->page().pic.grid;
+    return &grid_;
 }
 
 /* A window point as a tool's picture point: through the view the drag
@@ -2245,6 +2357,11 @@ void App::handle_input(XEvent* ev)
 {
     if (doc_ < 0)
         return;
+    if (fx_busy() && ev->type != KeyPress && ev->type != KeyRelease) {
+        if (ev->type == ButtonPress)
+            message("An effect is running: Esc stops it");
+        return;
+    }
     /* Where only the latest position counts, the motion queued after
      * this one replaces it (only what is next: a release stays after). */
     XEvent latest;
@@ -2305,6 +2422,8 @@ void App::handle_input(XEvent* ev)
             break;
         if (!tools_.busy())
             press_view_ = v;
+        if (!tools_.busy() && choose_slot(wx, wy, v))
+            break;
         const ViewGeom& g = canvas_->geom(press_view_);
         int near = g.den * 4 / g.num;
         tools_.set_near(near);
@@ -2391,8 +2510,11 @@ Picture* App::tools_picture()
 const PaintState& App::tools_state()
 {
     Picture& p = docs_[doc_]->page().pic;
-    st_.sym.cx2 = p.width();
-    st_.sym.cy2 = p.height();
+    /* Mirrors through the middle of the picture, or of the cell in the
+     * sprite view. */
+    const Rect& c = st_.clip;
+    st_.sym.cx2 = c.empty() ? p.width() : 2 * c.x + c.w;
+    st_.sym.cy2 = c.empty() ? p.height() : 2 * c.y + c.h;
     st_.seed = st_.seed * 1103515245UL + 12345UL;
     return st_;
 }
@@ -2407,6 +2529,7 @@ void App::tools_changed()
     Doc* d = docs_[doc_];
     d->changes++;
     d->blank = false;
+    ui_view_->sheet_changed();
     update_title();
     update_menus();
 }
@@ -2419,7 +2542,7 @@ void App::tools_marquee(const Rect& r)
 void App::tools_picked(int x, int y, int button)
 {
     Picture& p = docs_[doc_]->page().pic;
-    if (x >= 0 && y >= 0 && x < p.width() && y < p.height()) {
+    if (canvas_->source(x, y, &x, &y)) {
         unsigned char px[4];
         p.composite_pixel(x, y, px);
         if (p.mode() == MODE_INDEXED && px[1])
@@ -2529,12 +2652,84 @@ void App::swatch_swap()
 
 /* ---- commands ---------------------------------------------------------- */
 
+/* The Sprite menu's commands and the cell keys; false if c is not one. */
+bool App::sprite_command(int c)
+{
+    SpriteView& s = docs_[doc_]->page().view.sprite;
+    if (c >= C_ARRANGE && c < C_ARRANGE + ARR_COUNT) {
+        set_arrange(c - C_ARRANGE);
+        return true;
+    }
+    if (c >= C_ONION && c < C_ONION + 4) {
+        s.onion = c - C_ONION;
+        canvas_->sprite_changed();
+        if (s.onion && !canvas_->sprite())
+            message("The onion skin shows in the sprite view (Ctrl+T)");
+        update_menus();
+        return true;
+    }
+    switch (c) {
+    case C_SPRITE: set_sprite(!s.on || !canvas_->sprite()); break;
+    case C_SPRITE_GRID: grid_dialog(); break;
+    case C_DIM:
+        s.dim = !s.dim;
+        canvas_->sprite_changed();
+        update_menus();
+        break;
+    case C_CELL_PREV: step_cell(0, 0, -1); break;
+    case C_CELL_NEXT: step_cell(0, 0, 1); break;
+    case C_CELL_LEFT: step_cell(-1, 0, 0); break;
+    case C_CELL_RIGHT: step_cell(1, 0, 0); break;
+    case C_CELL_UP: step_cell(0, -1, 0); break;
+    case C_CELL_DOWN: step_cell(0, 1, 0); break;
+    case C_SHEET: sprite_pane(PANE_SHEET, !ui_view_->pane_shown(PANE_SHEET)); break;
+    case C_PREVIEW: sprite_pane(PANE_PREVIEW, !ui_view_->pane_shown(PANE_PREVIEW)); break;
+    case C_CELLS_IMPORT:
+        file_dialog(&import_dialog_, "importCells", "ttrp: Import Cells (the first file)", 0);
+        break;
+    case C_CELLS_EXPORT:
+        if (!docs_[doc_]->page().pic.grid.on()) {
+            message("Set the grid first: Sprite > Grid...");
+            break;
+        }
+        file_dialog(&export_dialog_, "exportCells", "ttrp: Export Cells (name_000.png ...)", 0);
+        break;
+    default: return false;
+    }
+    return true;
+}
+
 void App::command(int c)
 {
     if (doc_ < 0)
         return;
+    if (fx_busy()) {
+        /* An external effect is at work on the picture. */
+        if (c == C_ESC) {
+            fx_stop();
+            message("Stopped");
+        } else {
+            message("An effect is running: Esc stops it");
+        }
+        return;
+    }
     Doc* d = docs_[doc_];
     Picture& p = d->page().pic;
+    if (c == C_FX_COMMAND) {
+        settle();
+        prompt(PK_COMMAND, "ttrp: Filter Through Command",
+               "A /bin/sh command line. The selection (else the sprite's cell,\n"
+               "else the layer) goes to its standard input as PAM, and it\n"
+               "writes the result in any format ttrp reads. For example:\n"
+               "    magick pam:- -charcoal 1 pam:-",
+               fx_last_command());
+        return;
+    }
+    if (fx_command(c)) {
+        canvas_->flush();
+        update_status();
+        return;
+    }
     if (c == C_TOOL + T_CUT && d->page().has_sel) {
         /* b with a selection: the brush is the selection, at once. */
         cut_selection_brush();
@@ -2554,6 +2749,11 @@ void App::command(int c)
     }
     if (c >= C_SYM_KIND && c < C_SYM_KIND + 8) {
         symmetry(c - C_SYM_KIND);
+        return;
+    }
+    if (sprite_command(c)) {
+        canvas_->flush();
+        update_status();
         return;
     }
     if (c >= C_SCHEME && c <= C_SCHEME_END) {
@@ -2688,23 +2888,30 @@ void App::command(int c)
         } else if (c == C_MAG_CENTRE) {
             break;
         }
-        if (c == C_MAG_CENTRE && canvas_->magnifier())
+        if (c == C_MAG_CENTRE && canvas_->magnifier()) {
             canvas_->mag_centre(cx, cy);
-        else
+        } else {
             canvas_->set_magnifier(on, cx, cy);
+            /* In the sprite view: the cell, all of it (section 6.3). */
+            if (on && c == C_MAG)
+                canvas_->fit_magnifier();
+        }
         update_menus();
         break;
     }
     case C_MAG_IN: canvas_->mag_zoom(1); break;
     case C_MAG_OUT: canvas_->mag_zoom(-1); break;
-    case C_GRID_SNAP:
+    case C_GRID_SNAP: {
         snap_ = !snap_;
-        message(snap_ ? "Snap to the 8x8 grid" : "Grid snap off");
+        char m[80];
+        sprintf(m, "Snap to the %dx%d grid", shown_grid()->w, shown_grid()->h);
+        message(snap_ ? m : "Grid snap off");
         update_menus();
         break;
+    }
     case C_GRID_SHOW:
         grid_shown_ = !grid_shown_;
-        canvas_->set_grid(grid_shown_ ? &grid_ : 0);
+        canvas_->set_grid(grid_shown_ ? shown_grid() : 0);
         canvas_->redraw();
         update_menus();
         break;
@@ -2755,7 +2962,10 @@ void App::command(int c)
     case C_PICK: set_tool(T_PICK); break;
     case C_ESC:
         /* The shape being drawn, else the selection, else the cut brush. */
-        if (!tools_.cancel()) {
+        if (canvas_->highlight() >= 0) {
+            canvas_->set_highlight(-1);
+            message("");
+        } else if (!tools_.cancel()) {
             if (d->page().has_sel) {
                 select_op(SO_NONE);
             } else if (use_cut_) {
@@ -2826,10 +3036,7 @@ void App::command(int c)
         }
         file_dialog(&brush_save_, "saveBrush", "ttrp: Save Brush", 0);
         break;
-    case C_CELL_PREV:
-    case C_CELL_NEXT:
-        message("Sprite mode comes with milestone 7");
-        break;
+
     case C_PAN_LEFT:
     case C_PAN_RIGHT:
     case C_PAN_UP:

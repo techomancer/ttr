@@ -137,6 +137,8 @@ void Painter::write(int x, int y, const unsigned char* px, int strength, bool re
 {
     if (x < 0 || y < 0 || x >= pic_.width() || y >= pic_.height() || layer_->locked)
         return;
+    if (!st_.clip.empty() && !st_.clip.contains(x, y))
+        return;
     int s = strength;
     if (st_.selection && !any) {
         int m = st_.selection->at(x, y);
@@ -240,6 +242,17 @@ int Painter::copies(int x, int y, Copy* out, int max) const
             for (int tx = x0; tx < pic_.width() + bw; tx += s.tile_w)
                 if (tx + bw > 0 && ty + bh > 0)
                     TTRP_ADD(tx, ty, false, false);
+    }
+    /* Wrapping in a cell: each copy again a cell's width or height away
+     * each way, so what goes past an edge comes back at the other. */
+    if (st_.wrap && !st_.clip.empty()) {
+        int base = n;
+        for (int k = 0; k < base; k++)
+            for (int j = -1; j <= 1; j++)
+                for (int i = -1; i <= 1; i++)
+                    if (i || j)
+                        TTRP_ADD(out[k].x + i * st_.clip.w, out[k].y + j * st_.clip.h, out[k].fx,
+                                 out[k].fy);
     }
 #undef TTRP_ADD
     return n;
@@ -738,6 +751,36 @@ void Painter::fill_mask(const Mask& m)
     Step step(pic_, "Fill");
     Rect b = m.bounds();
     b.clip(pic_.bounds());
+    if (st_.wrap && !st_.clip.empty() && !b.empty()) {
+        /* What lies past the cell's edges comes back in it. */
+        const Rect& c = st_.clip;
+        Rect in = b;
+        in.clip(c);
+        if (in.x != b.x || in.y != b.y || in.w != b.w || in.h != b.h) {
+            Mask w;
+            if (!w.create(pic_.width(), pic_.height()))
+                return;
+            for (int y = b.y; y < b.y + b.h; y++)
+                for (int x = b.x; x < b.x + b.w; x++) {
+                    int v = m.at(x, y);
+                    if (!v)
+                        continue;
+                    int wx = c.x + ((x - c.x) % c.w + c.w) % c.w;
+                    int wy = c.y + ((y - c.y) % c.h + c.h) % c.h;
+                    if (v > w.at(wx, wy))
+                        w.set(wx, wy, (unsigned char)v);
+                }
+            PaintState ps = st_;
+            ps.wrap = false;
+            Painter p(pic_, ps, right_);
+            p.fill_mask(w);
+            dirty_.unite(p.dirty());
+            damage_.unite(p.take_damage());
+            return;
+        }
+    }
+    if (!st_.clip.empty())
+        b.clip(st_.clip);
     if (b.empty())
         return;
     const FillSettings& fs = st_.fill;
@@ -878,7 +921,19 @@ void Painter::flood(int x, int y)
     Mask m;
     if (!m.create(pic_.width(), pic_.height()))
         return;
-    mask_similar(&m, pic_, st_.fill.from_shown ? 0 : layer_, x, y, st_.fill.tolerance, true);
+    const Rect& c = st_.clip;
+    if (!c.empty()) {
+        /* In the sprite view: in the cell, where a point past its edge is
+         * the cell's pixel there when it wraps. */
+        if (st_.wrap) {
+            x = c.x + ((x - c.x) % c.w + c.w) % c.w;
+            y = c.y + ((y - c.y) % c.h + c.h) % c.h;
+        } else if (!c.contains(x, y)) {
+            return;
+        }
+    }
+    mask_similar(&m, pic_, st_.fill.from_shown ? 0 : layer_, x, y, st_.fill.tolerance, true,
+                 c.empty() ? 0 : &c);
     fill_mask(m);
 }
 

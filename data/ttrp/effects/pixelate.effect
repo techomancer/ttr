@@ -1,0 +1,6 @@
+# Big pixels: scaled down and back up to the region's size (TTRP_WIDTH
+# and TTRP_HEIGHT), by ImageMagick.
+name: Pixelate (ImageMagick)
+command: magick pam:- -sample $PERCENT% -sample "${TTRP_WIDTH}x${TTRP_HEIGHT}!" pam:-
+needs: magick
+param: PERCENT int 5 90 25 Size (%)

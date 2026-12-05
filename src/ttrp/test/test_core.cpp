@@ -12,6 +12,8 @@
  * 'show' and 'showsel' print them the same way, to write a test from.
  */
 #include "../brush.h"
+#include "../effect.h"
+#include "../extfx.h"
 #include "../mask.h"
 #include "../paint.h"
 #include "../picture.h"
@@ -222,6 +224,77 @@ static bool on(const char* a)
 }
 
 /* One command; false on an error (reported). */
+static bool same_word(const char* a, const char* b)
+{
+    for (; *a && *b; a++, b++) {
+        int ca = *a >= 'A' && *a <= 'Z' ? *a - 'A' + 'a' : *a;
+        int cb = *b >= 'A' && *b <= 'Z' ? *b - 'A' + 'a' : *b;
+        if (ca != cb)
+            return false;
+    }
+    return !*a && !*b;
+}
+
+/* effect NAME [param=value ...] [dither=none|ordered|fs]: a colour is
+ * fg, bg or clear; a choice its word or number. */
+static bool run_effect(Script& s, const Words& w)
+{
+    const Effect* e = fx_find(w.str(1));
+    if (!e) {
+        fail(s, "unknown effect");
+        return false;
+    }
+    FxValues v;
+    fx_defaults(*e, &v);
+    int dither = ti::DITHER_NONE;
+    for (int i = 2; i < w.n; i++) {
+        char key[64];
+        const char* eq = strchr(w.w[i], '=');
+        if (!eq || eq - w.w[i] >= 63) {
+            fail(s, "param=value");
+            return false;
+        }
+        sprintf(key, "%.*s", (int)(eq - w.w[i]), w.w[i]);
+        const char* val = eq + 1;
+        if (strcmp(key, "dither") == 0) {
+            dither = strcmp(val, "fs") == 0        ? ti::DITHER_FS
+                     : strcmp(val, "ordered") == 0 ? ti::DITHER_ORDERED
+                                                   : ti::DITHER_NONE;
+            continue;
+        }
+        int k;
+        for (k = 0; k < e->nparams(); k++)
+            if (same_word(e->param(k)->name, key))
+                break;
+        if (k == e->nparams()) {
+            fail(s, "unknown parameter");
+            return false;
+        }
+        const FxParam* fp = e->param(k);
+        if (fp->kind == FXP_COLOUR)
+            v.v[k] = strcmp(val, "bg") == 0 ? FXC_BG : strcmp(val, "clear") == 0 ? FXC_CLEAR
+                                                                                 : FXC_FG;
+        else if (fp->kind == FXP_CHOICE && !(val[0] >= '0' && val[0] <= '9')) {
+            int n = fx_nchoices(fp->choices);
+            for (int j = 0; j < n; j++) {
+                char b[64];
+                fx_choice(fp->choices, j, b, sizeof(b));
+                if (same_word(b, val))
+                    v.v[k] = j;
+            }
+        } else
+            v.v[k] = atof(val);
+    }
+    Rect dirty;
+    char err[200];
+    if (!fx_apply(s.pic, *e, v, s.st, s.have_sel ? &s.sel : 0, dither, &dirty, err,
+                  sizeof(err))) {
+        fail(s, err);
+        return false;
+    }
+    return true;
+}
+
 static bool run_line(Script& s, const Words& w)
 {
     const char* c = w.w[0];
@@ -516,6 +589,12 @@ static bool run_line(Script& s, const Words& w)
             }
         }
         p.undo.end();
+    } else if (strcmp(c, "clip") == 0) {
+        s.st.clip = strcmp(w.str(1), "none") == 0
+                        ? Rect()
+                        : Rect(w.num(1), w.num(2), w.num(3), w.num(4));
+    } else if (strcmp(c, "effect") == 0) {
+        return run_effect(s, w);
     } else if (strcmp(c, "undo") == 0) {
         bool all;
         p.undo.undo(&all);
@@ -1012,6 +1091,12 @@ static void test_ttrp_file()
     d[0] = d[1] = d[2] = d[3] = 255;
     FileView v;
     v.num = 4, v.ox = -12, v.oy = 7, v.placed = true;
+    v.sprite.have = v.sprite.on = v.sprite.bounce = true;
+    v.sprite.dim = false;
+    v.sprite.arrange = 2, v.sprite.onion = 3, v.sprite.fps = 12;
+    v.sprite.col = 2, v.sprite.row = 5, v.sprite.from = 1, v.sprite.to = -1;
+    v.sprite.num = 1, v.sprite.den = 2, v.sprite.ox = -40, v.sprite.oy = 9;
+    v.sprite.chosen_col[0] = 3, v.sprite.chosen_row[0] = 4;
     unsigned char* data = 0;
     size_t len = 0;
     char err[200];
@@ -1033,6 +1118,12 @@ static void test_ttrp_file()
     CHECK(q.grid.w == 16 && q.grid.h == 8 && q.grid.gap_x == 1);
     CHECK(q.aspect_x == 5 && q.aspect_y == 6);
     CHECK(qv.have && qv.num == 4 && qv.ox == -12 && qv.oy == 7 && qv.placed);
+    const FileSprite& qp = qv.sprite;
+    CHECK(qp.have && qp.on && qp.bounce && !qp.dim && !qp.placed);
+    CHECK(qp.arrange == 2 && qp.onion == 3 && qp.fps == 12);
+    CHECK(qp.col == 2 && qp.row == 5 && qp.from == 1 && qp.to == -1);
+    CHECK(qp.num == 1 && qp.den == 2 && qp.ox == -40 && qp.oy == 9);
+    CHECK(qp.chosen_col[0] == 3 && qp.chosen_row[0] == 4 && qp.chosen_col[1] == -1);
     CHECK(has && qs.nlayers() == 1 && qs.layer(0)->at(3, 3)[0] == 255 && !qsv.have);
     /* Damaged: cut short anywhere, it fails or loads, but never reads
      * past the end. */
@@ -1052,6 +1143,59 @@ static void test_ttrp_file()
     CHECK(load_ttrp(data, len, &iq, 0, &qs, 0, &has, err, sizeof(err)));
     CHECK(!has && iq.mode() == MODE_INDEXED && iq.layer(0)->at(4, 4)[0] == 33);
     free(data);
+}
+
+/* The sprite view's painting: only in the cell, and with wrap what goes
+ * past an edge comes back at the other; floods stay in the cell. Grid
+ * cells and their text form. */
+static void test_sprite_paint()
+{
+    Picture p;
+    CHECK(p.create(32, 16, MODE_INDEXED));
+    Grid g;
+    g.w = 8, g.h = 8, g.x = 0, g.y = 0, g.gap_x = 2;
+    CHECK(g.cols(32) == 3 && g.rows(16) == 2 && g.cols(7) == 0);
+    CHECK(g.cell(1, 1).x == 10 && g.cell(1, 1).y == 8);
+    char buf[80];
+    g.format(buf);
+    CHECK(!strcmp(buf, "8x8+0+0 gap 2x0"));
+    Grid h;
+    CHECK(h.parse(buf) && h.w == 8 && h.gap_x == 2 && !h.parse("8x8") && !h.parse("0x8+0+0 gap 0x0"));
+    PaintState st;
+    Brush b;
+    CHECK(b.builtin(SHAPE_SQUARE, 3, MODE_INDEXED));  /* 3 x 3, handle in the middle */
+    st.brush = &b;
+    st.fg.index = 9;
+    st.clip = g.cell(1, 0);                            /* 10..17 */
+    {
+        Painter pt(p, st, false);
+        pt.dab(17, 3);                                 /* its right edge */
+    }
+    CHECK(p.layer(0)->at(17, 3)[1] && p.layer(0)->at(16, 3)[1]);
+    CHECK(!p.layer(0)->at(18, 3)[1] && !p.layer(0)->at(10, 3)[1]);
+    st.wrap = true;
+    {
+        Painter pt(p, st, false);
+        pt.dab(17, 6);                                 /* comes back at the left edge */
+    }
+    CHECK(p.layer(0)->at(10, 6)[1] && !p.layer(0)->at(11, 6)[1] && !p.layer(0)->at(18, 6)[1]);
+    {
+        Painter pt(p, st, false);
+        pt.dab(25, 1);                                 /* in the slot to the right: at 17 */
+    }
+    CHECK(p.layer(0)->at(17, 1)[1] && p.layer(0)->at(16, 1)[1] && !p.layer(0)->at(15, 1)[1]);
+    CHECK(!p.layer(0)->at(25, 1)[1]);
+    /* A flood from a point past the cell fills the cell's pixel there,
+     * and stays in the cell. */
+    Picture f;
+    CHECK(f.create(32, 16, MODE_INDEXED));
+    st.fg.index = 4;
+    {
+        Painter pt(f, st, false);
+        pt.flood(2, 2);                                /* wraps to 10 + 2 */
+    }
+    CHECK(f.layer(0)->at(12, 2)[0] == 4 && f.layer(0)->at(17, 7)[0] == 4);
+    CHECK(!f.layer(0)->at(9, 2)[1] && !f.layer(0)->at(18, 2)[1] && !f.layer(0)->at(12, 9)[1]);
 }
 
 /* A clear colour erases: in an indexed picture to clear, in RGB by the
@@ -1113,10 +1257,200 @@ static void test_erase()
     CHECK(r.layer(0)->at(1, 0)[3] == 255);
 }
 
+/* A progress that stops at a point, and checks the bar only goes on. */
+class StopAt : public FxProgress {
+public:
+    explicit StopAt(double at) : at_(at), last(-1), calls(0), backwards(false) {}
+    bool step(double done)
+    {
+        calls++;
+        if (done < last)
+            backwards = true;
+        last = done;
+        return done < at_;
+    }
+    double at_, last;
+    int calls;
+    bool backwards;
+};
+
+/* Effects in RGB pictures, and external effects' files and pictures. */
+static void test_effects()
+{
+    Picture p;
+    CHECK(p.create(9, 9, MODE_RGB));
+    PaintState st;
+    st.fg.index = -1;
+    st.fg.rgba[0] = 200, st.fg.rgba[1] = 40, st.fg.rgba[2] = 10, st.fg.rgba[3] = 255;
+    {
+        p.undo.begin("dot");
+        unsigned char* d = p.cur()->put(4, 4, &p.undo);
+        memcpy(d, st.fg.rgba, 4);
+        p.undo.end();
+    }
+    /* Blur spreads the dot, its colour kept, its alpha shared out. */
+    const Effect* blur = fx_find("blur");
+    CHECK(blur != 0);
+    FxValues v;
+    fx_defaults(*blur, &v);
+    Rect dirty;
+    char err[200];
+    CHECK(fx_apply(p, *blur, v, st, 0, 0, &dirty, err, sizeof(err)));
+    const unsigned char* c = p.cur()->at(4, 4);
+    const unsigned char* n = p.cur()->at(5, 4);
+    CHECK(c[3] > 0 && c[3] < 255 && n[3] > 0 && n[3] <= c[3]);
+    CHECK(c[0] == 200 && c[1] == 40 && c[2] == 10);
+    CHECK(p.cur()->at(0, 0)[3] == 0);
+    CHECK(!dirty.empty());
+    bool all;
+    p.undo.undo(&all);
+    CHECK(p.cur()->at(5, 4)[3] == 0 && p.cur()->at(4, 4)[3] == 255);
+
+    /* A soft selection blends: half selected, half inverted. */
+    Mask m;
+    m.create(9, 9);
+    m.set(4, 4, 128);
+    const Effect* inv = fx_find("invert");
+    CHECK(fx_apply(p, *inv, v, st, &m, 0, &dirty, err, sizeof(err)));
+    c = p.cur()->at(4, 4);
+    CHECK(c[0] == 127 || c[0] == 128);
+    p.undo.undo(&all);
+
+    /* Hue, saturation, lightness: a turn of 360 is no change; HSL there
+     * and back keeps colours. */
+    int r, g, b;
+    double h, s2, l;
+    rgb_to_hsl(200, 40, 10, &h, &s2, &l);
+    hsl_to_rgb(h + 360, s2, l, &r, &g, &b);
+    CHECK(r == 200 && g == 40 && b == 10);
+
+    /* Long effects say how far they are, and stop when told: nothing
+     * changed, no undo step. */
+    {
+        Picture big;
+        CHECK(big.create(64, 64, MODE_INDEXED));
+        Mask none;
+        const char* const names[] = { "blur", "rotsprite", "scale2x", "outline", "invert" };
+        for (int i = 0; i < 5; i++) {
+            const Effect* fx = fx_find(names[i]);
+            FxValues fv;
+            fx_defaults(*fx, &fv);
+            StopAt go(2), stop(0.3);
+            CHECK(fx_apply(big, *fx, fv, st, 0, 0, &dirty, err, sizeof(err), &go));
+            CHECK(go.calls > 0 && !go.backwards && go.last <= 1);
+            int steps = big.undo.steps();
+            CHECK(!fx_apply(big, *fx, fv, st, 0, 0, &dirty, err, sizeof(err), &stop));
+            CHECK(strcmp(err, "Stopped") == 0 && big.undo.steps() == steps);
+        }
+    }
+
+    /* Dither to Palette is for RGB pictures only. */
+    Picture q;
+    CHECK(q.create(4, 4, MODE_INDEXED));
+    const Effect* dp = fx_find("dithertopalette");
+    CHECK(dp && dp->rgb_only());
+    CHECK(!fx_apply(q, *dp, v, st, 0, 0, &dirty, err, sizeof(err)));
+    /* A locked layer is refused. */
+    q.cur()->locked = true;
+    CHECK(!fx_apply(q, *inv, v, st, 0, 0, &dirty, err, sizeof(err)));
+    q.cur()->locked = false;
+
+    /* An external effect's run: the input sent and freed, output of
+     * the same size comes back inside the selection only. */
+    {
+        Picture r;
+        CHECK(r.create(4, 1, MODE_RGB));
+        r.undo.begin("fill");
+        for (int x = 0; x < 4; x++) {
+            unsigned char* d = r.cur()->put(x, 0, &r.undo);
+            d[0] = d[1] = d[2] = 10, d[3] = 255;
+        }
+        r.undo.end();
+        Mask sm;
+        sm.create(4, 1);
+        sm.set(1, 0, 255);
+        sm.set(3, 0, 255);
+        FxRun run;
+        CHECK(run.begin(r, &sm, Rect(), 0, true, false, err, sizeof(err)));
+        run.in.free();
+        FxImage o;
+        CHECK(o.alloc(3, 1, 4));
+        memset(o.px, 200, 12);
+        CHECK(run.commit(r, o, false, FXA_TOP_LEFT, 0, "ext", &dirty, err, sizeof(err)));
+        CHECK(r.cur()->at(0, 0)[0] == 10 && r.cur()->at(1, 0)[0] == 200);
+        CHECK(r.cur()->at(2, 0)[0] == 10 && r.cur()->at(3, 0)[0] == 200);
+    }
+
+    /* External effect files. */
+    ExtEffect e;
+    CHECK(e.parse("# a comment\n"
+                  "name: Oil Paint\n"
+                  "command: magick pam:- -paint $RADIUS pam:-\n"
+                  "anchor: centre\n"
+                  "param: RADIUS int 1 10 3 Brush radius\n"
+                  "param: SIGMA number 0 5 1.5 Sigma\n"
+                  "param: SOFT toggle 1\n"
+                  "param: KIND choice box|gauss 1 Kind\n"
+                  "param: INK colour bg Ink\n",
+                  err, sizeof(err)));
+    CHECK(strcmp(e.title, "Oil Paint") == 0 && e.n == 5 && e.anchor() == FXA_CENTRE);
+    CHECK(strcmp(e.param(0)->label, "Brush radius") == 0 && e.param(0)->def == 3);
+    CHECK(strcmp(e.param(2)->label, "SOFT") == 0 && e.param(2)->def == 1);
+    CHECK(e.param(3)->max == 1 && e.param(4)->def == FXC_BG);
+    FxEnv env;
+    fx_defaults(e, &env.values);
+    env.pic_mode = MODE_RGB;
+    env.fg = st.fg;
+    env.bg.rgba[0] = 1, env.bg.rgba[1] = 2, env.bg.rgba[2] = 3, env.bg.rgba[3] = 128;
+    char out[ExtEffect::k_env_max][ExtEffect::k_env_len];
+    int k = e.environment(env, 16, 8, out);
+    CHECK(k == 9);
+    CHECK(strcmp(out[0], "RADIUS=3") == 0 && strcmp(out[1], "SIGMA=1.50") == 0);
+    CHECK(strcmp(out[2], "SOFT=1") == 0 && strcmp(out[3], "KIND=gauss") == 0);
+    CHECK(strcmp(out[4], "INK=#01020380") == 0 && strcmp(out[5], "TTRP_WIDTH=16") == 0);
+    CHECK(strcmp(out[7], "TTRP_FG=#c8280a") == 0);
+    CHECK(!e.parse("name: x\n", err, sizeof(err)));
+    CHECK(!e.parse("name: x\ncommand: y\nparam: PATH int 0 1 0\n", err, sizeof(err)));
+    CHECK(!e.parse("name: x\ncommand: y\nparam: A int 5 1 0\n", err, sizeof(err)));
+    CHECK(!e.parse("name: x\ncommand: y\nparam: A slider 0 1 0\n", err, sizeof(err)));
+    CHECK(!e.parse("name: x\ncommand: y\nwhat: z\n", err, sizeof(err)));
+    CHECK(e.parse("name: x\ncommand: y\nneeds: /nonexistent/prog\n", err, sizeof(err)));
+    CHECK(!e.available);
+    CHECK(ext_have("sh"));
+
+    /* PAM out and back. */
+    FxImage im, back;
+    CHECK(im.alloc(3, 2, 4));
+    for (int i = 0; i < 24; i++)
+        im.px[i] = (unsigned char)(i * 10);
+    unsigned char* pam;
+    size_t len;
+    CHECK(pam_encode(im, &pam, &len));
+    CHECK(ext_decode(pam, len, &back, err, sizeof(err)));
+    CHECK(back.w == 3 && back.h == 2 && memcmp(back.px, im.px, 24) == 0);
+    free(pam);
+    CHECK(!ext_decode((const unsigned char*)"", 0, &back, err, sizeof(err)));
+
+    /* The effects that come with ttrp all read (run from the tree). */
+    const char* dirs[1] = { "data/ttrp/effects" };
+    ttr::Vector<ExtEffect*> found;
+    char errs[1000];
+    ext_scan(dirs, 1, &found, errs, sizeof(errs));
+    CHECK(errs[0] == 0);
+    if (errs[0])
+        printf("%s", errs);
+    for (int i = 1; i < found.size(); i++)
+        CHECK(strcmp(found[i - 1]->title, found[i]->title) <= 0);
+    for (int i = 0; i < found.size(); i++)
+        delete found[i];
+}
+
 int main(int argc, char** argv)
 {
+    test_effects();
     test_ttrp_file();
     test_erase();
+    test_sprite_paint();
     test_cycle();
     test_mode();
     test_undo();

@@ -106,6 +106,27 @@ void put_view(Buf& b, const FileView& v)
     b.u32((unsigned long)v.mag_cy);
     b.u32(v.placed ? 1 : 0);
     b.end(at);
+    const FileSprite& s = v.sprite;
+    if (!s.have)
+        return;
+    at = b.begin("SPRT");
+    b.u8((s.on ? 1 : 0) | (s.dim ? 2 : 0) | (s.bounce ? 4 : 0) | (s.placed ? 8 : 0));
+    b.u8(s.arrange);
+    b.u8(s.onion);
+    b.u8(s.fps);
+    b.u16(s.col);
+    b.u16(s.row);
+    b.u32((unsigned long)s.from);
+    b.u32((unsigned long)s.to);
+    b.u32((unsigned long)s.num);
+    b.u32((unsigned long)s.den);
+    b.u32((unsigned long)s.ox);
+    b.u32((unsigned long)s.oy);
+    for (int i = 0; i < 9; i++) {
+        b.u16(s.chosen_col[i] & 0xffff);
+        b.u16(s.chosen_row[i] & 0xffff);
+    }
+    b.end(at);
 }
 
 bool put_body(Buf& b, const Picture& p, const FileView* view, bool colours, char* err,
@@ -340,6 +361,39 @@ bool read_chunk(Reader& r, const char* id, const unsigned char* p, size_t n, Pic
         v.mag_cy = (int)rds32(p + 24);
         v.placed = rd32(p + 28) != 0;
         v.have = v.num >= 1 && v.den >= 1 && v.num <= 256 && v.den <= 256;
+        return true;
+    }
+    if (!memcmp(id, "SPRT", 4)) {
+        if (n < 32 + 9 * 4 || !r.view)
+            return true;
+        FileSprite& s = r.view->sprite;
+        s.on = (p[0] & 1) != 0;
+        s.dim = (p[0] & 2) != 0;
+        s.bounce = (p[0] & 4) != 0;
+        s.placed = (p[0] & 8) != 0;
+        s.arrange = p[1] < 3 ? p[1] : 0;
+        s.onion = p[2] <= 8 ? p[2] : 0;
+        s.fps = p[3] >= 1 && p[3] <= 60 ? p[3] : 8;
+        s.col = (int)rd16(p + 4);
+        s.row = (int)rd16(p + 6);
+        s.from = (int)rds32(p + 8);
+        s.to = (int)rds32(p + 12);
+        s.num = (int)rds32(p + 16);
+        s.den = (int)rds32(p + 20);
+        s.ox = (int)rds32(p + 24);
+        s.oy = (int)rds32(p + 28);
+        if (s.num < 1 || s.den < 1 || s.num > 256 || s.den > 256)
+            s.num = s.den = 1, s.placed = false;
+        for (int i = 0; i < 9; i++) {
+            int c = (int)rd16(p + 32 + i * 4), w = (int)rd16(p + 34 + i * 4);
+            if (c >= 0x8000)
+                c -= 0x10000;
+            if (w >= 0x8000)
+                w -= 0x10000;
+            s.chosen_col[i] = c >= 0 && w >= 0 ? c : -1;
+            s.chosen_row[i] = c >= 0 && w >= 0 ? w : -1;
+        }
+        s.have = true;
         return true;
     }
     if (!memcmp(id, "LAYR", 4))

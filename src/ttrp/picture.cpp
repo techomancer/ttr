@@ -85,6 +85,39 @@ Rect Grid::cell(int col, int row) const
     return Rect(x + col * (w + gap_x), y + row * (h + gap_y), w, h);
 }
 
+int Grid::cols(int pw) const
+{
+    if (!on() || pw < x + w)
+        return 0;
+    return (pw - x - w) / (w + gap_x) + 1;
+}
+
+int Grid::rows(int ph) const
+{
+    if (!on() || ph < y + h)
+        return 0;
+    return (ph - y - h) / (h + gap_y) + 1;
+}
+
+void Grid::format(char* buf) const
+{
+    sprintf(buf, "%dx%d+%d+%d gap %dx%d", w, h, x, y, gap_x, gap_y);
+}
+
+bool Grid::parse(const char* s)
+{
+    int v[6];
+    if (sscanf(s, "%dx%d+%d+%d gap %dx%d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6)
+        return false;
+    for (int i = 0; i < 6; i++)
+        if (v[i] < 0 || v[i] > 65535)
+            return false;
+    if (v[0] < 1 || v[1] < 1)
+        return false;
+    w = v[0], h = v[1], x = v[2], y = v[3], gap_x = v[4], gap_y = v[5];
+    return true;
+}
+
 void default_colors(Colors* c)
 {
     ti::Palette& p = c->pal;
