@@ -61,12 +61,47 @@ static void test_themes()
     th::List list;
     th::list_themes(&list);
     CHECK(list.count() > 30);
-    CHECK(strcmp(list[0].name, "Classic") == 0);
+    CHECK(strcmp(list[0].name, "System") == 0);
+    CHECK(strcmp(list[1].name, "Classic") == 0);
     CHECK(list.has("Gotham") && list.has("Windows 2000"));
     th::Theme f;
     CHECK(th::find_theme("gotham", &f) && f.dark);
     CHECK(!th::find_theme("No Such Theme", &f));
     CHECK(strcmp(f.name, "Classic") == 0);
+
+    /* System: the scheme the display says (IRIX), else Classic in the
+     * user's resource colours. */
+    th::Color bg = 0x336699;
+    th::set_system("", &bg, 0);
+    CHECK(th::find_theme("", &f) && strcmp(f.name, "System") == 0);
+#if !defined(__sgi)
+    CHECK(f.get(th::ROLE_BACKGROUND) == 0x336699UL);
+    CHECK(f.get(th::ROLE_ACTIVE) == th::Theme::classic().get(th::ROLE_ACTIVE));
+#endif
+    th::set_system("Gotham", 0, 0);
+    th::Theme g2;
+    CHECK(th::find_theme("System", &f) && th::find_theme("Gotham", &g2));
+    CHECK(f.get(th::ROLE_BACKGROUND) == g2.get(th::ROLE_BACKGROUND) && f.dark);
+    th::set_system("", 0, 0);
+
+    /* IRIX's own scheme files: cpp #defines in gamma blocks. */
+    const char* pal = "/tmp/th_test_schemes/Mine/BaseColorPalette";
+    system("mkdir -p /tmp/th_test_schemes/Mine");
+    FILE* pf = fopen(pal, "w");
+    CHECK(pf != 0);
+    if (pf) {
+        fputs("#define SchemeDescription Mine\n#define IsDarkScheme    TRUE\n"
+              "#ifdef GAMMA_1_0\n#define BasicBackground #102030\n#endif\n"
+              "#ifdef GAMMA_1_7\n#define BasicBackground #405060\n#endif\n"
+              "#ifdef GAMMA_2_4\n#define BasicBackground #708090\n#endif\n", pf);
+        fclose(pf);
+        th::Theme m;
+        CHECK(m.load(pal) && m.dark && strcmp(m.name, "Mine") == 0);
+#if !defined(__sgi)
+        CHECK(m.get(th::ROLE_BACKGROUND) == 0x102030UL);
+#endif
+    }
+    system("rm -rf /tmp/th_test_schemes");
 }
 
 static void test_schemes()

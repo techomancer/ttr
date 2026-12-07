@@ -139,6 +139,42 @@ void scan_dir(const char* dir, const char* ext, const char* origin, List* out)
     free(used);
 }
 
+/* IRIX's own schemes, dir/NAME/BaseColorPalette, those not listed
+ * already (ttr's copies of the 30 come first; this adds any others the
+ * system has). */
+void scan_irix_schemes(const char* dir, List* out)
+{
+    DIR* d = opendir(dir);
+    if (!d)
+        return;
+    List found;
+    struct dirent* de;
+    while ((de = readdir(d)) != 0) {
+        if (de->d_name[0] == '.' || strlen(de->d_name) > 100)
+            continue;
+        Entry e;
+        snprintf(e.path, sizeof(e.path), "%.800s/%s/BaseColorPalette", dir, de->d_name);
+        FILE* f = fopen(e.path, "r");
+        if (!f)
+            continue;
+        fclose(f);
+        copy_str(e.name, de->d_name, sizeof(e.name));
+        copy_str(e.origin, "IRIX", sizeof(e.origin));
+        if (!out->has(e.name) && !found.has(e.name))
+            found.add(e);
+    }
+    closedir(d);
+    for (int k = 0; k < found.count(); k++) {
+        int best = -1;
+        for (int i = 0; i < found.count(); i++)
+            if (!out->has(found[i].name) &&
+                (best < 0 || compare_names(found[i].name, found[best].name) < 0))
+                best = i;
+        if (best >= 0)
+            out->add(found[best]);
+    }
+}
+
 } /* namespace */
 
 bool parse_hex(const char* s, Color* out)
@@ -307,6 +343,8 @@ void scan(const char* kind, List* out)
         snprintf(dir, sizeof(dir), "%s/schemes/%s", TTR_DATADIR, subs[i]);
         scan_dir(dir, ext, origins[i], out);
     }
+    if (themes)
+        scan_irix_schemes("/usr/lib/X11/schemes", out);
 }
 
 } /* namespace th */

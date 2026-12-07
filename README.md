@@ -412,6 +412,13 @@ Settings > Colors picks the color theme. The preview shows an inactive
 window, the active one and the taskbar, drawn the way ttr draws them. The
 themes are:
 
+- **System**, the default: the system's colors. On IRIX that is the color
+  scheme chosen in Toolchest > Desktop > Customize > Color Schemes (kept
+  in `~/.Sgiresources` as `*scheme:`), or SGI's default (Indigo Magic)
+  when none was chosen; any scheme in `/usr/lib/X11/schemes` works. On
+  Linux it is Classic, in the `*background` and `*foreground` of your X
+  resources (`xrdb`) if you set them. A program started after the scheme
+  changes uses the new one, as SGI's own programs do.
 - **Classic**, ttr's own: grey widgets, blue active frames.
 - **Emerald** (green and blue), **Windows 2000** and **CDE**, also ttr's.
 - **The 30 IRIX desktop color schemes**: Gotham, Potrero, Lascaux (SGI's

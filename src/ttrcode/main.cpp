@@ -229,6 +229,7 @@ int main(int argc, char** argv)
     o.debug_data_breakpoints = res.debug_data_breakpoints ? res.debug_data_breakpoints : "";
 
     /* The UI theme, for every widget made from here on. */
+    th::read_system(dpy);
     th::Theme theme;
     th::find_theme(o.ui_theme[0] ? o.ui_theme : tx::ttr_theme(), &theme);
     XrmDatabase db = XtDatabase(dpy);

@@ -7,6 +7,8 @@
 #include "core/settings.h"
 #include "x11/xpainter.h"
 
+#include "../../th/theme.h"
+
 #include <Xm/Xm.h>
 #include <Xm/DrawingA.h>
 #include <Xm/Form.h>
@@ -74,7 +76,7 @@ ColorsPage::ColorsPage(SettingsDialog* dialog, Widget page, const Config& cfg)
         if (compare_nocase(themes_[i]->name.c_str(),
                            cfg.theme_name.c_str()) == 0) {
             Theme t;
-            if (t.load(themes_[i]->path.c_str())) {
+            if (find_theme(themes_[i]->name.c_str(), &t)) {
                 current_ = i;
                 base_ = t;
                 base_.name = themes_[i]->name;
@@ -115,8 +117,15 @@ ColorsPage::ColorsPage(SettingsDialog* dialog, Widget page, const Config& cfg)
     XmStringFree(s);
     for (i = 0; i < themes_.size(); i++) {
         char label[400];
-        sprintf(label, "%.300s  (%.50s)", themes_[i]->name.c_str(),
-                themes_[i]->origin.c_str());
+        if (themes_[i]->path.empty()) {
+            /* System: say what it is now. */
+            const char* sch = th::system_scheme();
+            sprintf(label, "%.300s  (%.100s)", themes_[i]->name.c_str(),
+                    *sch ? sch : "X resources");
+        } else {
+            sprintf(label, "%.300s  (%.50s)", themes_[i]->name.c_str(),
+                    themes_[i]->origin.c_str());
+        }
         s = xmstr(label);
         XmListAddItemUnselected(list_, s, 0);
         XmStringFree(s);
@@ -206,7 +215,7 @@ void ColorsPage::select_theme(int i)
     base_ = Theme::classic();
     if (i >= 0 && i < themes_.size()) {
         Theme t;
-        if (t.load(themes_[i]->path.c_str())) {
+        if (find_theme(themes_[i]->name.c_str(), &t)) {
             current_ = i;
             base_ = t;
             base_.name = themes_[i]->name;
@@ -357,7 +366,7 @@ void ColorsPage::reset_cb(Widget w, XtPointer closure, XtPointer call)
 void ColorsPage::save(SettingsFile* file)
 {
     file->set("theme", current_ >= 0 ? themes_[current_]->name.c_str()
-                                     : "Classic");
+                                     : "System");
     int i;
     for (i = 0; i < k_ncolor_keys; i++) {
         if (mine_[i]) {

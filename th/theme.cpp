@@ -108,6 +108,17 @@ bool Theme::load(const char* file)
     *this = Theme();
     const char* b = strrchr(file, '/');
     copy_str(name, b ? b + 1 : file, sizeof(name));
+    if (b && strcmp(b + 1, "BaseColorPalette") == 0) {
+        /* .../schemes/NAME/BaseColorPalette: NAME */
+        const char* d = b;
+        while (d > file && d[-1] != '/')
+            d--;
+        int dl = (int)(b - d);
+        if (dl > 0 && dl < (int)sizeof(name)) {
+            memcpy(name, d, (size_t)dl);
+            name[dl] = 0;
+        }
+    }
     int nl = (int)strlen(name);
     if (nl > 3 && strcmp(name + nl - 3, ".ad") == 0)
         name[nl - 3] = 0;
@@ -120,8 +131,31 @@ bool Theme::load(const char* file)
     for (int i = 0; i < ROLE_COUNT; i++)
         exact[i] = false;
     char line[512];
+    /* IRIX's own scheme files (/usr/lib/X11/schemes/NAME/BaseColorPalette)
+     * are cpp input: "#define Role #rrggbb" in "#ifdef GAMMA_1_7" blocks.
+     * Each line becomes the resource line it stands for. */
+    char section[16] = "";
+    char pal[600];
     while (fgets(line, sizeof(line), f)) {
         trim(line);
+        if (strncmp(line, "#ifdef GAMMA_", 13) == 0 && strlen(line) < 20) {
+            snprintf(section, sizeof(section), "gamma%.6s.", line + 13);
+            continue;
+        }
+        if (strncmp(line, "#endif", 6) == 0) {
+            section[0] = 0;
+            continue;
+        }
+        if (strncmp(line, "#define ", 8) == 0) {
+            char k[128], v[128];
+            if (sscanf(line + 8, "%127s %127s", k, v) != 2)
+                continue;
+            if (strcmp(k, "IsDarkScheme") == 0)
+                sprintf(pal, "isDark: %s", strcmp(v, "TRUE") == 0 ? "true" : "false");
+            else
+                sprintf(pal, "%s%s: %s", section, k, v);
+            copy_str(line, pal, sizeof(line));
+        }
         if (!line[0] || line[0] == '!' || line[0] == '#')
             continue;
         char* colon = strchr(line, ':');
@@ -167,8 +201,40 @@ bool Theme::load(const char* file)
     return found > 0;
 }
 
+namespace {
+
+char g_sys_scheme[128];
+bool g_sys_have[2];
+Color g_sys_color[2];   /* background, foreground */
+
+} /* namespace */
+
+void set_system(const char* scheme, const Color* bg, const Color* fg)
+{
+    copy_str(g_sys_scheme, scheme ? scheme : "", sizeof(g_sys_scheme));
+    g_sys_have[0] = bg != 0;
+    g_sys_have[1] = fg != 0;
+    g_sys_color[0] = bg ? *bg : 0;
+    g_sys_color[1] = fg ? *fg : 0;
+}
+
+const char* system_scheme()
+{
+#if defined(__sgi)
+    /* No choice made: SGI's default, IndigoMagic, which is Base. */
+    return g_sys_scheme[0] ? g_sys_scheme : "Base";
+#else
+    return g_sys_scheme;
+#endif
+}
+
 void list_themes(List* out)
 {
+    Entry sys;
+    strcpy(sys.name, "System");
+    sys.path[0] = 0;
+    strcpy(sys.origin, "built-in");
+    out->add(sys);
     Entry classic;
     strcpy(classic.name, "Classic");
     classic.path[0] = 0;
@@ -180,7 +246,23 @@ void list_themes(List* out)
 bool find_theme(const char* name, Theme* out)
 {
     *out = Theme::classic();
-    if (!name || !*name || compare_names(name, "Classic") == 0)
+    if (!name || !*name || compare_names(name, "System") == 0) {
+        /* The scheme the system's desktop uses (IRIX), else Classic in
+         * the colours the X resources give (*background, *foreground). */
+        const char* sch = system_scheme();
+        if (*sch && compare_names(sch, "System") != 0 && find_theme(sch, out)) {
+            copy_str(out->name, "System", sizeof(out->name));
+            return true;
+        }
+        *out = Theme::classic();
+        if (g_sys_have[0])
+            out->put(ROLE_BACKGROUND, g_sys_color[0]);
+        if (g_sys_have[1])
+            out->put(ROLE_FOREGROUND, g_sys_color[1]);
+        copy_str(out->name, "System", sizeof(out->name));
+        return true;
+    }
+    if (compare_names(name, "Classic") == 0)
         return true;
     List list;
     list_themes(&list);

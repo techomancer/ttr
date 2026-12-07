@@ -641,6 +641,7 @@ int main(int argc, char** argv)
         a->auto_font = scale == 100 ? ttr::Str(pick) : tx::scale_font(dpy, pick, scale);
     }
     /* The UI theme, for every widget made from here on. */
+    th::read_system(dpy);
     {
         th::Theme t;
         ui_theme(a->cur[ttrt::S_UI_THEME].c_str(), &t);

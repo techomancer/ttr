@@ -395,7 +395,7 @@ widgets only when they are created. See [src/x11/config.h](../src/x11/config.h):
 | `Ttr*fontPath` | folders added to the X server's font path at startup (colon separated) | none |
 | `Ttr*scrollArrows` | `ends`, `together`: scroll bar arrows at each end, or both at the bottom/right (Motif 2.2+) | `ends` |
 | `Ttr*scrollGrip` | `none`, `line`, `ridges`, `dot`: grip on scroll bar and slider thumbs (Motif 2.2+) | `ridges` |
-| `Ttr*theme` | color theme name (§5.11) | `Classic` |
+| `Ttr*theme` | color theme name (§5.11) | `System` |
 | `Ttr*colorBackground`, `colorForeground`, `colorActive`, `colorActiveText`, `colorInactive`, `colorInactiveText` | the user's colors over the theme | none |
 
 **UI scale.** For high-resolution screens, `uiScale` scales ttr in three
@@ -730,8 +730,19 @@ screen showed them. On IRIX the values for the system gamma are used
 hardware applies that gamma.
 
 Themes are looked up in `~/.config/ttr/themes`, next to an uninstalled
-build (`data/schemes`), and in `PREFIX/share/ttr/schemes`. Classic is built
-in.
+build (`data/schemes`), in `PREFIX/share/ttr/schemes`, and on IRIX in
+`/usr/lib/X11/schemes/NAME/BaseColorPalette` (the scheme files themselves,
+cpp `#define`s in `#ifdef GAMMA_x_y` blocks, read as the lines they stand
+for). Classic and System are built in.
+
+**System**, the default for ttr and, through "Same as ttr", for every
+program, is the system's look (`th::read_system`, at startup): on IRIX
+the `scheme` resource, which the Color Schemes panel writes to
+`~/.Sgiresources` and IRIX's Xt loads (read from the file when the
+database lacks it), and Base when there is none (SGI's IndigoMagic); on
+Linux Classic with the `background` and `foreground` of the user's own
+resources (RESOURCE_MANAGER, not the database the programs add to). A
+theme chosen by name overrides it, in ttr or in a program.
 
 How a theme is applied, once at startup:
 

@@ -20,6 +20,13 @@ void apply_theme(XrmDatabase* db, const Theme& t);
  * their children keep their colours (a program's own drawing areas). */
 void recolor(Widget root, const Theme& t, WidgetClass skip);
 
+/* What the "System" theme is on this display (set_system in theme.h):
+ * the "scheme" resource (IRIX's colour scheme; IRIX's Xt reads it from
+ * ~/.Sgiresources, and so does this if it has to), and the background
+ * and foreground in the user's own resources (xrdb: RESOURCE_MANAGER).
+ * Call it once after opening the display, before any apply_theme. */
+void read_system(Display* dpy);
+
 /* An X pixel for a colour, allocated in the widget's colour map. */
 Pixel pixel(Widget w, Color c);
 

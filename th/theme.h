@@ -59,11 +59,22 @@ struct Theme {
 };
 
 /* Themes in the user's folder (~/.config/ttr/themes), then ttr's own,
- * then the IRIX schemes; "Classic" (built in) first. */
+ * then the IRIX schemes (ttr's copies, then on IRIX the system's own in
+ * /usr/lib/X11/schemes); "System" and "Classic" (built in) first. */
 void list_themes(List* out);
-/* The theme called 'name' ("Classic" or empty for the built-in one).
- * False, with Classic in *out, if there is no such theme. */
+/* The theme called 'name': "System" (or empty, the default) is the
+ * system's (below), "Classic" ttr's built-in one. False, with Classic in
+ * *out, if there is no such theme. */
 bool find_theme(const char* name, Theme* out);
+
+/* What "System" is, from the display (tx::read_system_theme does this at
+ * start): the IRIX desktop's colour scheme (the "scheme" resource, which
+ * the Color Schemes panel writes to ~/.Sgiresources; none: SGI's
+ * default, Base), else Classic with the background and foreground the
+ * user's X resources set (0: not set). */
+void set_system(const char* scheme, const Color* bg, const Color* fg);
+/* The scheme "System" is ("" for none). */
+const char* system_scheme();
 
 } /* namespace th */
 

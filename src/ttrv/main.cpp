@@ -176,6 +176,7 @@ int main(int argc, char** argv)
     };
     int scale = tx::ui_scale_of(res.ui_scale);
     tx::apply_ui_scale(top, scale, fonts, (int)(sizeof(fonts) / sizeof(fonts[0])));
+    th::read_system(XtDisplay(top));
     th::Theme theme;
     th::find_theme(res.ui_theme && *res.ui_theme ? res.ui_theme : tx::ttr_theme(), &theme);
     XrmDatabase db = XtDatabase(XtDisplay(top));

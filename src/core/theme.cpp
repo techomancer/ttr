@@ -104,7 +104,7 @@ void list_themes(Vector<ThemeInfo*>* out)
     th::List list;
     th::list_themes(&list);
     for (int i = 0; i < list.count(); i++) {
-        if (!list[i].path[0])
+        if (!list[i].path[0] && strcmp(list[i].name, "Classic") == 0)
             continue;       /* Classic: ttr lists it itself */
         ThemeInfo* t = new ThemeInfo;
         t->name = list[i].name;

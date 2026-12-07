@@ -99,7 +99,7 @@ static XtResource k_resources[] = {
     RES("xdgAutostart", "XdgAutostart", xdg_autostart, "false"),
     RES("uiScale", "UiScale", ui_scale, "100"),
     RES("fontPath", "FontPath", font_path, ""),
-    RES("theme", "Theme", theme, "Classic"),
+    RES("theme", "Theme", theme, "System"),
     RES("colorBackground", "Color", colors[0], ""),
     RES("colorForeground", "Color", colors[1], ""),
     RES("colorActive", "Color", colors[2], ""),
@@ -503,7 +503,8 @@ static void apply_theme(XrmDatabase* db, const Theme& t)
 
 static void read_colors(Display* dpy, const Resources& r, Config* cfg)
 {
-    cfg->theme_name = r.theme ? r.theme : "Classic";
+    th::read_system(dpy);
+    cfg->theme_name = r.theme ? r.theme : "System";
     if (!find_theme(cfg->theme_name.c_str(), &cfg->theme))
         fprintf(stderr, "ttr: no theme '%s', using Classic\n",
                 cfg->theme_name.c_str());

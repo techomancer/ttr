@@ -1,6 +1,9 @@
 #include "motif.h"
 
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <X11/Xresource.h>
 #include <X11/IntrinsicP.h>
 #include <X11/CoreP.h>
 #include <Xm/List.h>
@@ -116,6 +119,68 @@ Pixel pixel(Widget w, Color c)
         return (c >> 16) + ((c >> 8) & 0xff) + (c & 0xff) > 384 ? WhitePixel(dpy, DefaultScreen(dpy))
                                                                : BlackPixel(dpy, DefaultScreen(dpy));
     return xc.pixel;
+}
+
+/* A resource's value for this program: NAME.res or Class.Res. */
+static const char* lookup(XrmDatabase db, Display* dpy, const char* res, const char* cls)
+{
+    if (!db)
+        return 0;
+    String an = 0, ac = 0;
+    XtGetApplicationNameAndClass(dpy, &an, &ac);
+    char n[300], c[300];
+    snprintf(n, sizeof(n), "%.200s.%s", an ? an : "ttr", res);
+    snprintf(c, sizeof(c), "%.200s.%s", ac ? ac : "Ttr", cls);
+    char* type = 0;
+    XrmValue v;
+    if (!XrmGetResource(db, n, c, &type, &v) || !v.addr)
+        return 0;
+    return (const char*)v.addr;
+}
+
+static bool color_of(Display* dpy, const char* spec, Color* out)
+{
+    if (!spec || !*spec)
+        return false;
+    if (parse_hex(spec, out))
+        return true;
+    XColor xc;
+    if (!XParseColor(dpy, DefaultColormap(dpy, DefaultScreen(dpy)), spec, &xc))
+        return false;
+    *out = ((Color)(xc.red >> 8) << 16) | ((Color)(xc.green >> 8) << 8) | (xc.blue >> 8);
+    return true;
+}
+
+void read_system(Display* dpy)
+{
+    char scheme[128] = "";
+    const char* v = lookup(XtDatabase(dpy), dpy, "scheme", "Scheme");
+    XrmDatabase sgires = 0;
+    if (!v) {
+        const char* home = getenv("HOME");
+        char path[1100];
+        if (home && strlen(home) < 1000) {
+            sprintf(path, "%s/.Sgiresources", home);
+            sgires = XrmGetFileDatabase(path);
+            v = lookup(sgires, dpy, "scheme", "Scheme");
+        }
+    }
+    if (v)
+        snprintf(scheme, sizeof(scheme), "%s", v);
+    if (sgires)
+        XrmDestroyDatabase(sgires);
+    /* The user's own (xrdb), not the database ttr's programs add to. */
+    Color bg = 0, fg = 0;
+    bool have_bg = false, have_fg = false;
+    const char* rm = XResourceManagerString(dpy);
+    if (rm) {
+        XrmDatabase udb = XrmGetStringDatabase(rm);
+        have_bg = color_of(dpy, lookup(udb, dpy, "background", "Background"), &bg);
+        have_fg = color_of(dpy, lookup(udb, dpy, "foreground", "Foreground"), &fg);
+        if (udb)
+            XrmDestroyDatabase(udb);
+    }
+    set_system(scheme, have_bg ? &bg : 0, have_fg ? &fg : 0);
 }
 
 } /* namespace th */
