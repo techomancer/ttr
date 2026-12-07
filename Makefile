@@ -46,7 +46,7 @@ TW_LIBS = -lXext $(GL_LIBS)
 # make install: the program and the session launcher go to BINDIR, the
 # session file to XSESSIONDIR, where display managers look for sessions,
 # the color themes to DATADIR/schemes, the icons to ICONDIR (the hicolor
-# theme every desktop falls back to) and ttrt's, ttrcode's and ttrv's menu entries
+# theme every desktop falls back to) and ttrt's, ttrcode's, ttrv's and ttrp's menu entries
 # to APPDIR. DESTDIR is prepended to all of them, for packaging.
 PREFIX = /usr
 BINDIR = $(PREFIX)/bin
@@ -423,6 +423,10 @@ $(B)/icon_ttrcode.h: $(B)/.dir data/icons/ttrcode.svg
 $(B)/icon_ttrv.h: $(B)/.dir data/icons/ttrv.svg
 	{ echo 'static const char k_icon_ttrv[] ='; \
 	  sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/' data/icons/ttrv.svg; \
+	  echo ';'; } > $@
+$(B)/icon_ttrp.h: $(B)/.dir data/icons/ttrp.svg
+	{ echo 'static const char k_icon_ttrp[] ='; \
+	  sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/' data/icons/ttrp.svg; \
 	  echo ';'; } > $@
 
 # The toolbar icons (data/icons/tool/, drawn by tools/toolicons.py) as
@@ -1152,6 +1156,7 @@ TTRP_OBJS = $(B)/ttrp_main.o \
 	$(B)/ttrp_uipaint.o \
 	$(B)/ttrp_uipane.o \
 	$(B)/ttrp_xcolors.o \
+	$(B)/x11_svg.o \
 	$(TTRP_CORE_OBJS) \
 	$(B)/core_color.o \
 	$(B)/core_scale.o \
@@ -1170,8 +1175,8 @@ $(B)/ttrp: $(TTRP_OBJS) $(B)/libtx.a $(B)/libth.a $(B)/libtw.a $(B)/libti.a
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(TTRP_OBJS) $(B)/libtx.a $(B)/libth.a $(B)/libtw.a \
 		$(B)/libti.a $(TI_LIBS) $(TW_LIBS) $(LIBS)
 
-$(B)/ttrp_main.o: $(B)/.dir src/ttrp/main.cpp $(TTRP_H)
-	$(COMPILE) -DTTR_DATADIR=\"$(DATADIR)\" -c src/ttrp/main.cpp -o $@
+$(B)/ttrp_main.o: $(B)/.dir src/ttrp/main.cpp $(TTRP_H) $(B)/icon_ttrp.h
+	$(COMPILE) -I$(B) -DTTR_DATADIR=\"$(DATADIR)\" -c src/ttrp/main.cpp -o $@
 $(B)/ttrp_app.o: $(B)/.dir src/ttrp/app.cpp $(TTRP_H)
 	$(COMPILE) -c src/ttrp/app.cpp -o $@
 $(B)/ttrp_app_edit.o: $(B)/.dir src/ttrp/app_edit.cpp $(TTRP_H)
@@ -1531,13 +1536,14 @@ install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv $(B)/ttrp
 		$(DESTDIR)$(DATADIR)/schemes/irix/* $(DESTDIR)$(DATADIR)/schemes/text/*
 	mkdir -p $(DESTDIR)$(ICONDIR) $(DESTDIR)$(APPDIR)
 	cp data/icons/ttr.svg data/icons/ttrt.svg data/icons/ttrcode.svg data/icons/ttrv.svg \
-		$(DESTDIR)$(ICONDIR)
+		data/icons/ttrp.svg $(DESTDIR)$(ICONDIR)
 	chmod 644 $(DESTDIR)$(ICONDIR)/ttr.svg $(DESTDIR)$(ICONDIR)/ttrt.svg \
-		$(DESTDIR)$(ICONDIR)/ttrcode.svg $(DESTDIR)$(ICONDIR)/ttrv.svg
+		$(DESTDIR)$(ICONDIR)/ttrcode.svg $(DESTDIR)$(ICONDIR)/ttrv.svg \
+		$(DESTDIR)$(ICONDIR)/ttrp.svg
 	cp dist/applications/ttrt.desktop dist/applications/ttrcode.desktop \
-		dist/applications/ttrv.desktop $(DESTDIR)$(APPDIR)
+		dist/applications/ttrv.desktop dist/applications/ttrp.desktop $(DESTDIR)$(APPDIR)
 	chmod 644 $(DESTDIR)$(APPDIR)/ttrt.desktop $(DESTDIR)$(APPDIR)/ttrcode.desktop \
-		$(DESTDIR)$(APPDIR)/ttrv.desktop
+		$(DESTDIR)$(APPDIR)/ttrv.desktop $(DESTDIR)$(APPDIR)/ttrp.desktop
 
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/ttr $(DESTDIR)$(BINDIR)/ttr.old \
@@ -1551,8 +1557,9 @@ uninstall:
 		$(DESTDIR)$(XSESSIONDIR)/ttr.desktop \
 		$(DESTDIR)$(ICONDIR)/ttr.svg $(DESTDIR)$(ICONDIR)/ttrt.svg \
 		$(DESTDIR)$(ICONDIR)/ttrcode.svg $(DESTDIR)$(ICONDIR)/ttrv.svg \
+		$(DESTDIR)$(ICONDIR)/ttrp.svg \
 		$(DESTDIR)$(APPDIR)/ttrt.desktop $(DESTDIR)$(APPDIR)/ttrcode.desktop \
-		$(DESTDIR)$(APPDIR)/ttrv.desktop
+		$(DESTDIR)$(APPDIR)/ttrv.desktop $(DESTDIR)$(APPDIR)/ttrp.desktop
 	rm -rf $(DESTDIR)$(DATADIR) $(DESTDIR)$(TTRC_DATADIR)
 
 clean:

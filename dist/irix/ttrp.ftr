@@ -1,0 +1,10 @@
+TYPE TtrpExecutable
+    MATCH       tag == 0x54545250;
+    LEGEND      ttrp pixel painter
+    SUPERTYPE   Executable
+    CMD OPEN    $LEADER
+    CMD ALTOPEN launch -c $LEADER
+    CMD DROP    $TARGET $SELECTED
+    ICON        {
+        include("iconlib/ttrp.fti");
+    }

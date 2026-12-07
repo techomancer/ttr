@@ -12,8 +12,10 @@
 
 #include "../../th/motif.h"
 #include "../../th/theme.h"
+#include "../../tx/appicon.h"
 #include "../../tx/scale.h"
 #include "../../tx/ttr.h"
+#include "icon_ttrp.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -183,6 +185,7 @@ int main(int argc, char** argv)
         XtVaSetValues(top, XmNwidth, (Dimension)960, XmNheight, (Dimension)720, (char*)0);
     XtSetMappedWhenManaged(top, False);
     XtRealizeWidget(top);
+    tx::set_app_icon(top, k_icon_ttrp);
     app->realized();
     XtMapWidget(top);
     XtAppMainLoop(ctx);

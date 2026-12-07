@@ -1,0 +1,4 @@
+Menu Desktop
+{
+    "ttrp Pixel Painter"     f.checkexec "/usr/bin/ttrp &"
+}

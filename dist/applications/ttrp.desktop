@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ttrp
+GenericName=Pixel Painter
+Comment=The To The Roots pixel painter, after Deluxe Paint
+Exec=ttrp %F
+Icon=ttrp
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+MimeType=image/png;image/gif;image/jpeg;image/tiff;image/bmp;image/x-ilbm;image/x-pcx;image/vnd.zbrush.pcx;image/x-portable-pixmap;image/x-portable-graymap;image/x-portable-bitmap;image/x-portable-anymap;image/x-sgi;image/x-rgb;image/x-xpixmap;

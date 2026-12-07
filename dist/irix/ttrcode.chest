@@ -1,0 +1,4 @@
+Menu Desktop
+{
+    "ttrcode Code Editor"     f.checkexec "/usr/bin/ttrcode &"
+}
