@@ -221,8 +221,11 @@ void set_system(const char* scheme, const Color* bg, const Color* fg)
 const char* system_scheme()
 {
 #if defined(__sgi)
-    /* No choice made: SGI's default, IndigoMagic, which is Base. */
-    return g_sys_scheme[0] ? g_sys_scheme : "Base";
+    /* No choice made: SGI's default, IndigoMagic, whose folder only says
+     * that it is Base. */
+    if (!g_sys_scheme[0] || compare_names(g_sys_scheme, "IndigoMagic") == 0)
+        return "Base";
+    return g_sys_scheme;
 #else
     return g_sys_scheme;
 #endif
@@ -250,10 +253,21 @@ bool find_theme(const char* name, Theme* out)
         /* The scheme the system's desktop uses (IRIX), else Classic in
          * the colours the X resources give (*background, *foreground). */
         const char* sch = system_scheme();
-        if (*sch && compare_names(sch, "System") != 0 && find_theme(sch, out)) {
+        if (*sch && compare_names(sch, "System") != 0 &&
+            (find_theme(sch, out) || compare_names(sch, "IndigoMagic") == 0)) {
+            if (compare_names(sch, "IndigoMagic") == 0)
+                find_theme("Base", out);
             copy_str(out->name, "System", sizeof(out->name));
             return true;
         }
+#if defined(__sgi)
+        /* A scheme that is not there (removed, or a typing error): the
+         * desktop shows SGI's default then. */
+        if (*sch && find_theme("Base", out)) {
+            copy_str(out->name, "System", sizeof(out->name));
+            return true;
+        }
+#endif
         *out = Theme::classic();
         if (g_sys_have[0])
             out->put(ROLE_BACKGROUND, g_sys_color[0]);

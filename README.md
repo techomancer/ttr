@@ -10,10 +10,40 @@ menus look like menus, and things stay where you put them. It is one small
 program, written in plain C++98, so that it also builds with old compilers
 such as MIPSpro 7.4 on IRIX.
 
-**Status:** usable day to day on Linux under X11. On IRIX 6.5 it builds
-and links with MIPSpro 7.4 (see "Building on IRIX"), but it has not been
-run as a window manager there yet. A Wayland mode is planned for later
-(Linux only).
+**Status:** usable day to day on Linux under X11. On IRIX 6.5 everything
+builds with MIPSpro 7.4 (see "Building on IRIX") and runs: the
+screenshots below are from IRIX 6.5.22 on an Indy (emulated), with ttr as
+the window manager. A Wayland mode is planned for later (Linux only).
+
+## Screenshots
+
+All taken on IRIX 6.5, in SGI's default color scheme, which ttr and its
+programs follow (see [Colors and themes](#colors-and-themes)).
+
+**ttr**, the window manager and taskbar. On IRIX the Start menu is the
+4Dwm toolchest, with the programs below in Desktop:
+
+![ttr on IRIX: a ttrp window, the taskbar, and the Start menu open at Programs > Desktop](docs/screenshots/ttr.png)
+
+**ttrc**, the file manager, in ttrt, the terminal:
+
+![ttrc showing two folders side by side in a ttrt window](docs/screenshots/ttrc.png)
+
+**ttre**, the text editor for terminals:
+
+![ttre editing a C++ file in a ttrt window](docs/screenshots/ttre.png)
+
+**ttrcode**, the code editor:
+
+![ttrcode with a workspace, two files open, and its terminal pane](docs/screenshots/ttrcode.png)
+
+**ttrv**, the image viewer:
+
+![ttrv showing a folder of pictures as thumbnails, with a preview](docs/screenshots/ttrv.png)
+
+**ttrp**, the pixel painter:
+
+![ttrp with a picture and a few shapes painted on it](docs/screenshots/ttrp.png)
 
 ## Features
 
@@ -419,6 +449,9 @@ themes are:
   Linux it is Classic, in the `*background` and `*foreground` of your X
   resources (`xrdb`) if you set them. A program started after the scheme
   changes uses the new one, as SGI's own programs do.
+
+  ![ttrv in IRIX's Potrero color scheme](docs/screenshots/ttrv-potrero.png)
+
 - **Classic**, ttr's own: grey widgets, blue active frames.
 - **Emerald** (green and blue), **Windows 2000** and **CDE**, also ttr's.
 - **The 30 IRIX desktop color schemes**: Gotham, Potrero, Lascaux (SGI's

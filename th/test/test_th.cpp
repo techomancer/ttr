@@ -82,6 +82,10 @@ static void test_themes()
     th::Theme g2;
     CHECK(th::find_theme("System", &f) && th::find_theme("Gotham", &g2));
     CHECK(f.get(th::ROLE_BACKGROUND) == g2.get(th::ROLE_BACKGROUND) && f.dark);
+    th::set_system("IndigoMagic", 0, 0);
+    th::Theme base;
+    CHECK(th::find_theme("System", &f) && th::find_theme("Base", &base));
+    CHECK(f.get(th::ROLE_BACKGROUND) == base.get(th::ROLE_BACKGROUND));
     th::set_system("", 0, 0);
 
     /* IRIX's own scheme files: cpp #defines in gamma blocks. */
