@@ -326,7 +326,11 @@ which one is a setting. `F` opens the fill settings:
   4 x 4 or 8 x 8), or random, as DPaint's dither slider did.
 - **Pattern:** the current brush, tiled.
 
-Filled shapes (`R`, `C`, `E`, `W`) use the same settings.
+Filled shapes (`R`, `C`, `E`, `W`) use the same settings. With a brush
+bigger than one pixel (a built-in one, a cut one, text) they also get
+the unfilled shape's outline in that brush, over the fill, so the brush
+is never ignored; a pattern fill already paints with the brush, so it
+gets none.
 
 ### 4.4 Symmetry
 

@@ -111,6 +111,17 @@ void Tools::retract()
     preview_ = 0;
 }
 
+/* A filled shape also gets its outline in the brush when the brush is
+ * more than one pixel: the same edge as the unfilled shape's, so a big
+ * or cut (or text) brush is not ignored. It goes over the fill. A
+ * pattern fill already paints with the brush (tiled): no outline. */
+bool Tools::outlined() const
+{
+    const PaintState& st = host_->tools_state();
+    const Brush* b = st.brush;
+    return b && (b->width() > 1 || b->height() > 1) && st.fill.kind != FILL_PATTERN;
+}
+
 void Tools::paint_shape(Painter& p, int x, int y, bool shift)
 {
     switch (tool_) {
@@ -131,10 +142,10 @@ void Tools::paint_shape(Painter& p, int x, int y, bool shift)
             y = ay_ + (y < ay_ ? -d : d);
         }
         Rect r = corners(ax_, ay_, x, y);
-        if (tool_ == T_RECT)
-            p.rect(r);
-        else
+        if (tool_ == T_FRECT)
             p.fill_rect(r);
+        if (tool_ == T_RECT || outlined())
+            p.rect(r);
         break;
     }
     case T_CIRCLE:
@@ -148,10 +159,10 @@ void Tools::paint_shape(Painter& p, int x, int y, bool shift)
                 d = rx > ry ? rx : ry;
             rx = ry = (int)(d + 0.5);
         }
-        if (tool_ == T_CIRCLE || tool_ == T_ELLIPSE)
-            p.ellipse(ax_, ay_, rx, ry);
-        else
+        if (tool_ == T_FCIRCLE || tool_ == T_FELLIPSE)
             p.fill_ellipse(ax_, ay_, rx, ry);
+        if (tool_ == T_CIRCLE || tool_ == T_ELLIPSE || outlined())
+            p.ellipse(ax_, ay_, rx, ry);
         break;
     }
     case T_POLY:
@@ -514,9 +525,10 @@ void Tools::finish_poly(bool paint)
             unsigned before = pic->undo.top();
             Painter p(*pic, host_->tools_state(), right_);
             p.begin(tool_name(tool_));
-            if (tool_ == T_FPOLY && n >= 3)
+            bool filled = tool_ == T_FPOLY && n >= 3;
+            if (filled)
                 p.fill_polygon(xy, n);
-            else
+            if (!filled || outlined())
                 p.polygon(xy, n, n >= 3);
             p.end();
             host_->tools_damage(p.dirty());

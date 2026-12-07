@@ -1384,7 +1384,7 @@ Home fits it in the window again.
 | `4` / `Shift+4` | the magnifier on and off / move it to the pointer; `5` `Shift+5` zoom it |
 | `d` `s` | freehand / dotted freehand |
 | `v` `q` | straight line / curve (drag the line, then move to bend it and click) |
-| `r` `R` | rectangle / filled rectangle |
+| `r` `R` | rectangle / filled rectangle (a filled shape with a brush bigger than one pixel gets its outline in that brush, over the fill, except with a pattern fill) |
 | `c` `C` `e` `E` | circle, filled circle, ellipse, filled ellipse |
 | `w` `W` | polygon / filled polygon (click the corners, then the first one again, or double-click, or Enter) |
 | `f` | flood fill |

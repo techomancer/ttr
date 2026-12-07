@@ -126,6 +126,7 @@ private:
     void keep();
     void preview(int x, int y, bool shift);
     void paint_shape(Painter& p, int x, int y, bool shift);
+    bool outlined() const;
     void done_painter();
     void finish_poly(bool paint);
     void discard_redo();
