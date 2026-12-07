@@ -363,8 +363,19 @@ void Term::stop()
 void Term::resume_ui(bool enter_alt)
 {
     title_[0] = 0;
-    if (enter_alt)
-        cap("smcup");
+    if (enter_alt) {
+        if (ti_.str("smcup")) {
+            cap("smcup");
+        } else {
+            /* No alternate screen (xwsh, winterm, the Linux console):
+             * what is on the screen is scrolled up into the terminal's
+             * history, not cleared away, so the commands before stay
+             * there to scroll back to. */
+            move(0, rows_ - 1);
+            for (int i = 0; i < rows_; i++)
+                out("\n");
+        }
+    }
     cap("smkx");
     if (ti_.str("enacs"))
         cap("enacs");
@@ -409,8 +420,16 @@ void Term::suspend_ui(bool leave_alt)
         cursor_color_ = co;
     }
     cap("rmkx");
-    if (leave_alt)
-        cap("rmcup");
+    if (leave_alt) {
+        if (ti_.str("rmcup")) {
+            cap("rmcup");
+        } else {
+            /* No screen to go back to: a clear one, the prompt at the
+             * top, and what was there before in the history above
+             * (resume_ui). */
+            clear_screen();
+        }
+    }
     flush();
     cx_ = cy_ = -1;
     pen_known_ = false;

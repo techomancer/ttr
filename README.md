@@ -672,6 +672,14 @@ compatible ones (ttrt among them) and IRIX's xwsh and winterm. When ttrc
 exits, an xterm-like terminal gets back the title it had; xwsh keeps
 ttrc's until something else sets one.
 
+**The screen when ttrc (or ttre) exits.** A terminal with an alternate
+screen (xterm, ttrt and most others) shows again what was there before:
+your commands and their output. xwsh, winterm and the Linux console have
+none, so nothing can bring the old screen back; there ttrc and ttre
+scroll it up into the terminal's history when they start, instead of
+clearing it, and leave a clear screen with the prompt at the top when they
+exit. Scroll back to see what came before.
+
 **Archives** open like directories: Enter on a `.tar`, `.tar.gz`,
 `.tgz`, `.tar.bz2`, `.tar.Z`, `.zip` or `.jar` file goes into it, and a
 single `.gz`, `.bz2` or `.Z` file shows the file it holds. The panel's

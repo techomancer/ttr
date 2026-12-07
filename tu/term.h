@@ -39,7 +39,11 @@ public:
 
     /* Take the terminal: raw mode, alternate screen, keypad mode, mouse
      * and bracketed paste where available, cursor hidden. stop() gives
-     * it back exactly as it was (for the shell, and at exit). */
+     * it back exactly as it was (for the shell, and at exit). A
+     * terminal without an alternate screen (no smcup: xwsh, winterm, the
+     * Linux console) cannot have its screen back: start() scrolls it up
+     * into the terminal's history instead of clearing it, and stop()
+     * leaves a clear screen with the cursor at the top. */
     bool start();
     void stop();
     bool started() const { return started_; }
