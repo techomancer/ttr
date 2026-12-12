@@ -1,4 +1,5 @@
 #include "dirwin.h"
+#include "look.h"
 
 #include "../../tf/ops.h"
 #include "../../tf/tf.h"
@@ -63,6 +64,7 @@ enum {
     D_LINKS,
     D_SORT_CASE,
     D_EXCLUDE,
+    D_SETTINGS,
     D_ABOUT
 };
 
@@ -285,7 +287,7 @@ void DirWin::build()
     XtAddCallback(scroll_, XmNdragCallback, dir_scroll_cb, 0);
     Arg args[20];
     Cardinal n = 0;
-    XtSetArg(args[n], TwNfont, opt_.font); n++;
+    XtSetArg(args[n], TwNfont, look().grid_font()); n++;
     if (opt_.fallback_fonts) {
         XtSetArg(args[n], TwNfallbackFonts, opt_.fallback_fonts); n++;
     }
@@ -293,9 +295,7 @@ void DirWin::build()
     if (opt_.renderer && *opt_.renderer) {
         XtSetArg(args[n], TwNrenderer, opt_.renderer); n++;
     }
-    if (opt_.text_rendering && *opt_.text_rendering) {
-        XtSetArg(args[n], TwNtextRendering, opt_.text_rendering); n++;
-    }
+    XtSetArg(args[n], TwNtextRendering, look().text_rendering.c_str()); n++;
     XtSetArg(args[n], TwNcolumns, 130); n++;
     XtSetArg(args[n], TwNrows, 36); n++;
     XtSetArg(args[n], XmNtopAttachment, XmATTACH_WIDGET); n++;
@@ -359,6 +359,8 @@ void DirWin::make_menus()
     t_links_ = toggle_item(m, "Follow Symbolic Links", 'F', false, D_LINKS);
     t_sort_ = toggle_item(m, "Sort Names Ignoring Case", 'N', false, D_SORT_CASE);
     menu_item(m, "Exclude...", 'E', 0, D_EXCLUDE);
+    separator(m);
+    menu_item(m, "Settings...", 'e', 0, D_SETTINGS);
     m = menus[4];
     menu_item(m, "About ttrm", 'A', 0, D_ABOUT);
     sync_toggles();
@@ -385,7 +387,8 @@ void DirWin::sync_toggles()
 void DirWin::apply_colors()
 {
     th::Scheme sc;
-    th::find_scheme(opt_.scheme && *opt_.scheme ? opt_.scheme : "Light", &sc);
+    const char* name = look().scheme.c_str();
+    th::find_scheme(*name ? name : "Light", &sc);
     colors_[C_TEXT] = sc.get(th::SC_FOREGROUND);
     colors_[C_TEXT_BG] = sc.get(th::SC_BACKGROUND);
     colors_[C_SEL] = sc.get(th::SC_SELECTION_FG);
@@ -396,18 +399,22 @@ void DirWin::apply_colors()
     colors_[C_DIM] = sc.dark ? 0x808080 : 0x909090;
     colors_[C_INACTIVE_BG] = sc.dark ? 0x404858 : 0xc4c8d0;   /* selected, no focus */
     /* The file view's colours for its kinds of difference. */
-    if (sc.dark) {
-        colors_[C_CHANGED_BG] = 0x23324a;
-        colors_[C_ADDED_BG] = 0x1f3d23;
-        colors_[C_REMOVED_BG] = 0x4a2323;
-        colors_[C_ERROR] = 0xff6060;
-    } else {
-        colors_[C_CHANGED_BG] = 0xdde8f8;
-        colors_[C_ADDED_BG] = 0xd4f2cc;
-        colors_[C_REMOVED_BG] = 0xf6d4d4;
-        colors_[C_ERROR] = 0xc00000;
-    }
+    tg::EditColors ec;
+    tg::DiffColors dc;
+    pane_colors(sc, &ec, &dc);
+    colors_[C_CHANGED_BG] = dc.changed;
+    colors_[C_ADDED_BG] = dc.added;
+    colors_[C_REMOVED_BG] = dc.removed;
+    colors_[C_ERROR] = sc.dark ? 0xff6060 : 0xc00000;
     damage();
+}
+
+/* Options > Settings: the font, the colours or the theme. */
+void DirWin::look_changed()
+{
+    XtVaSetValues(grid_, TwNfont, look().grid_font(), TwNtextRendering,
+                  look().text_rendering.c_str(), (char*)0);
+    apply_colors();
 }
 
 void DirWin::realized()
@@ -877,6 +884,7 @@ void DirWin::open_pair(int node)
                                    XmNtitle, title, XmNiconName, "ttrm", (char*)0);
     App* a = new App(sh, opt_);
     a->set_host(this);
+    fit_screen(sh);
     XtRealizeWidget(sh);
     tx::set_app_icon(sh, k_icon_ttrm);
     a->realized();
@@ -1536,6 +1544,9 @@ void DirWin::command(int cmd)
         }
         break;
     }
+    case D_SETTINGS:
+        settings_dialog(shell_);
+        break;
     case D_ABOUT: {
         Widget d = XmCreateInformationDialog(shell_, (char*)"about", 0, 0);
         XmString t = XmStringGenerate((XtPointer) "ttrm, the ttr compare tool\n\n"

@@ -5,6 +5,7 @@
 #include "../../te/file.h"
 #include "../../th/motif.h"
 #include "../../tv/merge.h"
+#include "../core/scale.h"
 #include "../core/settings.h"
 
 #include <errno.h>
@@ -40,8 +41,6 @@ enum {
     K_CONFLICT
 };
 
-const int k_overview_width = 14;
-const int k_strip_width = 28;
 const size_t k_long_line = 65536;
 const long k_rediff_budget = 40000;
 /* The others' panes, and the G_* bit of each pane. */
@@ -229,6 +228,17 @@ void strip_cb(Widget w, XtPointer k, XtPointer call)
     }
 }
 
+/* The pointer over a strip: the button it is on is lit. */
+void strip_motion(Widget w, XtPointer k, XEvent* ev, Boolean*)
+{
+    MW(w);
+    if (ev->type == MotionNotify)
+        a->strip_pointer((int)(long)k, ev->xmotion.x, ev->xmotion.y, true);
+    else if (ev->type == EnterNotify || ev->type == LeaveNotify)
+        a->strip_pointer((int)(long)k, ev->xcrossing.x, ev->xcrossing.y,
+                         ev->type == EnterNotify);
+}
+
 #undef MW
 
 } /* namespace */
@@ -259,7 +269,8 @@ MergeWin::MergeWin(Widget top, const AppOptions& o, bool auto_merge, bool show_b
       cap_conflict_(0), nconflicts_(0), first_conflicts_(0), saved_(false), clean_(false),
       row_top_(0), focus_(P_MERGED), cur_group_(-1), selecting_(false),
       in_scroll_update_(false), edit_version_(0), cell_w_(8), cell_h_(16), clipboard_(0),
-      clipboard_len_(0), over_kind_(0), over_h_(0), over_valid_(false), gc_(0)
+      clipboard_len_(0), over_kind_(0), over_h_(0), over_valid_(false), gc_(0),
+      hover_strip_(0), hover_group_(-1)
 {
     /* Blank lines are lines here: the merge must see every line. */
     opt_.compare.flags &= ~(unsigned)tv::IGNORE_BLANK_LINES;
@@ -354,7 +365,7 @@ void MergeWin::build()
     XtAddCallback(scroll_, XmNvalueChangedCallback, scroll_cb, 0);
     XtAddCallback(scroll_, XmNdragCallback, scroll_cb, 0);
     over_ = XtVaCreateManagedWidget("overview", xmDrawingAreaWidgetClass, form_,
-                                    XmNwidth, k_overview_width,
+                                    XmNwidth, overview_width(),
                                     XmNtraversalOn, False,
                                     XmNtopAttachment, XmATTACH_WIDGET, XmNtopWidget, hdr_[0],
                                     XmNbottomAttachment, XmATTACH_WIDGET,
@@ -366,20 +377,22 @@ void MergeWin::build()
     for (int k = 0; k < 2; k++) {
         strip_[k] = XtVaCreateManagedWidget(k == 0 ? "leftStrip" : "rightStrip",
                                             xmDrawingAreaWidgetClass, form_,
-                                            XmNwidth, k_strip_width,
+                                            XmNwidth, strip_width(cell_h_),
                                             XmNtraversalOn, False,
                                             XmNtopAttachment, XmATTACH_WIDGET, XmNtopWidget, hdr_[0],
                                             XmNbottomAttachment, XmATTACH_WIDGET,
                                             XmNbottomWidget, status_,
                                             XmNleftAttachment, XmATTACH_POSITION,
-                                            XmNleftOffset, -(k_strip_width / 2), (char*)0);
+                                            XmNleftOffset, -(strip_width(cell_h_) / 2), (char*)0);
         XtAddCallback(strip_[k], XmNexposeCallback, strip_cb, (XtPointer)(long)k);
         XtAddCallback(strip_[k], XmNinputCallback, strip_cb, (XtPointer)(long)k);
+        XtAddEventHandler(strip_[k], PointerMotionMask | EnterWindowMask | LeaveWindowMask,
+                          False, strip_motion, (XtPointer)(long)k);
     }
     for (int p = 0; p < P_COUNT; p++) {
         Arg args[16];
         Cardinal n = 0;
-        XtSetArg(args[n], TwNfont, opt_.font); n++;
+        XtSetArg(args[n], TwNfont, look().grid_font()); n++;
         if (opt_.fallback_fonts) {
             XtSetArg(args[n], TwNfallbackFonts, opt_.fallback_fonts); n++;
         }
@@ -387,9 +400,7 @@ void MergeWin::build()
         if (opt_.renderer && *opt_.renderer) {
             XtSetArg(args[n], TwNrenderer, opt_.renderer); n++;
         }
-        if (opt_.text_rendering && *opt_.text_rendering) {
-            XtSetArg(args[n], TwNtextRendering, opt_.text_rendering); n++;
-        }
+        XtSetArg(args[n], TwNtextRendering, look().text_rendering.c_str()); n++;
         XtSetArg(args[n], TwNcolumns, 44); n++;
         XtSetArg(args[n], TwNrows, 36); n++;
         XtSetArg(args[n], XmNtopAttachment, XmATTACH_WIDGET); n++;
@@ -402,8 +413,8 @@ void MergeWin::build()
         XtAddCallback(grid_[p], TwNresizeCallback, resize_cb, (XtPointer)(long)p);
         XtAddCallback(grid_[p], TwNfocusCallback, focus_cb, (XtPointer)(long)p);
     }
-    layout();
     TwGridGetCellSize(grid_[P_MERGED], &cell_w_, &cell_h_);
+    layout();
     XtVaSetValues(form_, XmNinitialFocus, grid_[P_MERGED], (char*)0);
 }
 
@@ -411,10 +422,12 @@ void MergeWin::build()
 void MergeWin::layout()
 {
     int s0 = show_base_ ? 250 : 333, s1 = show_base_ ? 500 : 667, b = 750;
-    const int half = k_strip_width / 2;
+    const int width = strip_width(cell_h_), half = width / 2;
+    for (int k = 0; k < 2; k++)
+        XtVaSetValues(strip_[k], XmNwidth, (Dimension)width, XmNleftOffset, -half, (char*)0);
     XtVaSetValues(strip_[0], XmNleftPosition, s0, (char*)0);
     XtVaSetValues(strip_[1], XmNleftPosition, s1, (char*)0);
-    XtVaSetValues(hdr_[P_LEFT], XmNleftAttachment, XmATTACH_FORM, XmNleftOffset, k_overview_width,
+    XtVaSetValues(hdr_[P_LEFT], XmNleftAttachment, XmATTACH_FORM, XmNleftOffset, overview_width(),
                   XmNrightAttachment, XmATTACH_POSITION, XmNrightPosition, s0, (char*)0);
     XtVaSetValues(hdr_[P_MERGED], XmNleftAttachment, XmATTACH_POSITION, XmNleftPosition, s0,
                   XmNleftOffset, half, XmNrightAttachment, XmATTACH_POSITION,
@@ -507,6 +520,8 @@ void MergeWin::make_menus()
     separator(m);
     t_myers_ = toggle_item(m, "Shortest Diff (Myers)", 'S', true, CMD_MYERS);
     t_hist_ = toggle_item(m, "Histogram Diff", 'H', true, CMD_HISTOGRAM);
+    separator(m);
+    menu_item(m, "Settings...", 'e', 0, CMD_SETTINGS);
     m = menus[5];
     menu_item(m, "About ttrm", 'A', 0, CMD_ABOUT);
     sync_toggles();
@@ -530,25 +545,48 @@ void MergeWin::sync_toggles()
 
 void MergeWin::apply_colors()
 {
-    th::find_scheme(opt_.scheme && *opt_.scheme ? opt_.scheme : "Light", &scheme_);
+    const char* name = look().scheme.c_str();
+    th::find_scheme(*name ? name : "Light", &scheme_);
     tg::EditColors c;
     tg::DiffColors d;
     pane_colors(scheme_, &c, &d);
-    tg::EditLook look;
-    look.ruler = 0;
-    look.highlight_line = false;
+    tg::EditLook el;
+    el.ruler = 0;
+    el.highlight_line = false;
     for (int p = 0; p < P_COUNT; p++) {
         src_[p].set_colors(c);
         src_[p].set_diff_colors(d);
-        src_[p].set_look(look);
+        src_[p].set_look(el);
     }
-    static const th::Color strong[10] = { 0xc0c0c0, 0x5a86cc, 0x4ca64c, 0xcc4c4c, 0xb0b0b0,
-                                          0xe08000, 0x404040, 0x202020, 0x101010, 0xd2601e };
+    BarColors b = bar_colors();
+    th::Color strong[10] = { 0xc0c0c0, b.changed, b.added, b.removed, 0xb0b0b0,
+                             0xe08000, 0x404040, 0x202020, 0x101010, b.conflict };
     for (int i = 0; i < 10; i++)
         px_[i] = th::pixel(form_, strong[i]);
     Pixel bg;
     XtVaGetValues(form_, XmNbackground, &bg, (char*)0);
     px_[K_NONE] = bg;
+    spx_.init(form_);
+}
+
+/* Options > Settings: the font, the colours or the theme. */
+void MergeWin::look_changed()
+{
+    for (int p = 0; p < P_COUNT; p++)
+        XtVaSetValues(grid_[p], TwNfont, look().grid_font(), TwNtextRendering,
+                      look().text_rendering.c_str(), (char*)0);
+    TwGridGetCellSize(grid_[P_MERGED], &cell_w_, &cell_h_);
+    layout();
+    apply_colors();
+    over_valid_ = false;
+    for (int p = 0; p < P_COUNT; p++) {
+        src_[p].redraw_all();
+        TwGridDamage(grid_[p]);
+    }
+    update_scrollbar();
+    draw_overview();
+    for (int k = 0; k < 2; k++)
+        draw_strip(k);
 }
 
 void MergeWin::realized()
@@ -1276,36 +1314,26 @@ void MergeWin::draw_strip(int k)
         XDrawLine(dpy, w, gc_, p[0].x, p[0].y, p[1].x, p[1].y);
         XDrawLine(dpy, w, gc_, p[3].x, p[3].y, p[2].x, p[2].y);
         XSetLineAttributes(dpy, gc_, 1, LineSolid, CapButt, JoinMiter);
-        /* The take arrow: on the other's side, pointing at the merged
+        /* The take button: on the other's side, pointing at the merged
          * text. */
-        XSetForeground(dpy, gc_, px_[K_ARROW]);
-        int a = cell_h_ / 2 - 2 > 6 ? 6 : cell_h_ / 2 - 2;
-        if (a < 3)
-            a = 3;
+        int bs = strip_button_size(cell_h_), gap = ttr::scaled(3);
         int s = k == 0 ? 0 : 1;
-        int cy = y[s][0] + cell_h_ / 2;
-        XPoint t[3];
-        if (k == 0) {
-            t[0].x = 3;
-            t[1].x = 3;
-            t[2].x = (short)(3 + a + 1);
-        } else {
-            t[0].x = (short)(width - 3);
-            t[1].x = (short)(width - 3);
-            t[2].x = (short)(width - 4 - a);
-        }
-        t[0].y = (short)(cy - a);
-        t[1].y = (short)(cy + a);
-        t[2].y = (short)cy;
-        XFillPolygon(dpy, w, gc_, t, 3, Convex, CoordModeOrigin);
+        int bx = k == 0 ? gap : (int)width - gap - bs;
+        int by = y[s][0] + (cell_h_ - bs) / 2;
+        draw_strip_button(dpy, w, gc_, spx_, bx, by, bs, k == 0 ? SB_RIGHT : SB_LEFT,
+                          k == hover_strip_ && g == hover_group_);
     }
 }
 
-/* An arrow clicked: that side's lines replace the merged ones; with
- * Shift, the other side's follow them. */
-void MergeWin::strip_click(int k, int x, int y, bool shift)
+/* The group whose take button is at x, y on strip k, or -1. */
+long MergeWin::strip_hit(int k, int x, int y) const
 {
-    (void)x;
+    Dimension width = 0;
+    XtVaGetValues(strip_[k], XmNwidth, &width, (char*)0);
+    int bs = strip_button_size(cell_h_), gap = ttr::scaled(3), slack = 2;
+    int bx = k == 0 ? gap : (int)width - gap - bs;
+    if (x < bx - slack || x >= bx + bs + slack)
+        return -1;
     unsigned bit = k_bit[k_strip_other[k]];
     long first = row_top_, last = row_top_ + page();
     int s = k == 0 ? 0 : 1;
@@ -1314,12 +1342,35 @@ void MergeWin::strip_click(int k, int x, int y, bool shift)
             continue;
         int b[2][2];
         band(k, g, first, b);
-        if (y >= b[s][0] - 2 && y < b[s][0] + cell_h_ + 2) {
-            cur_group_ = g;
-            take(g, k_strip_other[k], shift);
-            return;
-        }
+        int by = b[s][0] + (cell_h_ - bs) / 2;
+        if (y >= by - slack && y < by + bs + slack)
+            return g;
     }
+    return -1;
+}
+
+void MergeWin::strip_pointer(int k, int x, int y, bool inside)
+{
+    long g = inside ? strip_hit(k, x, y) : -1;
+    if (g == hover_group_ && (g < 0 || k == hover_strip_))
+        return;
+    int old = hover_strip_;
+    hover_strip_ = k;
+    hover_group_ = g;
+    draw_strip(old);
+    if (old != k)
+        draw_strip(k);
+}
+
+/* An arrow clicked: that side's lines replace the merged ones; with
+ * Shift, the other side's follow them. */
+void MergeWin::strip_click(int k, int x, int y, bool shift)
+{
+    long g = strip_hit(k, x, y);
+    if (g < 0)
+        return;
+    cur_group_ = g;
+    take(g, k_strip_other[k], shift);
 }
 
 /* ---- saving ---- */
@@ -1981,6 +2032,9 @@ void MergeWin::command(int cmd)
     case CMD_HISTOGRAM:
         opt_.compare.algorithm = cmd == CMD_MYERS ? tv::MYERS : tv::HISTOGRAM;
         set_flags(0, 0);
+        break;
+    case CMD_SETTINGS:
+        settings_dialog(top_);
         break;
     case CMD_ABOUT:
         tell(top_, "ttrm, the ttr compare tool\n\n"

@@ -72,6 +72,16 @@ Win* Win::of(Widget w)
     return 0;
 }
 
+int Win::count()
+{
+    return g_nwins;
+}
+
+Win* Win::at(int i)
+{
+    return g_wins[i];
+}
+
 Widget menu_item(Widget menu, const char* label, char mnemonic, const char* accel, int cmd)
 {
     Widget w;

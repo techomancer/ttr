@@ -34,6 +34,7 @@ public:
     void compare(const char* left, const char* right);
     void realized();
     void command(int cmd);
+    void look_changed();
 
     /* Callbacks */
     void key(TwGridCallbackStruct* cb);

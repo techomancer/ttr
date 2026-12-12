@@ -18,10 +18,16 @@ public:
     explicit Win(Widget shell);
     virtual ~Win();
     virtual void command(int cmd) = 0;
+    /* Options > Settings changed the font, the colours or the theme
+     * (look.h). */
+    virtual void look_changed() {}
     Widget shell() const { return shell_; }
     /* The window a widget is in (any of its dialogs and menus too); 0
      * once the window is gone. */
     static Win* of(Widget w);
+    /* Every window. */
+    static int count();
+    static Win* at(int i);
 
 protected:
     Widget shell_;

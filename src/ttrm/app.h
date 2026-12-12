@@ -10,6 +10,7 @@
 #define TTRM_APP_H
 
 #include "compare.h"
+#include "look.h"
 #include "ui.h"
 
 #include "../../te/syntax.h"
@@ -24,12 +25,10 @@
 
 namespace ttrm {
 
+/* The font, its rendering and the colours are the Look's (look.h). */
 struct AppOptions {
-    const char* font;
     const char* fallback_fonts;
-    const char* scheme;
     const char* renderer;
-    const char* text_rendering;
     int tab_width;
     bool line_numbers;
     bool show_whitespace;
@@ -61,6 +60,8 @@ enum Command {
     CMD_COPY_LEFT,
     CMD_COPY_ALL_RIGHT,
     CMD_COPY_ALL_LEFT,
+    CMD_DELETE_LEFT,
+    CMD_DELETE_RIGHT,
     CMD_LINE_NUMBERS,
     CMD_WHITESPACE,
     CMD_SPACE_NONE,
@@ -71,6 +72,7 @@ enum Command {
     CMD_IGNORE_BLANK,
     CMD_MYERS,
     CMD_HISTOGRAM,
+    CMD_SETTINGS,
     CMD_ABOUT
 };
 
@@ -129,6 +131,7 @@ public:
     void compare(const char* left, const char* right);
     void realized();
     void command(int cmd);
+    void look_changed();
 
     /* Callbacks */
     void key(int side, TwGridCallbackStruct* cb);
@@ -140,7 +143,9 @@ public:
     void draw_overview();
     void overview_click(int y);
     void draw_strip();
-    void strip_click(int x, int y);
+    void strip_click(int x, int y, bool shift);
+    void strip_pointer(int x, int y, unsigned state, bool inside);
+    void set_shift(bool on);
     void watch();
     Boolean convert(Atom sel, Atom target, Atom* type, XtPointer* value, unsigned long* length,
                     int* format);
@@ -171,6 +176,7 @@ private:
     };
 
     void build();
+    void size_strip();
     void make_menus();
     void apply_colors();
     void start(bool load_left, bool load_right);
@@ -207,6 +213,9 @@ private:
     void undo(bool redo);
     void copy_hunk(long h, int to);
     void copy_all(int to);
+    void delete_hunk(long h, int side);
+    bool strip_hit(int x, int y, long* hunk, int* side) const;
+    bool strip_button(long h, int side) const;
     void clamp_cursor(int side);
     bool save(int side);
     void reload(int side);
@@ -269,6 +278,10 @@ private:
     bool over_valid_;
     GC gc_;
     unsigned long px_[9];
+    StripPixels spx_;
+    bool shift_;            /* Shift is down: the strip's buttons delete */
+    long hover_hunk_;       /* the strip's button under the pointer */
+    int hover_side_;
     /* Changed bytes of the rows on screen (row % k_spans). */
     struct Spans {
         long row;
@@ -285,8 +298,6 @@ private:
 };
 
 ttr::Str settings_path();
-/* The panes' colours for a colour scheme. */
-void pane_colors(const th::Scheme& scheme, tg::EditColors* c, tg::DiffColors* d);
 
 } /* namespace ttrm */
 

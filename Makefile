@@ -1390,11 +1390,12 @@ TTRM_OBJS = $(B)/ttrm_main.o \
 	$(B)/ttrm_ui.o \
 	$(B)/ttrm_opendlg.o \
 	$(B)/ttrm_dirwin.o \
+	$(B)/ttrm_look.o \
 	$(B)/x11_svg.o \
 	$(B)/core_scale.o \
 	$(B)/core_settings.o \
 	$(B)/core_str.o
-TTRM_H = src/ttrm/app.h src/ttrm/compare.h src/ttrm/rowmap.h src/ttrm/rediff.h \
+TTRM_H = src/ttrm/app.h src/ttrm/look.h src/ttrm/compare.h src/ttrm/rowmap.h src/ttrm/rediff.h \
 	src/ttrm/map3.h src/ttrm/merge.h \
 	src/ttrm/dirscan.h src/ttrm/dirwin.h src/ttrm/opendlg.h src/ttrm/ui.h $(TG_H) $(TE_H) $(TV_H) $(TW_H) \
 	$(TH_H) $(TX_H) src/core/settings.h src/core/str.h
@@ -1411,6 +1412,8 @@ $(B)/ttrm_main.o: $(B)/.dir src/ttrm/main.cpp $(TTRM_H) $(B)/icon_ttrm.h
 	$(COMPILE) -I$(B) -DTTR_DATADIR=\"$(DATADIR)\" -c src/ttrm/main.cpp -o $@
 $(B)/ttrm_app.o: $(B)/.dir src/ttrm/app.cpp $(TTRM_H)
 	$(COMPILE) -c src/ttrm/app.cpp -o $@
+$(B)/ttrm_look.o: $(B)/.dir src/ttrm/look.cpp $(TTRM_H)
+	$(COMPILE) -c src/ttrm/look.cpp -o $@
 $(B)/ttrm_compare.o: $(B)/.dir src/ttrm/compare.cpp $(TTRM_H)
 	$(COMPILE) -c src/ttrm/compare.cpp -o $@
 $(B)/ttrm_rowmap.o: $(B)/.dir src/ttrm/rowmap.cpp src/ttrm/rowmap.h $(TV_H)

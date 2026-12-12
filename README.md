@@ -1906,13 +1906,16 @@ merge is described under "Three files" below.
   inside them is in a stronger tone.
 - Colours: changed lines light blue, lines only the left file has red,
   lines only the right file has green. The current difference has an
-  orange bar in the gutter.
+  orange bar in the gutter. Options > Settings has other colour sets
+  (see "Appearance" below).
 - The bar at the far left is the whole file, with a mark for each
   difference and a frame around the part on screen. Click or drag in it
   to go there.
 - The strip between the panes joins each difference's lines on the two
-  sides. Its arrows copy the difference across: the arrow on the left
+  sides. Its buttons copy the difference across: the button on the left
   copies the left side's lines over the right side's, and the other way.
+  Hold Shift and they become red crosses, as in Meld: the cross on a
+  side deletes that side's lines of the difference.
 - The header over each pane shows the path, and also `[modified]`,
   `(does not exist)`, `(UTF-16 LE)`, `CRLF` or `(no line end at the end)`
   when they apply.
@@ -1923,8 +1926,10 @@ merge is described under "Three files" below.
 
 **Editing.**
 - Copy the current difference with Alt+Right or Alt+Left, or with the
-  strip's arrows. Merge > Copy All to Right (or Left) copies every
+  strip's buttons. Merge > Copy All to Right (or Left) copies every
   difference at once.
+- Delete one side's lines of the current difference with Alt+Shift+Left
+  or Alt+Shift+Right, or Shift+click that side's button in the strip.
 - Each pane is an editor as in ttrcode: typing, Enter, Tab, Backspace,
   Delete, cut, copy and paste, the selection with Shift and the mouse,
   the middle button pastes the primary selection.
@@ -1960,6 +1965,7 @@ at its ends is compared in the worker, and the window says
 | Alt+Down, Alt+Up | next and previous difference |
 | Alt+Home, Alt+End | first and last difference |
 | Alt+Right, Alt+Left | copy the current difference to the right or left |
+| Alt+Shift+Left, Alt+Shift+Right | delete the left or right side's lines of the current difference |
 | arrows, Page Up/Down, Home, End, Ctrl+Home/End | move in the pane with focus (with Shift: select) |
 | Ctrl+Up, Ctrl+Down | scroll a line |
 | F6, Ctrl+Tab | the other pane (Tab inserts a tab) |
@@ -1985,6 +1991,22 @@ together.
   rarer lines, such as function headers, rather than by braces) or the
   shortest diff (Myers).
 
+**Appearance** (Options > Settings, in every ttrm window; applied to all
+of them at once):
+- UI scale: menus, dialogs, the bars and the automatic font, from the
+  next start. "Same as ttr" unless you choose one.
+- Font and rendering: Automatic picks the best fixed-width font the
+  server has, at the UI scale; a font you choose is used at its own
+  size. The strip's buttons grow with the font.
+- Color scheme: the text's, shared with ttrcode and ttrt.
+- Differences: the colours of changed, added and removed lines. Soft
+  (the default), Vivid, Classic (yellow for a change) and High contrast,
+  each in light tones on a light scheme and deep ones on a dark scheme.
+- UI theme: menus and dialogs.
+
+A window never opens bigger than the screen: with a big font or UI
+scale it opens as large as fits, and the panes show fewer columns.
+
 **Settings** are in `~/.config/ttrm/settings` (or under
 `$XDG_CONFIG_HOME`), one `name: value` per line:
 
@@ -1999,6 +2021,7 @@ together.
 | `tabWidth` | `8` | |
 | `font` | the best fixed-width font the server has | an X font name, as in ttrcode; also `-fn` |
 | `colorScheme` | `Light` | a text color scheme, as in ttrcode; `Dark` gives deep tones for the changes |
+| `diffColors` | `Soft` | `Soft`, `Vivid`, `Classic` or `High contrast` |
 | `renderer`, `textRendering`, `uiTheme`, `uiScale` | | as in ttrcode |
 | `dirMethod` | `content` | directories: `quick` (size and date), `content` or `text` |
 | `exclude` | `.git .svn CVS build build-* *.o *.obj` | directories: names to leave out, shell patterns separated by spaces |
@@ -2022,10 +2045,10 @@ Right; the merged text is saved to OUTPUT, or over BASE when there is no
   orange in all three panes and keeps the base's lines in the merged
   text until it is resolved. Changes are grouped as diff3 and git group
   them: changes on lines next to each other are one conflict.
-- Resolve a conflict with the strips' arrows or the keys: Alt+Right
+- Resolve a conflict with the strips' buttons or the keys: Alt+Right
   takes the left's lines, Alt+Left the right's, Alt+] the left's and
   then the right's, Alt+[ the right's and then the left's (also in the
-  Merge menu; Shift with a click on an arrow takes both, that side
+  Merge menu; Shift with a click on a button takes both, that side
   first). The same takes any other difference too. Or edit the merged
   text by hand: once it no longer holds the base's lines there, the
   conflict counts as resolved.

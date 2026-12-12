@@ -7,7 +7,9 @@
  * Each ARG is text to type, a key spec starting with '+' (+Return,
  * +ctrl+c, +shift+Prior, +alt+x, +super+r; keysym names as in <X11/keysymdef.h>),
  * a click at root coordinates "@x,y" (button 1; "@x,y,b" for button b;
- * "@@x,y" double and "@@@x,y" triple click; "^@x,y,b" with Ctrl held),
+ * "@@x,y" double and "@@@x,y" triple click; "^@x,y,b" with Ctrl held,
+ * "!@x,y,b" with Shift held), "<keysym" and ">keysym" to press and to
+ * let go of a key alone (to hold Shift over other arguments),
  * a button 1 drag "~x1,y1,x2,y2", a move without a click "=x,y", or
  * "%WxH" to resize the focused top-level window to W x H pixels.
  * Example: xtype @400,300 'ls -l' +Return
@@ -210,10 +212,10 @@ int main(int argc, char** argv)
     for (; i < argc; i++) {
         int x, y, b = 1;
         int x2, y2;
-        if (argv[i][0] == '@' || (argv[i][0] == '^' && argv[i][1] == '@')) {
+        if (argv[i][0] == '@' || ((argv[i][0] == '^' || argv[i][0] == '!') && argv[i][1] == '@')) {
             int clicks = 0, k;
-            int ctrl = argv[i][0] == '^';
-            KeyCode ctrl_kc = XKeysymToKeycode(dpy, XK_Control_L);
+            int ctrl = argv[i][0] != '@';
+            KeyCode ctrl_kc = XKeysymToKeycode(dpy, argv[i][0] == '!' ? XK_Shift_L : XK_Control_L);
             while (argv[i][ctrl + clicks] == '@')
                 clicks++;
             if (sscanf(argv[i] + ctrl + clicks, "%d,%d,%d", &x, &y, &b) >= 2) {
@@ -252,6 +254,14 @@ int main(int argc, char** argv)
             else
                 fprintf(stderr, "xtype: no focused window to resize\n");
             pause_ms(300);
+        } else if ((argv[i][0] == '<' || argv[i][0] == '>') && argv[i][1]) {
+            KeySym ks = XStringToKeysym(argv[i] + 1);
+            KeyCode kc = ks != NoSymbol ? XKeysymToKeycode(dpy, ks) : 0;
+            if (kc)
+                XTestFakeKeyEvent(dpy, kc, argv[i][0] == '<', 0);
+            else
+                fprintf(stderr, "xtype: no key %s\n", argv[i] + 1);
+            pause_ms(50);
         } else if (argv[i][0] == '+' && argv[i][1])
             type_key(argv[i]);
         else

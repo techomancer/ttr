@@ -15,6 +15,7 @@
 #define TTRM_MERGE_H
 
 #include "app.h"
+#include "look.h"
 #include "map3.h"
 #include "ui.h"
 
@@ -67,6 +68,7 @@ public:
     void set_labels(const char* left, const char* base, const char* right);
     void realized();
     void command(int cmd);
+    void look_changed();
 
     /* Callbacks */
     void key(int pane, TwGridCallbackStruct* cb);
@@ -78,6 +80,7 @@ public:
     void overview_click(int y);
     void draw_strip(int k);
     void strip_click(int k, int x, int y, bool shift);
+    void strip_pointer(int k, int x, int y, bool inside);
     Boolean convert(Atom sel, Atom target, Atom* type, XtPointer* value, unsigned long* length,
                     int* format);
     void lost(Atom sel);
@@ -93,6 +96,7 @@ private:
     void make_menus();
     void layout();
     void apply_colors();
+    long strip_hit(int k, int x, int y) const;
     bool load();
     void start_over();
     void new_view(int pane);
@@ -177,6 +181,9 @@ private:
     bool over_valid_;
     GC gc_;
     unsigned long px_[10];
+    StripPixels spx_;
+    int hover_strip_;       /* the strip's button under the pointer: its strip, */
+    long hover_group_;      /* and its group (-1: none) */
     /* Changed bytes of the rows on screen, per (row, pane). */
     struct Spans {
         long key;

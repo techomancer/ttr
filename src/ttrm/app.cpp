@@ -6,6 +6,7 @@
 #include "../../te/file.h"
 #include "../../th/motif.h"
 #include "../../tx/textfield.h"
+#include "../core/scale.h"
 #include "../core/settings.h"
 
 #include <errno.h>
@@ -47,8 +48,6 @@ enum {
     K_ARROW
 };
 
-const int k_overview_width = 14;
-const int k_strip_width = 28;
 /* Lines longer than this are not compared inside (ttrm/DESIGN.md 4.2). */
 const size_t k_long_line = 65536;
 /* An edit is compared again on the spot up to this many lines of both
@@ -184,8 +183,32 @@ void strip_cb(Widget w, XtPointer, XtPointer call)
             a->draw_strip();
     } else if (cb->reason == XmCR_INPUT && cb->event && cb->event->type == ButtonPress &&
                cb->event->xbutton.button == Button1) {
-        a->strip_click(cb->event->xbutton.x, cb->event->xbutton.y);
+        a->strip_click(cb->event->xbutton.x, cb->event->xbutton.y,
+                       (cb->event->xbutton.state & ShiftMask) != 0);
     }
+}
+
+/* The pointer over the strip: which button it is on, and Shift. */
+void strip_motion(Widget w, XtPointer, XEvent* ev, Boolean*)
+{
+    APP(w);
+    if (ev->type == MotionNotify)
+        a->strip_pointer(ev->xmotion.x, ev->xmotion.y, ev->xmotion.state, true);
+    else if (ev->type == EnterNotify)
+        a->strip_pointer(ev->xcrossing.x, ev->xcrossing.y, ev->xcrossing.state, true);
+    else if (ev->type == LeaveNotify)
+        a->strip_pointer(ev->xcrossing.x, ev->xcrossing.y, ev->xcrossing.state, false);
+}
+
+/* Shift pressed or let go while a pane has the keyboard. */
+void shift_keys(Widget w, XtPointer, XEvent* ev, Boolean*)
+{
+    APP(w);
+    if (ev->type != KeyPress && ev->type != KeyRelease)
+        return;
+    KeySym ks = XLookupKeysym(&ev->xkey, 0);
+    if (ks == XK_Shift_L || ks == XK_Shift_R)
+        a->set_shift(ev->type == KeyPress);
 }
 
 #undef APP
@@ -266,7 +289,7 @@ App::App(Widget top, const AppOptions& o)
       row_top_(0), focus_(0), cur_hunk_(-1), selecting_(false), in_scroll_update_(false),
       jump_first_(false), edit_version_(0), cell_w_(8),
       cell_h_(16), clipboard_(0), clipboard_len_(0), over_kind_(0), over_h_(0),
-      over_valid_(false), gc_(0)
+      over_valid_(false), gc_(0), shift_(false), hover_hunk_(-1), hover_side_(0)
 {
     pipe_[0] = pipe_[1] = -1;
     for (int s = 0; s < 2; s++) {
@@ -394,10 +417,10 @@ void App::build()
         set_label(hdr_[s], " ");
     }
     XtVaSetValues(hdr_[0], XmNleftAttachment, XmATTACH_FORM,
-                  XmNleftOffset, k_overview_width,
+                  XmNleftOffset, overview_width(),
                   XmNrightAttachment, XmATTACH_POSITION, XmNrightPosition, 500, (char*)0);
     XtVaSetValues(hdr_[1], XmNleftAttachment, XmATTACH_POSITION, XmNleftPosition, 500,
-                  XmNleftOffset, k_strip_width / 2,
+                  XmNleftOffset, strip_width(cell_h_) / 2,
                   XmNrightAttachment, XmATTACH_FORM, (char*)0);
     scroll_ = XtVaCreateManagedWidget("scrollBar", xmScrollBarWidgetClass, form_,
                                       XmNorientation, XmVERTICAL,
@@ -410,7 +433,7 @@ void App::build()
     XtAddCallback(scroll_, XmNvalueChangedCallback, scroll_cb, 0);
     XtAddCallback(scroll_, XmNdragCallback, scroll_cb, 0);
     over_ = XtVaCreateManagedWidget("overview", xmDrawingAreaWidgetClass, form_,
-                                    XmNwidth, k_overview_width,
+                                    XmNwidth, overview_width(),
                                     XmNtraversalOn, False,
                                     XmNtopAttachment, XmATTACH_WIDGET, XmNtopWidget, hdr_[0],
                                     XmNbottomAttachment, XmATTACH_WIDGET,
@@ -420,20 +443,22 @@ void App::build()
     XtAddCallback(over_, XmNinputCallback, overview_cb, 0);
     XtAddEventHandler(over_, ButtonMotionMask, False, overview_motion, 0);
     strip_ = XtVaCreateManagedWidget("strip", xmDrawingAreaWidgetClass, form_,
-                                     XmNwidth, k_strip_width,
+                                     XmNwidth, strip_width(cell_h_),
                                      XmNtraversalOn, False,
                                      XmNtopAttachment, XmATTACH_WIDGET, XmNtopWidget, hdr_[0],
                                      XmNbottomAttachment, XmATTACH_WIDGET,
                                      XmNbottomWidget, status_,
                                      XmNleftAttachment, XmATTACH_POSITION,
                                      XmNleftPosition, 500,
-                                     XmNleftOffset, -(k_strip_width / 2), (char*)0);
+                                     XmNleftOffset, -(strip_width(cell_h_) / 2), (char*)0);
     XtAddCallback(strip_, XmNexposeCallback, strip_cb, 0);
     XtAddCallback(strip_, XmNinputCallback, strip_cb, 0);
+    XtAddEventHandler(strip_, PointerMotionMask | EnterWindowMask | LeaveWindowMask, False,
+                      strip_motion, 0);
     for (int s = 0; s < 2; s++) {
         Arg args[24];
         Cardinal n = 0;
-        XtSetArg(args[n], TwNfont, opt_.font); n++;
+        XtSetArg(args[n], TwNfont, look().grid_font()); n++;
         if (opt_.fallback_fonts) {
             XtSetArg(args[n], TwNfallbackFonts, opt_.fallback_fonts); n++;
         }
@@ -441,9 +466,7 @@ void App::build()
         if (opt_.renderer && *opt_.renderer) {
             XtSetArg(args[n], TwNrenderer, opt_.renderer); n++;
         }
-        if (opt_.text_rendering && *opt_.text_rendering) {
-            XtSetArg(args[n], TwNtextRendering, opt_.text_rendering); n++;
-        }
+        XtSetArg(args[n], TwNtextRendering, look().text_rendering.c_str()); n++;
         XtSetArg(args[n], TwNcolumns, 64); n++;
         XtSetArg(args[n], TwNrows, 36); n++;
         XtSetArg(args[n], XmNtopAttachment, XmATTACH_WIDGET); n++;
@@ -466,10 +489,20 @@ void App::build()
         XtAddCallback(grid_[s], TwNpointerCallback, pointer_cb, (XtPointer)(long)s);
         XtAddCallback(grid_[s], TwNresizeCallback, resize_cb, (XtPointer)(long)s);
         XtAddCallback(grid_[s], TwNfocusCallback, focus_cb, (XtPointer)(long)s);
+        XtAddEventHandler(grid_[s], KeyPressMask | KeyReleaseMask, False, shift_keys, 0);
         XtManageChild(grid_[s]);
     }
     TwGridGetCellSize(grid_[0], &cell_w_, &cell_h_);
+    size_strip();
     XtVaSetValues(form_, XmNinitialFocus, grid_[0], (char*)0);
+}
+
+/* The strip as wide as its buttons need for the font. */
+void App::size_strip()
+{
+    int w = strip_width(cell_h_);
+    XtVaSetValues(strip_, XmNwidth, (Dimension)w, XmNleftOffset, -(w / 2), (char*)0);
+    XtVaSetValues(hdr_[1], XmNleftOffset, w / 2, (char*)0);
 }
 
 
@@ -536,6 +569,9 @@ void App::make_menus()
     separator(m);
     menu_item(m, "Copy All to Right", 'g', 0, CMD_COPY_ALL_RIGHT);
     menu_item(m, "Copy All to Left", 't', 0, CMD_COPY_ALL_LEFT);
+    separator(m);
+    menu_item(m, "Delete Change on Left", 'D', "Alt+Shift+Left", CMD_DELETE_LEFT);
+    menu_item(m, "Delete Change on Right", 'h', "Alt+Shift+Right", CMD_DELETE_RIGHT);
     m = menus[4];
     t_sp_[0] = toggle_item(m, "Compare All White Space", 'C', true, CMD_SPACE_NONE);
     t_sp_[1] = toggle_item(m, "Ignore Trailing White Space", 'T', true, CMD_SPACE_TRAILING);
@@ -547,6 +583,8 @@ void App::make_menus()
     separator(m);
     t_myers_ = toggle_item(m, "Shortest Diff (Myers)", 'S', true, CMD_MYERS);
     t_hist_ = toggle_item(m, "Histogram Diff", 'H', true, CMD_HISTOGRAM);
+    separator(m);
+    menu_item(m, "Settings...", 'e', 0, CMD_SETTINGS);
     m = menus[5];
     menu_item(m, "About ttrm", 'A', 0, CMD_ABOUT);
     sync_toggles();
@@ -567,73 +605,50 @@ void App::sync_toggles()
     XmToggleButtonSetState(t_hist_, opt_.compare.algorithm == tv::HISTOGRAM, False);
 }
 
-void pane_colors(const th::Scheme& scheme_, tg::EditColors* out, tg::DiffColors* dout)
-{
-    tg::EditColors& c = *out;
-    c.text = scheme_.get(th::SC_FOREGROUND);
-    c.background = scheme_.get(th::SC_BACKGROUND);
-    c.selected_text = scheme_.get(th::SC_SELECTION_FG);
-    c.selected_background = scheme_.get(th::SC_SELECTION_BG);
-    c.gutter_text = scheme_.get(th::SC_GUTTER_FG);
-    c.gutter_background = scheme_.get(th::SC_GUTTER_BG);
-    c.control = scheme_.get(th::SC_CONTROL);
-    c.found_background = scheme_.get(th::SC_FIND_BG);
-    c.cursor = scheme_.get(th::SC_CURSOR);
-    c.syntax[0] = c.text;
-    c.syntax[te::SYN_COMMENT] = scheme_.get(th::SC_COMMENT);
-    c.syntax[te::SYN_KEYWORD] = scheme_.get(th::SC_KEYWORD);
-    c.syntax[te::SYN_TYPE] = scheme_.get(th::SC_KEYWORD);
-    c.syntax[te::SYN_STRING] = scheme_.get(th::SC_STRING);
-    c.syntax[te::SYN_NUMBER] = scheme_.get(th::SC_NUMBER);
-    c.syntax[te::SYN_PREPROC] = scheme_.get(th::SC_PREPROCESSOR);
-    c.current_line = scheme_.get(th::SC_CURRENT_LINE);
-    c.ruler = scheme_.get(th::SC_RULER);
-    c.whitespace = scheme_.get(th::SC_WHITESPACE);
-    /* The comparison's colours: light tones on a light scheme, deep ones
-     * on a dark scheme. */
-    tg::DiffColors& d = *dout;
-    if (scheme_.dark) {
-        d.changed = 0x23324a;
-        d.changed_text = 0x3d5a8a;
-        d.added = 0x1f3d23;
-        d.removed = 0x4a2323;
-        d.filler = 0x303030;
-        d.ignored_text = 0x707070;
-        d.conflict = 0x5a3a14;
-    } else {
-        d.changed = 0xdde8f8;
-        d.changed_text = 0xa8c4f0;
-        d.added = 0xd4f2cc;
-        d.removed = 0xf6d4d4;
-        d.filler = 0xe2e2e2;
-        d.ignored_text = 0xa0a0a0;
-        d.conflict = 0xffd8a8;
-    }
-    d.current = 0xe08000;
-}
-
 void App::apply_colors()
 {
-    th::find_scheme(opt_.scheme && *opt_.scheme ? opt_.scheme : "Light", &scheme_);
+    const char* name = look().scheme.c_str();
+    th::find_scheme(*name ? name : "Light", &scheme_);
     tg::EditColors c;
     tg::DiffColors d;
     pane_colors(scheme_, &c, &d);
-    tg::EditLook look;
-    look.ruler = 0;
-    look.highlight_line = false;
+    tg::EditLook el;
+    el.ruler = 0;
+    el.highlight_line = false;
     for (int s = 0; s < 2; s++) {
         src_[s].set_colors(c);
         src_[s].set_diff_colors(d);
-        src_[s].set_look(look);
+        src_[s].set_look(el);
     }
     /* Strong tones for the overview bar and the strip. */
-    static const th::Color strong[9] = { 0xc0c0c0, 0x5a86cc, 0x4ca64c, 0xcc4c4c, 0xb0b0b0,
-                                         0xe08000, 0x404040, 0x202020, 0x101010 };
+    BarColors b = bar_colors();
+    th::Color strong[9] = { 0xc0c0c0, b.changed, b.added, b.removed, 0xb0b0b0,
+                            0xe08000, 0x404040, 0x202020, 0x101010 };
     for (int i = 0; i < 9; i++)
         px_[i] = th::pixel(form_, strong[i]);
     Pixel bg;
     XtVaGetValues(form_, XmNbackground, &bg, (char*)0);
     px_[K_NONE] = bg;
+    spx_.init(form_);
+}
+
+/* Options > Settings: the font, the colours or the theme. */
+void App::look_changed()
+{
+    for (int s = 0; s < 2; s++)
+        XtVaSetValues(grid_[s], TwNfont, look().grid_font(), TwNtextRendering,
+                      look().text_rendering.c_str(), (char*)0);
+    TwGridGetCellSize(grid_[0], &cell_w_, &cell_h_);
+    size_strip();
+    apply_colors();
+    over_valid_ = false;
+    for (int s = 0; s < 2; s++) {
+        src_[s].redraw_all();
+        TwGridDamage(grid_[s]);
+    }
+    update_scrollbar();
+    draw_overview();
+    draw_strip();
 }
 
 void App::realized()
@@ -1273,6 +1288,26 @@ void App::copy_all(int to)
     after_edit(to);
 }
 
+/* One side's lines of a difference, gone (Meld's Shift+click). */
+void App::delete_hunk(long h, int side)
+{
+    if (map_->is_plain() || h < 0 || h >= map_->hunks() || !editable(side))
+        return;
+    tv::Hunk k = map_->hunk(h);
+    long at = side == LEFT ? k.a : k.b, n = side == LEFT ? k.an : k.bn;
+    if (n == 0)
+        return;
+    te::Document& d = *side_[side].doc;
+    before_edit(side);
+    d.begin_group();
+    te::replace_lines(d, at, n, d, at, 0);
+    d.end_group();
+    d.break_merge();
+    view_[side]->set_cursor(te::Pos(at < d.lines() ? at : d.lines() - 1, 0), false);
+    view_[1 - side]->clear_selection();
+    after_edit(side);
+}
+
 /* The empty line after a final line end has no row: the cursor stays
  * at the end of the line before it. */
 void App::clamp_cursor(int side)
@@ -1736,52 +1771,101 @@ void App::draw_strip()
         XDrawLine(dpy, w, gc_, p[0].x, p[0].y, p[1].x, p[1].y);
         XDrawLine(dpy, w, gc_, p[3].x, p[3].y, p[2].x, p[2].y);
         XSetLineAttributes(dpy, gc_, 1, LineSolid, CapButt, JoinMiter);
-        /* The copy arrows: at each side's first row, pointing across. */
-        XSetForeground(dpy, gc_, px_[K_ARROW]);
-        int a = cell_h_ / 2 - 2 > 6 ? 6 : cell_h_ / 2 - 2;
-        if (a < 3)
-            a = 3;
+        /* The buttons, at each side's first row: copy across, or with
+         * Shift delete that side's lines (Meld's). */
+        int bs = strip_button_size(cell_h_), gap = ttr::scaled(3);
         for (int s = 0; s < 2; s++) {
-            if (!editable(1 - s))
+            if (!strip_button(h, s))
                 continue;
-            int cy = y[s][0] + cell_h_ / 2;
-            XPoint t[3];
-            if (s == LEFT) {
-                t[0].x = 3;
-                t[1].x = 3;
-                t[2].x = (short)(3 + a + 1);
-            } else {
-                t[0].x = (short)(width - 3);
-                t[1].x = (short)(width - 3);
-                t[2].x = (short)(width - 4 - a);
-            }
-            t[0].y = (short)(cy - a);
-            t[1].y = (short)(cy + a);
-            t[2].y = (short)cy;
-            XFillPolygon(dpy, w, gc_, t, 3, Convex, CoordModeOrigin);
+            int bx = s == LEFT ? gap : (int)width - gap - bs;
+            int by = y[s][0] + (cell_h_ - bs) / 2;
+            int glyph = shift_ ? SB_DELETE : s == LEFT ? SB_RIGHT : SB_LEFT;
+            draw_strip_button(dpy, w, gc_, spx_, bx, by, bs, glyph,
+                              h == hover_hunk_ && s == hover_side_);
         }
     }
 }
 
-/* A click on an arrow of the strip copies that difference across. */
-void App::strip_click(int x, int y)
+/* Whether side's button of hunk h is shown: a copy when the other side
+ * can be edited; with Shift, a delete when this side can and has lines. */
+bool App::strip_button(long h, int side) const
+{
+    if (!shift_)
+        return editable(1 - side);
+    if (!editable(side))
+        return false;
+    const tv::Hunk& k = map_->hunk(h);
+    return (side == LEFT ? k.an : k.bn) > 0;
+}
+
+/* The button at x, y in the strip. */
+bool App::strip_hit(int x, int y, long* hunk, int* side) const
 {
     if (map_->is_plain() || map_->hunks() == 0)
-        return;
+        return false;
     Dimension width = 0;
     XtVaGetValues(strip_, XmNwidth, &width, (char*)0);
-    int s = x < (int)width / 2 ? LEFT : RIGHT;
+    int bs = strip_button_size(cell_h_), gap = ttr::scaled(3), slack = 2;
+    int s;
+    if (x >= gap - slack && x < gap + bs + slack)
+        s = LEFT;
+    else if (x >= (int)width - gap - bs - slack && x < (int)width - gap + slack)
+        s = RIGHT;
+    else
+        return false;
     long first = row_top_, last = row_top_ + page();
     for (long h = first_hunk_from(*map_, first); h < map_->hunks() && map_->hunk_row(h) < last;
          h++) {
+        if (!strip_button(h, s))
+            continue;
         int b[2][2];
         band_of(*map_, h, first, cell_h_, b);
-        if (y >= b[s][0] - 2 && y < b[s][0] + cell_h_ + 2) {
-            cur_hunk_ = h;
-            copy_hunk(h, 1 - s);
-            return;
+        int by = b[s][0] + (cell_h_ - bs) / 2;
+        if (y >= by - slack && y < by + bs + slack) {
+            *hunk = h;
+            *side = s;
+            return true;
         }
     }
+    return false;
+}
+
+/* A click on a button of the strip copies that difference across; with
+ * Shift it deletes that side's lines of it. */
+void App::strip_click(int x, int y, bool shift)
+{
+    set_shift(shift);
+    long h;
+    int s;
+    if (!strip_hit(x, y, &h, &s))
+        return;
+    cur_hunk_ = h;
+    if (shift)
+        delete_hunk(h, s);
+    else
+        copy_hunk(h, 1 - s);
+}
+
+void App::strip_pointer(int x, int y, unsigned state, bool inside)
+{
+    set_shift((state & ShiftMask) != 0);
+    long h = -1;
+    int s = 0;
+    if (!inside || !strip_hit(x, y, &h, &s))
+        h = -1;
+    if (h != hover_hunk_ || s != hover_side_) {
+        hover_hunk_ = h;
+        hover_side_ = s;
+        draw_strip();
+    }
+}
+
+void App::set_shift(bool on)
+{
+    if (on == shift_)
+        return;
+    shift_ = on;
+    draw_strip();
 }
 
 /* ---- input ---- */
@@ -1820,8 +1904,12 @@ void App::key(int side, TwGridCallbackStruct* cb)
         case XK_Up: case XK_KP_Up: command(CMD_PREV_DIFF); return;
         case XK_Home: case XK_KP_Home: command(CMD_FIRST_DIFF); return;
         case XK_End: case XK_KP_End: command(CMD_LAST_DIFF); return;
-        case XK_Right: case XK_KP_Right: command(CMD_COPY_RIGHT); return;
-        case XK_Left: case XK_KP_Left: command(CMD_COPY_LEFT); return;
+        case XK_Right: case XK_KP_Right:
+            command(shift ? CMD_DELETE_RIGHT : CMD_COPY_RIGHT);
+            return;
+        case XK_Left: case XK_KP_Left:
+            command(shift ? CMD_DELETE_LEFT : CMD_COPY_LEFT);
+            return;
         case XK_BackSpace: command(CMD_UNDO); return;
         default: return;
         }
@@ -2197,6 +2285,19 @@ void App::command(int cmd)
         copy_hunk(h, cmd == CMD_COPY_RIGHT ? RIGHT : LEFT);
         break;
     }
+    case CMD_DELETE_LEFT:
+    case CMD_DELETE_RIGHT: {
+        long h = cur_hunk_;
+        if (h < 0) {
+            long r = map_->row_of(focus_, v.cursor().line);
+            h = r >= 0 ? map_->hunk_at(r) : -1;
+        }
+        delete_hunk(h, cmd == CMD_DELETE_LEFT ? LEFT : RIGHT);
+        break;
+    }
+    case CMD_SETTINGS:
+        settings_dialog(top_);
+        break;
     case CMD_COPY_ALL_RIGHT:
         copy_all(RIGHT);
         break;

@@ -912,3 +912,41 @@ by `tools/svg2fti.py`. Files dropped on the icon are its arguments.
 **Not done:** the dialog does not offer the pair under ttrc's two
 cursors (that comes with the ttrc link of milestone 7), and the recent
 list cannot be edited except by editing the file.
+
+## 15. Appearance and the strips' buttons, as built
+
+**Options > Settings** (`look.{h,cpp}`) is one page, Appearance, in every
+window's Options menu: UI scale, font and rendering, the text's colour
+scheme, the difference colours and the UI theme, with tx's PagedDialog
+and FontChooser as in ttrcode and ttrn. They live in one `Look` that
+`main()` fills from the settings; the windows read the font and colours
+from it rather than from `AppOptions`, so a change reaches every window:
+OK and Apply call `Win::look_changed()` on each (new font and rendering
+on the grids, colours again, the strip's width) and save the settings.
+The UI scale applies from the next start, as in every ttr program.
+
+**Difference colours** are a theme (`diffColors`): Soft (the first
+colours), Vivid, Classic (yellow for a change) and High contrast. Each has
+the panes' tones for a light and for a dark colour scheme, and the strong
+colours of the overview bar and the strips; the directory view takes its
+row colours from the same theme.
+
+**The strips** are wider and their copy arrows are buttons: a raised
+square about a row high (`strip_button_size`, at least 15 pixels at
+100%), lit under the pointer. The strip is two buttons and a gap wide
+(`strip_width`, at least 46 pixels), so a big font gets big buttons and
+a wider strip, reset when the font changes. The overview bar's width
+follows the UI scale.
+
+**Shift turns the copy buttons into delete buttons**, as in Meld: while
+Shift is down (seen by the panes' key events and by the pointer's state
+over the strip) each button that has lines on its side shows a red
+cross, and a click deletes that side's lines of the difference, one undo
+step like a copy. Alt+Shift+Left and Alt+Shift+Right do the same from the
+keyboard, and the Merge menu has them. The merge window keeps Shift for
+"take both" (section 13), since only its merged pane can be edited.
+
+**Windows fit the screen.** The panes ask for 64 columns each (44 in a
+merge, 130 for the directory list); with a big font or UI scale that is
+wider than a laptop's screen, so `fit_screen` makes a new window no
+bigger than 94% by 88% of the screen before it is realized.

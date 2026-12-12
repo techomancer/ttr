@@ -15,6 +15,7 @@
  */
 #include "app.h"
 #include "dirwin.h"
+#include "look.h"
 #include "merge.h"
 #include "opendlg.h"
 
@@ -43,7 +44,7 @@ namespace {
 
 struct Resources {
     String font;
-    String scheme, ui_theme, ui_scale;
+    String scheme, diff_colors, ui_theme, ui_scale;
     String renderer, text_rendering;
     int tab_width;
     Boolean line_numbers, show_whitespace;
@@ -65,6 +66,7 @@ struct Resources {
 XtResource k_resources[] = {
     RSTR("font", "Font", font, ""),
     RSTR("colorScheme", "ColorScheme", scheme, "Light"),
+    RSTR("diffColors", "DiffColors", diff_colors, "Soft"),
     RSTR("uiTheme", "UiTheme", ui_theme, ""),
     RSTR("uiScale", "UiScale", ui_scale, ""),
     RSTR("renderer", "Renderer", renderer, "auto"),
@@ -208,18 +210,21 @@ int main(int argc, char** argv)
     };
     int scale = res.ui_scale && *res.ui_scale ? tx::ui_scale_of(res.ui_scale) : tx::ttr_ui_scale();
     tx::apply_ui_scale(top, scale, fonts, (int)(sizeof(fonts) / sizeof(fonts[0])));
-    static ttr::Str auto_font;
-    auto_font = scale == 100 ? ttr::Str(tt::pick_font(dpy))
-                             : tx::scale_font(dpy, tt::pick_font(dpy), scale);
+    ttrm::Look& look = ttrm::look();
+    look.auto_font = scale == 100 ? ttr::Str(tt::pick_font(dpy))
+                                  : tx::scale_font(dpy, tt::pick_font(dpy), scale);
+    look.font = res.font ? res.font : "";
+    look.text_rendering = res.text_rendering && *res.text_rendering ? res.text_rendering : "auto";
+    look.scheme = res.scheme && *res.scheme ? res.scheme : "Light";
+    look.diff_colors = res.diff_colors && *res.diff_colors ? res.diff_colors : "Soft";
+    look.ui_scale = res.ui_scale ? res.ui_scale : "";
+    look.ui_theme = res.ui_theme ? res.ui_theme : "";
 
     static char fdirs[2048];
     tt::font_path(argv[0], TTR_DATADIR, fdirs, sizeof(fdirs));
     ttrm::AppOptions o;
-    o.font = res.font && *res.font ? res.font : auto_font.c_str();
     o.fallback_fonts = fdirs;
-    o.scheme = res.scheme;
     o.renderer = res.renderer;
-    o.text_rendering = res.text_rendering;
     o.tab_width = res.tab_width > 0 ? res.tab_width : 8;
     o.line_numbers = res.line_numbers != False;
     o.show_whitespace = res.show_whitespace != False;
@@ -294,6 +299,7 @@ int main(int argc, char** argv)
         ttrm::MergeWin* w = new ttrm::MergeWin(top, o, res.auto_merge != False,
                                                res.show_base != False);
         XtVaSetValues(top, XmNtitle, title, XmNiconName, "ttrm", (char*)0);
+        ttrm::fit_screen(top);
         XtRealizeWidget(top);
         tx::set_app_icon(top, k_icon_ttrm);
         w->realized();
@@ -317,6 +323,7 @@ int main(int argc, char** argv)
         v.show[ttrm::ST_RIGHT] = res.show_right != False;
         ttrm::DirWin* w = new ttrm::DirWin(top, o, d, v);
         XtVaSetValues(top, XmNtitle, title, XmNiconName, "ttrm", (char*)0);
+        ttrm::fit_screen(top);
         XtRealizeWidget(top);
         tx::set_app_icon(top, k_icon_ttrm);
         w->realized();
@@ -324,6 +331,7 @@ int main(int argc, char** argv)
     } else {
         ttrm::App* app = new ttrm::App(top, o);
         XtVaSetValues(top, XmNtitle, title, XmNiconName, "ttrm", (char*)0);
+        ttrm::fit_screen(top);
         XtRealizeWidget(top);
         tx::set_app_icon(top, k_icon_ttrm);
         app->realized();
