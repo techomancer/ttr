@@ -342,16 +342,19 @@ $(B)/tu_test_tu.o: $(B)/.dir tu/test/test_tu.cpp $(TU_H) $(TL_TERMINAL_H)
 
 # te, the text editing core shared by ttrc's editor and ttrcode
 # (te/DESIGN.md): libte.a and its tests. "make te-test" runs them.
-TE_OBJS = $(B)/te_document.o \
+TE_OBJS = $(B)/te_diff.o \
+	$(B)/te_document.o \
 	$(B)/te_file.o \
 	$(B)/te_syntax.o \
 	$(B)/te_view.o
-TE_H = te/document.h te/file.h te/syntax.h te/view.h tl/port.h
+TE_H = te/diff.h te/document.h te/file.h te/syntax.h te/view.h tl/port.h
 
 $(B)/libte.a: $(TE_OBJS)
 	rm -f $@
 	$(AR) rc $@ $(TE_OBJS)
 
+$(B)/te_diff.o: $(B)/.dir te/diff.cpp $(TE_H)
+	$(COMPILE) -c te/diff.cpp -o $@
 $(B)/te_document.o: $(B)/.dir te/document.cpp $(TE_H)
 	$(COMPILE) -c te/document.cpp -o $@
 $(B)/te_file.o: $(B)/.dir te/file.cpp $(TE_H)
@@ -1279,6 +1282,7 @@ $(B)/ttrp_xcolors.o: $(B)/.dir src/ttrp/xcolors.cpp $(TTRP_H)
 # ttrcode, the code editor (ttrcode/DESIGN.md): te + tw + tt in Motif.
 TTRCODE_OBJS = $(B)/ttrcode_main.o \
 	$(B)/ttrcode_about.o \
+	$(B)/ttrcode_agent.o \
 	$(B)/ttrcode_app.o \
 	$(B)/ttrcode_attach.o \
 	$(B)/ttrcode_breakpoints.o \
@@ -1298,15 +1302,16 @@ TTRCODE_OBJS = $(B)/ttrcode_main.o \
 TTRCODE_H = src/ttrcode/app.h src/ttrcode/celllist.h \
 	src/ttrcode/editsource.h src/ttrcode/valuetree.h $(TE_H) $(TT_H) $(TW_H) \
 	$(TH_H) $(TX_H) $(TD_H) \
-	src/core/settings.h src/core/str.h src/core/vector.h
+	src/core/settings.h src/core/str.h src/core/vector.h $(TA_H)
 
 ttrcode: $(B)/ttrcode
 
 $(B)/ttrcode: $(TTRCODE_OBJS) $(B)/libtt.a $(B)/libte.a $(B)/libtw.a $(B)/libtl.a \
-		$(B)/libtp.a $(B)/libth.a $(B)/libti.a $(B)/libtx.a $(B)/libtd.a $(B)/libdwarf.a
+		$(B)/libtp.a $(B)/libth.a $(B)/libti.a $(B)/libtx.a $(B)/libtd.a $(B)/libdwarf.a \
+		$(B)/libta.a $(B)/ttra
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(TTRCODE_OBJS) $(B)/libtt.a $(B)/libte.a \
 		$(B)/libtw.a $(B)/libtl.a $(B)/libtp.a $(B)/libth.a $(B)/libti.a $(B)/libtx.a \
-		$(B)/libtd.a $(B)/libdwarf.a $(TI_LIBS) $(TW_LIBS) $(LIBS)
+		$(B)/libtd.a $(B)/libdwarf.a $(B)/libta.a $(TI_LIBS) $(TW_LIBS) $(LIBS)
 
 $(B)/ttrcode_main.o: $(B)/.dir src/ttrcode/main.cpp $(TTRCODE_H) $(B)/icon_ttrcode.h
 	$(COMPILE) -I$(B) -DTTR_DATADIR=\"$(DATADIR)\" -c src/ttrcode/main.cpp -o $@
@@ -1324,6 +1329,8 @@ $(B)/ttrcode_datatip.o: $(B)/.dir src/ttrcode/datatip.cpp $(TTRCODE_H)
 	$(COMPILE) -c src/ttrcode/datatip.cpp -o $@
 $(B)/ttrcode_about.o: $(B)/.dir src/ttrcode/about.cpp $(TTRCODE_H)
 	$(COMPILE) -c src/ttrcode/about.cpp -o $@
+$(B)/ttrcode_agent.o: $(B)/.dir src/ttrcode/agent.cpp $(TTRCODE_H)
+	$(COMPILE) -c src/ttrcode/agent.cpp -o $@
 $(B)/ttrcode_disassembly.o: $(B)/.dir src/ttrcode/disassembly.cpp $(TTRCODE_H)
 	$(COMPILE) -c src/ttrcode/disassembly.cpp -o $@
 $(B)/ttrcode_celllist.o: $(B)/.dir src/ttrcode/celllist.cpp $(TTRCODE_H)
@@ -1545,7 +1552,7 @@ asan:
 # A running ttr cannot be overwritten ("Text file busy"), but it can be
 # renamed: the old one becomes ttr.old and keeps running, and Restart ttr
 # starts the new one.
-install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv $(B)/ttrp
+install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttra $(B)/ttrv $(B)/ttrp
 	mkdir -p $(DESTDIR)$(BINDIR) $(DESTDIR)$(XSESSIONDIR)
 	if [ -f $(DESTDIR)$(BINDIR)/ttr ]; then \
 		mv -f $(DESTDIR)$(BINDIR)/ttr $(DESTDIR)$(BINDIR)/ttr.old; fi
@@ -1566,6 +1573,9 @@ install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv $(B)/ttrp
 	rm -f $(DESTDIR)$(BINDIR)/ttrcode
 	cp $(B)/ttrcode $(DESTDIR)$(BINDIR)/ttrcode
 	chmod 755 $(DESTDIR)$(BINDIR)/ttrcode
+	rm -f $(DESTDIR)$(BINDIR)/ttra
+	cp $(B)/ttra $(DESTDIR)$(BINDIR)/ttra
+	chmod 755 $(DESTDIR)$(BINDIR)/ttra
 	rm -f $(DESTDIR)$(BINDIR)/ttre
 	cp $(B)/ttre $(DESTDIR)$(BINDIR)/ttre
 	chmod 755 $(DESTDIR)$(BINDIR)/ttre
@@ -1614,7 +1624,7 @@ install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv $(B)/ttrp
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/ttr $(DESTDIR)$(BINDIR)/ttr.old \
 		$(DESTDIR)$(BINDIR)/ttrt $(DESTDIR)$(BINDIR)/ttr-session \
-		$(DESTDIR)$(BINDIR)/ttrc $(DESTDIR)$(BINDIR)/ttrcode $(DESTDIR)$(BINDIR)/ttrv $(DESTDIR)$(BINDIR)/ttre \
+		$(DESTDIR)$(BINDIR)/ttrc $(DESTDIR)$(BINDIR)/ttrcode $(DESTDIR)$(BINDIR)/ttra $(DESTDIR)$(BINDIR)/ttrv $(DESTDIR)$(BINDIR)/ttre \
 		$(DESTDIR)$(BINDIR)/ttrp \
 		$(DESTDIR)$(TERMINFO_DIR)/t/ttrt $(DESTDIR)$(TERMINFO_DIR)/x/xterm-ttrt \
 		$(DESTDIR)/usr/share/terminfo/t/ttrt $(DESTDIR)/usr/share/terminfo/x/xterm-ttrt \

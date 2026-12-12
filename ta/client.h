@@ -107,6 +107,14 @@ public:
     virtual void terminal_release(const char* /*id*/) {}
 };
 
+/* Text sent along with a prompt (the selection): where it is from, as a
+ * URI ("file:///a/b.c#L10-L20"), and the text. */
+struct PromptText {
+    const char* uri;
+    const char* text;
+    size_t n;
+};
+
 enum {
     CAP_FS_READ = 1,
     CAP_FS_WRITE = 2,
@@ -136,9 +144,11 @@ public:
     int fd() const;
     void readable();
 
-    /* A prompt: the text, and files the user points at (absolute
-     * paths). False if no session is ready or a turn is running. */
-    bool prompt(const char* text, const char* const* files, int nfiles);
+    /* A prompt: the text, files the user points at (absolute paths),
+     * and text that goes with it. False if no session is ready or a
+     * turn is running. */
+    bool prompt(const char* text, const char* const* files, int nfiles,
+                const PromptText* texts = 0, int ntexts = 0);
     void cancel();
     void set_mode(const char* mode);
 

@@ -451,11 +451,16 @@ int main(int argc, char** argv)
         /* A: read, edit and run, all through the host. */
         {
             const char* files[1];
-            Buf other;
+            Buf other, uri;
+            PromptText sel;
             other.appendf("%s/other.h", g_tmp.c_str());
             files[0] = other.c_str();
+            uri.appendf("file://%s/sel.c#L3-L4", g_tmp.c_str());
+            sel.uri = uri.c_str();
+            sel.text = "int a;\nint b;\n";
+            sel.n = strlen(sel.text);
             h.fresh();
-            CHECK(c.prompt("Change it.", files, 1));
+            CHECK(c.prompt("Change it.", files, 1, &sel, 1));
             CHECK(c.in_turn());
             CHECK(!c.prompt("two at once", 0, 0));
             CHECK(run_until(c, &h.ended, 30));
@@ -484,6 +489,9 @@ int main(int argc, char** argv)
          * the unsaved text, the command's output from the terminal. */
         CHECK(request_has(0, "Change it."));
         CHECK(request_has(0, "other.h"));
+        /* and the selection sent with it */
+        CHECK(request_has(0, "[Lines 3-4 of "));
+        CHECK(request_has(0, "/sel.c:]\\nint a;\\nint b;\\n"));
         CHECK(request_has(0, "\"model\":\"scripted\""));
         CHECK(request_has(1, "1\\tint unsaved;"));
         CHECK(request_has(3, "Exit status 0.\\nfrom-the-host"));

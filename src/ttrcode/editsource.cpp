@@ -176,6 +176,12 @@ void EditSource::layout()
                 m.style.fg = 0xd00000;
             }
         }
+        /* The agent's changes: a bar in the gutter's last cell. */
+        if ((marks & (MARK_ADDED | MARK_CHANGED | MARK_DELETED)) && gutter_ > 1) {
+            tw::CellData& m = row[gutter_ - 1];
+            m.cp = ' ';
+            m.style.bg = marks & MARK_CHANGED ? 0x3070d0 : marks & MARK_ADDED ? 0x30a030 : 0xd03030;
+        }
         for (int x = 0; x < tcols; x++) {
             tw::CellData& c = row[gutter_ + x];
             c.cluster = 0;

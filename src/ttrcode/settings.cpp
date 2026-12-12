@@ -23,7 +23,10 @@ namespace ttrcode {
 
 namespace {
 
-enum { PAGE_EDITOR, PAGE_APPEARANCE, PAGE_COLORS, PAGE_COUNT };
+enum { PAGE_EDITOR, PAGE_APPEARANCE, PAGE_COLORS, PAGE_AGENT, PAGE_COUNT };
+
+const char* const k_agent_modes[3] = { "ask", "auto", "read" };
+const char* const k_agent_mode_labels[3] = { "Ask first", "Automatic", "Read only" };
 
 const char* const k_shapes[3] = { "bar", "block", "underline" };
 const char* const k_shape_labels[3] = { "Bar", "Block", "Underline" };
@@ -179,7 +182,7 @@ void App::show_settings()
     settings_.destroy();
     delete opt_font_;
     delete opt_term_font_;
-    static const char* const pages[PAGE_COUNT] = { "Editor", "Appearance", "Colors" };
+    static const char* const pages[PAGE_COUNT] = { "Editor", "Appearance", "Colors", "Agent" };
     settings_.create(top_, "settingsDialog", "Settings", pages, PAGE_COUNT);
     int i;
 
@@ -257,6 +260,25 @@ void App::show_settings()
         note(r, "menus, panes and dialogs");
         delete [] names;
     }
+    /* Agent */
+    pg = settings_.page(PAGE_AGENT);
+    f = frame(pg, "The agent (ttra)");
+    r = row(f, "Program:");
+    opt_ag_program_ = field(r, 28);
+    note(r, "empty: the ttra beside ttrcode");
+    r = row(f, "Model server:");
+    opt_ag_endpoint_ = field(r, 28);
+    note(r, "empty: ttra's own setting");
+    r = row(f, "Model:");
+    opt_ag_model_ = field(r, 28);
+    note(r, "empty: ttra's own setting");
+    r = row(f, "Start in:");
+    opt_ag_mode_ = tx::drop_down(r, "agentMode", k_agent_mode_labels, 3, 3, 12);
+    note(r, "ask first: before edits and commands");
+    opt_ag_follow_ = toggle(row(f, ""), "Follow the agent: show the files it reads and changes");
+    note(row(f, ""), "The program, server, model and mode apply from the next");
+    note(row(f, ""), "conversation (Tools > New Agent Conversation).");
+
     settings_.finish(0, tx::PagedDialog::OK | tx::PagedDialog::APPLY | tx::PagedDialog::CANCEL,
                      pressed, this);
 
@@ -293,6 +315,13 @@ void App::show_settings()
     for (i = 0; !theme_name_.empty() && i < themes_.count(); i++)
         if (th::compare_names(themes_[i].name, theme_name_.c_str()) == 0)
             tx::choose(opt_theme_, i + 1);
+    XmTextFieldSetString(opt_ag_program_, (char*)agent_program_.c_str());
+    XmTextFieldSetString(opt_ag_endpoint_, (char*)agent_endpoint_.c_str());
+    XmTextFieldSetString(opt_ag_model_, (char*)agent_model_.c_str());
+    for (i = 0; i < 3; i++)
+        if (strcmp(agent_mode_.c_str(), k_agent_modes[i]) == 0)
+            tx::choose(opt_ag_mode_, i);
+    XmToggleButtonSetState(opt_ag_follow_, agent_follow_, False);
     XtManageChild(settings_.dialog());
 }
 
@@ -340,6 +369,24 @@ void App::settings_button(int which)
     ttr::Str theme = tm >= 1 && tm <= themes_.count() ? themes_[tm - 1].name : "";
     if (strcmp(theme.c_str(), theme_name_.c_str()) != 0)
         set_theme(theme.c_str());
+    {
+        Widget fs[3] = { opt_ag_program_, opt_ag_endpoint_, opt_ag_model_ };
+        ttr::Str* vs[3] = { &agent_program_, &agent_endpoint_, &agent_model_ };
+        for (int i = 0; i < 3; i++) {
+            char* v = XmTextFieldGetString(fs[i]);
+            /* Without blanks at the ends. */
+            char* a = v ? v : (char*)"";
+            while (*a == ' ' || *a == '\t')
+                a++;
+            size_t n = strlen(a);
+            while (n > 0 && (a[n - 1] == ' ' || a[n - 1] == '\t'))
+                a[--n] = 0;
+            *vs[i] = a;
+            XtFree(v);
+        }
+        agent_mode_ = k_agent_modes[chosen_in(opt_ag_mode_, 3)];
+        agent_follow_ = XmToggleButtonGetState(opt_ag_follow_) != False;
+    }
     apply_look();
     save_settings();
     if (which == tx::PagedDialog::OK)

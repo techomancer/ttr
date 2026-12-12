@@ -47,6 +47,8 @@ struct Resources {
     String layout, debug_layout, debug_program, debug_args, debug_dir, debug_watch,
         debug_breakpoints, debug_data_breakpoints;
     String ui_scale;
+    String agent_program, agent_endpoint, agent_model, agent_mode;
+    Boolean agent_follow;
 };
 
 #define ROFF(f) XtOffsetOf(Resources, f)
@@ -94,7 +96,13 @@ XtResource k_resources[] = {
     RSTR("debugWatch", "DebugWatch", debug_watch, ""),
     RSTR("debugBreakpoints", "DebugBreakpoints", debug_breakpoints, ""),
     RSTR("debugDataBreakpoints", "DebugDataBreakpoints", debug_data_breakpoints, ""),
-    RSTR("uiScale", "UiScale", ui_scale, "")
+    RSTR("uiScale", "UiScale", ui_scale, ""),
+    RSTR("agentProgram", "AgentProgram", agent_program, ""),
+    RSTR("agentEndpoint", "AgentEndpoint", agent_endpoint, ""),
+    RSTR("agentModel", "AgentModel", agent_model, ""),
+    RSTR("agentMode", "AgentMode", agent_mode, "ask"),
+    { (String)"agentFollow", (String)"AgentFollow", (String)XtRBoolean, sizeof(Boolean),
+      ROFF(agent_follow), (String)XtRString, (XtPointer)"false" }
 };
 #undef RSTR
 #undef ROFF
@@ -227,6 +235,32 @@ int main(int argc, char** argv)
     o.debug_watch = res.debug_watch ? res.debug_watch : "";
     o.debug_breakpoints = res.debug_breakpoints ? res.debug_breakpoints : "";
     o.debug_data_breakpoints = res.debug_data_breakpoints ? res.debug_data_breakpoints : "";
+    o.agent_program = res.agent_program ? res.agent_program : "";
+    o.agent_endpoint = res.agent_endpoint ? res.agent_endpoint : "";
+    o.agent_model = res.agent_model ? res.agent_model : "";
+    o.agent_mode = res.agent_mode ? res.agent_mode : "ask";
+    o.agent_follow = res.agent_follow != False;
+    /* ttra from the same place as ttrcode (the build directory, or the
+     * installed bin), else from PATH. */
+    static char agent_default[2048];
+    strcpy(agent_default, "ttra");
+    {
+        const char* slash = strrchr(argv[0], '/');
+        if (slash && strlen(cwd) + (size_t)(slash - argv[0]) + 8 < sizeof(agent_default)) {
+            char p[2048];
+            size_t k = 0;
+            if (argv[0][0] != '/') {
+                k = strlen(cwd);
+                memcpy(p, cwd, k);
+                p[k++] = '/';
+            }
+            memcpy(p + k, argv[0], slash - argv[0] + 1);
+            strcpy(p + k + (slash - argv[0] + 1), "ttra");
+            if (access(p, X_OK) == 0)
+                strcpy(agent_default, p);
+        }
+    }
+    o.agent_default = agent_default;
 
     /* The UI theme, for every widget made from here on. */
     th::read_system(dpy);

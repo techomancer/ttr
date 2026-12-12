@@ -213,6 +213,15 @@ A `tt::TermPane` running the user's shell in the workspace directory.
 It takes every key except ttrcode's global ones (Ctrl+`, Alt+0, Alt+2,
 Shift+Alt+Enter), which it gives up through `PaneHost::pane_key`.
 
+### 4.3 The agent
+
+The Agent pane (right) and Agent Commands (bottom) host ttra through
+`ta::Client`: the conversation, its questions, file access through the
+open documents and the commands' terminals, and the review of what the
+agent changed (marked in the gutter, accepted or reverted a hunk at a
+time). They are described in ta/DESIGN.md section 7; the code is
+`src/ttrcode/agent.cpp`.
+
 ## 5. Files
 
 - Files are read and written with stdio, as bytes. te keeps CRLF files

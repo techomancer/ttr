@@ -555,15 +555,17 @@ bool App::debug_key(KeySym ks, unsigned state)
 
 int App::line_marks(const te::View* v, long line) const
 {
-    const Doc* d = 0;
+    Doc* d = 0;
     int i;
     for (i = 0; i < docs_.size(); i++)
         if (&docs_[i]->view == v)
             d = docs_[i];
-    if (!d || d->path.empty() || (bps_.empty() && stop_path_.empty()))
+    if (!d)
         return 0;
+    int m = review_marks(d, line);          /* agent.cpp */
+    if (d->path.empty() || (bps_.empty() && stop_path_.empty()))
+        return m;
     ttr::Str path = real_path(d->path.c_str());
-    int m = 0;
     for (i = 0; i < bps_.size(); i++)
         if (bps_[i].line == line && !strcmp(bps_[i].path.c_str(), path.c_str()))
             m |= MARK_BREAKPOINT;

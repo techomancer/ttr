@@ -88,7 +88,7 @@ In ACP's words the host is the *client* and `ttra` the *agent*.
 | `initialize` | version 1. The host says what it can do: `fs.readTextFile`, `fs.writeTextFile`, `terminal` |
 | `session/new` | `cwd`; `mcpServers` is accepted and must be empty |
 | `session/load` | a saved session again; ttra replays it as updates |
-| `session/prompt` | text and `resource_link` blocks; answered when the turn ends, with `end_turn`, `max_tokens`, `max_turn_requests`, `refusal` or `cancelled` |
+| `session/prompt` | text, `resource_link` and `resource` blocks (a file pointed at; text sent along, such as a selection, its URI `file:///path#L3-L9`); answered when the turn ends, with `end_turn`, `max_tokens`, `max_turn_requests`, `refusal` or `cancelled` |
 | `session/cancel` | a notification; the turn ends with `cancelled` |
 | `session/set_mode` | section 6 |
 
@@ -182,7 +182,8 @@ do the rest with those.
   on (`uname`), the working directory, the tools' rules. `AGENTS.md`
   from the working directory, if there is one, follows it.
 - **What the user is looking at** (the file, the selection) is the
-  host's to say: it puts `resource_link` blocks into the prompt. ttra
+  host's to say: it puts `resource_link` (the file) and `resource`
+  (the selection's text) blocks into the prompt. ttra
   does not ask the editor what is open.
 - **Compaction.** When the server's count of prompt tokens passes a
   share of the context size, ttra asks the model for a summary and
@@ -225,26 +226,54 @@ call and let the call through when the grading failed.)
 ## 7. In ttrcode
 
 - **An Agent pane** in the dock areas like any other (ttrcode/DESIGN.md
-  section 4.1): the conversation above, drawn by TwGrid as the editors
-  are, and a few lines of input below. Enter sends, Esc cancels the
-  turn. The pane starts `ttra` when it is first used.
+  section 4.1): the mode, Stop and New at the top, the conversation in a
+  read-only XmText, a question's buttons when there is one, and a few
+  lines of input below. Enter sends, Shift+Enter is a new line, Esc
+  cancels the turn. The pane starts `ttra` when it is first used.
 - **Reading** (`fs/read_text_file`) answers from the open `te::Document`
   if there is one, so the model sees what the user sees, saved or not.
-- **Writing** (`fs/write_text_file`) to an open document replaces the
-  changed lines in one undo group: Ctrl+Z takes the agent's edit back,
-  and the document is modified, not saved. A file that is not open is
-  written to disk the way ttrcode saves (te/file.h).
-- **Changed lines are marked** in the gutter until the user accepts or
-  reverts them, a hunk at a time or all together.
-- **Commands** (`terminal/create`) each run on a pty of their own in an
-  Agent terminal pane (`tt::TermPane`): visible while they run, stoppable
-  with Ctrl+C, with a real exit status. The user's own terminal and its
-  shell are never typed into.
-- **Following.** A tool call's `locations` can move the editor to the
-  file and line being read or changed; a setting, off by default.
-- **Context.** The prompt carries the current file and the selection as
-  `resource_link` blocks when the user asks for it (a toggle beside the
-  input).
+- **Writing** (`fs/write_text_file`) replaces the changed lines of the
+  file's document in one undo group: Ctrl+Z takes the agent's edit
+  back. A file that is not open is opened first, in a tab behind the one
+  in front, so that every change can be reviewed. The document is then
+  saved: the agent's next command (a build) must see what it wrote, and
+  the text it changed was the editor's anyway, unsaved changes included.
+- **Review.** A document the agent writes keeps `base`, its text
+  without the agent's changes, until they are all accepted or reverted;
+  the changes are the hunks of a line diff (`te/diff.h`, Myers) from
+  `base` to the text, recomputed when the text changes, and are marked
+  in the gutter's last cell (added green, changed blue, taken out red).
+  The user's own edits must not become the agent's, nor be lost to
+  Revert: the document also keeps `last`, the text as the agent (or a
+  review) left it, and an edit since then that lies outside every hunk
+  of `base` -> `last` is made to `base` as well; one inside a hunk joins
+  it. Undoing the agent's edit makes the text `base` again and the
+  review ends. Accepting a hunk copies it into `base`; reverting copies
+  `base`'s lines back into the text, as an undo step, and saves a
+  document that had no unsaved changes, as the agent's write did. F8
+  and Shift+F8 walk the hunks of every document, Ctrl+Shift+Enter and
+  Ctrl+Shift+Backspace accept and revert the one at the caret, and the
+  pane counts them and has Next, Accept All and Revert All.
+- **Commands** (`terminal/create`) each run on a pty of their own in the
+  Agent Commands pane (`tt::TermPane`): visible while they run, with a
+  real exit status; the newest one is shown, and one the agent has
+  released stays until the next. `terminal/kill` and Stop hang them up.
+  Pagers are off (`PAGER=cat`, `GIT_PAGER=cat`). The user's own terminal
+  and its shell are never typed into.
+- **Text.** ttrcode's Motif widgets draw iso8859-1 fonts with no locale
+  set, so the conversation is shown in Latin-1: what Latin-1 has stays,
+  typographic punctuation becomes ASCII, the rest `?`.
+- **Following.** A tool call's `locations` move the editor to the file
+  and line being read or changed (opening it if needed; directories and
+  searches are not followed), and after a write to the first hunk; a
+  setting, off by default.
+- **Context.** The prompt carries the file in front as a
+  `resource_link`, and its selection, if any, as a `resource` with the
+  text and `file:///path#L3-L9`; ttra gives the model "[Lines 3-9 of
+  /path:]" and the text.
+- **Settings** are ttrcode's own (Settings > Agent: the program, the
+  endpoint and the model, passed as `TTRA_ENDPOINT` and `TTRA_MODEL`,
+  and the starting mode); ttra's settings file is left alone.
 
 Later, on what ttrcode has that other editors lack: build errors as a
 tool once F7 exists (ttrcode/DESIGN.md milestone 4), and the debugger
@@ -319,10 +348,12 @@ an Agent page.
 3. **The protocol.** Done: `ta/rpc`, `ttra --acp` (`ta/acp`),
    `ta::Client`, and a scripted host that runs the real ttra against a
    model played by a small HTTP server (`ta/test/test_acp.cpp`).
-4. **ttrcode.** The Agent pane, reading and writing through documents
-   with undo, commands in the Agent terminal, the settings page.
-5. **Review.** Marked hunks with accept and revert, following, context
-   from the selection.
+4. **ttrcode.** Done: the Agent pane, reading and writing through
+   documents with undo, commands in Agent Commands, Settings > Agent
+   (`src/ttrcode/agent.cpp`). Tried against LM Studio in Xephyr.
+5. **Review.** Done: marked hunks with accept and revert (`te/diff.h`
+   and `src/ttrcode/agent.cpp`), following, the selection sent with the
+   prompt. Tried against LM Studio in Xephyr.
 6. **More tools.** Build errors, the debugger.
 
 ## 12. Open

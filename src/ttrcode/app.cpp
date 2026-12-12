@@ -295,7 +295,7 @@ void separator(Widget menu)
 App::App(Widget top, const Options& o)
     : top_(top), form_(0), bar_(0), body_(0), tree_(0), edit_box_(0), tabs_(0), grid_(0),
       scroll_(0), status_(0), docks_(0), pane_workspace_(0), pane_terminal_(0), pane_results_(0),
-      pane_program_(0),
+      pane_program_(0), pane_agent_(0), pane_agent_cmds_(0),
       ncascades_(0), term_(0), prog_term_(0), opt_(o), cur_(-1), untitled_(0), fullscreen_(false),
       close_pixmap_(0), save_w_(0), save_h_(0), save_x_(0), save_y_(0),
       in_scroll_update_(false), selecting_(false), last_click_(0), click_count_(0),
@@ -315,8 +315,24 @@ App::App(Widget top, const Options& o)
       mem_cur_addr_(0), mem_prev_stop_(-1), frames_serial_(0), stop_serial_(0), quick_dlg_(0), quick_expr_(0),
       quick_list_(0), dbg_dlg_(0), dbg_prog_(0), dbg_args_w_(0), dbg_dir_w_(0), bp_dlg_(0),
       bp_at_w_(0), bp_expr_w_(0), bp_list_w_(0), bp_note_w_(0), attach_dlg_(0), about_dlg_(0), results_(0), searched_(false), cur_result_(-1),
-      scanned_(0), result_files_(0), fif_case_on_(false), fif_word_on_(false)
+      scanned_(0), result_files_(0), fif_case_on_(false), fif_word_on_(false),
+      agent_(0), agent_input_(0), ag_form_(0), ag_log_(0), ag_input_(0), ag_mode_w_(0),
+      ag_status_(0), ag_ask_(0), ag_ask_label_(0), ag_stop_(0), ag_used_(0), ag_size_(0),
+      ag_mode_(0), ag_thinking_(false), ag_after_tool_(false), ag_ask_token_(-1), ag_term_box_(0), ag_shown_(0),
+      ag_making_(0), ag_term_serial_(0), opt_ag_program_(0), opt_ag_endpoint_(0),
+      opt_ag_model_(0), opt_ag_mode_(0), opt_ag_follow_(0)
 {
+    agent_follow_ = o.agent_follow;
+    ag_review_ = ag_next_w_ = ag_accept_w_ = ag_revert_w_ = 0;
+    ag_review_n_ = -1;
+    ag_review_files_ = -1;
+    agent_program_ = o.agent_program ? o.agent_program : "";
+    agent_endpoint_ = o.agent_endpoint ? o.agent_endpoint : "";
+    agent_model_ = o.agent_model ? o.agent_model : "";
+    agent_mode_ = o.agent_mode && *o.agent_mode ? o.agent_mode : "ask";
+    ag_mode_ = strcmp(agent_mode_.c_str(), "auto") == 0   ? 1
+               : strcmp(agent_mode_.c_str(), "read") == 0 ? 2
+                                                          : 0;
     opt_renderer_ = 0;
     renderer_chosen_ = false;
     auto_font_ = o.auto_font && *o.auto_font ? o.auto_font : "fixed";
@@ -444,6 +460,10 @@ App::App(Widget top, const Options& o)
 
 App::~App()
 {
+    agent_stop();
+    delete agent_;
+    while (ag_terms_.size() > 0)
+        agent_term_delete(ag_terms_[0]);
     delete term_;
     for (int i = 0; i < docs_.size(); i++)
         delete docs_[i];
@@ -541,6 +561,8 @@ void App::build_menus()
     menu_item(m, "Terminal", 'T', "Ctrl+`", CMD_TERMINAL);
     menu_item(m, "Find Results", 'R', 0, CMD_VIEW_RESULTS);
     menu_item(m, "Program Output", 'P', 0, CMD_VIEW_PROGRAM);
+    menu_item(m, "Agent", 'A', "Ctrl+Shift+A", CMD_VIEW_AGENT);
+    menu_item(m, "Agent Commands", 'C', 0, CMD_VIEW_AGENT_COMMANDS);
     {
         Widget dm = XmCreatePulldownMenu(m, (char*)"debugWindows", 0, 0);
         XtVaCreateManagedWidget("Debug Windows", xmCascadeButtonWidgetClass, m, XmNsubMenuId, dm,
@@ -555,6 +577,16 @@ void App::build_menus()
     menu_item(m, "Full Screen", 'F', "Shift+Alt+Enter", CMD_VIEW_FULLSCREEN);
 
     m = menus[4];
+    menu_item(m, "New Agent Conversation", 'N', 0, CMD_AGENT_NEW);
+    menu_item(m, "Stop the Agent", 'A', 0, CMD_AGENT_CANCEL);
+    separator(m);
+    menu_item(m, "Next Agent Change", 'x', "F8", CMD_AGENT_NEXT_CHANGE);
+    menu_item(m, "Previous Agent Change", 'P', "Shift+F8", CMD_AGENT_PREV_CHANGE);
+    menu_item(m, "Accept Change", 'c', "Ctrl+Shift+Enter", CMD_AGENT_ACCEPT);
+    menu_item(m, "Revert Change", 'R', "Ctrl+Shift+Backspace", CMD_AGENT_REVERT);
+    menu_item(m, "Accept All Changes", 'l', 0, CMD_AGENT_ACCEPT_ALL);
+    menu_item(m, "Revert All Changes", 'v', 0, CMD_AGENT_REVERT_ALL);
+    separator(m);
     menu_item(m, "Settings...", 'S', 0, CMD_SETTINGS);
 
     /* Debug (debug.cpp): VC6's keys. */
@@ -664,10 +696,14 @@ void App::make_panes()
     pane_terminal_ = new Pane("terminal", "Terminal", SIDE_BOTTOM);
     pane_results_ = new Pane("results", "Find Results", SIDE_BOTTOM);
     pane_program_ = new Pane("program", "Program", SIDE_BOTTOM);
+    pane_agent_ = new Pane("agent", "Agent", SIDE_RIGHT);
+    pane_agent_cmds_ = new Pane("agentcommands", "Agent Commands", SIDE_BOTTOM);
     docks_->add(pane_workspace_);
     docks_->add(pane_terminal_);
     docks_->add(pane_results_);
     docks_->add(pane_program_);
+    docks_->add(pane_agent_);
+    docks_->add(pane_agent_cmds_);
     int i;
     for (i = 0; k_debug_panes[i].id; i++) {
         Pane* p = new Pane(k_debug_panes[i].id, k_debug_panes[i].title, k_debug_panes[i].home);
@@ -719,6 +755,10 @@ Widget App::build_pane(Pane* p, Widget parent)
     }
     if (p == pane_results_)
         return build_results(parent);
+    if (p == pane_agent_)
+        return build_agent(parent);             /* agent.cpp */
+    if (p == pane_agent_cmds_)
+        return build_agent_commands(parent);
     if (p == pane_program_) {
         if (!prog_term_) {
             tt::PaneOptions po = term_opt_;
@@ -753,6 +793,10 @@ void App::drop_pane(Pane* p)
         if (results_)
             XtDestroyWidget(XtParent(results_));
         results_ = 0;
+    } else if (p == pane_agent_) {
+        drop_agent();
+    } else if (p == pane_agent_cmds_) {
+        drop_agent_commands();
     } else {
         drop_debug_pane(p);     /* debugpanes.cpp */
     }
@@ -774,6 +818,12 @@ void App::show_pane(Pane* p)
         XmProcessTraversal(tree_, XmTRAVERSE_CURRENT);
     else if (p == pane_results_ && results_)
         XmProcessTraversal(results_, XmTRAVERSE_CURRENT);
+    else if (p == pane_agent_ && ag_input_)
+        XmProcessTraversal(ag_input_, XmTRAVERSE_CURRENT);
+    else if (p == pane_agent_cmds_ && ag_shown_ && ag_shown_->pane)
+        ag_shown_->pane->focus();
+    else if (p == pane_agent_ || p == pane_agent_cmds_)
+        ;
     else {
         CellList* lists[7] = { stack_list_, regs_list_, threads_list_, watch_list_, vars_list_,
                                mem_list_, dis_list_ };
@@ -1135,6 +1185,7 @@ void App::update_ui()
     XmStringFree(s);
     update_scrollbar();
     update_title();
+    review_status();
 }
 
 void App::after_edit(bool follow)
@@ -1719,6 +1770,31 @@ void App::command(int cmd)
     case CMD_VIEW_RESULTS:
         show_pane(pane_results_);
         break;
+    case CMD_VIEW_AGENT:
+        show_pane(pane_agent_);
+        break;
+    case CMD_VIEW_AGENT_COMMANDS:
+        show_pane(pane_agent_cmds_);
+        break;
+    case CMD_AGENT_NEW:
+        show_pane(pane_agent_);
+        agent_new();
+        break;
+    case CMD_AGENT_CANCEL:
+        agent_cancel();
+        break;
+    case CMD_AGENT_NEXT_CHANGE:
+    case CMD_AGENT_PREV_CHANGE:
+        review_next(cmd == CMD_AGENT_NEXT_CHANGE);     /* agent.cpp */
+        break;
+    case CMD_AGENT_ACCEPT:
+    case CMD_AGENT_ACCEPT_ALL:
+        review_accept(cmd == CMD_AGENT_ACCEPT_ALL);
+        break;
+    case CMD_AGENT_REVERT:
+    case CMD_AGENT_REVERT_ALL:
+        review_revert(cmd == CMD_AGENT_REVERT_ALL);
+        break;
     case CMD_VIEW_PROGRAM:
         show_pane(pane_program_);
         if (prog_term_)
@@ -1807,6 +1883,10 @@ bool App::global_key(KeySym ks, unsigned state)
         command(CMD_VIEW_FULLSCREEN);
         return true;
     }
+    if (ctrl && shift && !alt && (ks == XK_a || ks == XK_A)) {
+        command(CMD_VIEW_AGENT);
+        return true;
+    }
     if (alt && !ctrl && ks == XK_0) {
         command(CMD_VIEW_WORKSPACE);
         return true;
@@ -1856,6 +1936,19 @@ void App::editor_key(TwGridCallbackStruct* cb)
     }
     if (ks == XK_F4 && !ctrl && !alt) {
         command(shift ? CMD_PREV_RESULT : CMD_NEXT_RESULT);
+        return;
+    }
+    /* The agent's changes (agent.cpp). */
+    if (ks == XK_F8 && !ctrl && !alt) {
+        command(shift ? CMD_AGENT_PREV_CHANGE : CMD_AGENT_NEXT_CHANGE);
+        return;
+    }
+    if (ctrl && shift && !alt && (ks == XK_Return || ks == XK_KP_Enter)) {
+        command(CMD_AGENT_ACCEPT);
+        return;
+    }
+    if (ctrl && shift && !alt && ks == XK_BackSpace) {
+        command(CMD_AGENT_REVERT);
         return;
     }
     if (debug_key(ks, state))
@@ -2275,8 +2368,17 @@ void App::got_paste(Widget w, Atom sel, Atom type, XtPointer value, unsigned lon
 
 /* ---- the terminal ---- */
 
-void App::pane_exited(tt::TermPane* p, int)
+void App::pane_exited(tt::TermPane* p, int code)
 {
+    if (p != term_ && p != prog_term_) {
+        AgentTerm* t = agent_term_of(p);
+        if (!t)
+            t = ag_making_;
+        if (t) {
+            agent_term_ended(t, code);      /* agent.cpp */
+            return;
+        }
+    }
     const char* m = "\r\n[The shell has ended. Press Enter for a new one.]";
     p->terminal().feed((const uint8_t*)m, strlen(m));
     TwGridDamage(p->grid());
@@ -2286,7 +2388,7 @@ bool App::pane_key(tt::TermPane* p, TwGridCallbackStruct* cb)
 {
     if (global_key(cb->keysym, cb->state))
         return true;
-    if (!p->running() && (cb->keysym == XK_Return || cb->keysym == XK_KP_Enter)) {
+    if (p == term_ && !p->running() && (cb->keysym == XK_Return || cb->keysym == XK_KP_Enter)) {
         /* Not from inside the pane's own key callback: it would be
          * deleted under it. */
         XtAppAddTimeOut(XtWidgetToApplicationContext(top_), 0, restart_terminal_cb, 0);
@@ -2387,6 +2489,16 @@ void App::save_settings()
     if (renderer_chosen_)
         f.set("renderer", opt_.renderer);
     f.set("textRendering", text_.c_str());
+    const char* const agent_keys[3] = { "agentProgram", "agentEndpoint", "agentModel" };
+    const ttr::Str* agent_vals[3] = { &agent_program_, &agent_endpoint_, &agent_model_ };
+    for (int k = 0; k < 3; k++) {
+        if (agent_vals[k]->empty())
+            f.remove(agent_keys[k]);
+        else
+            f.set(agent_keys[k], agent_vals[k]->c_str());
+    }
+    f.set("agentMode", agent_mode_.c_str());
+    f.set("agentFollow", agent_follow_ ? "true" : "false");
     f.set("terminalTextRendering", term_text_.c_str());
     if (ui_scale_.empty())
         f.remove("uiScale");

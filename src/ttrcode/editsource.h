@@ -28,11 +28,15 @@ struct EditColors {
 };
 
 /* How the editor looks beyond its colours (Tools > Options). */
-/* What the debugger marks in the margin (the gutter's first cell). */
+/* What the debugger marks in the margin (the gutter's first cell), and
+ * the agent's changes under review (its last cell). */
 enum {
     MARK_BREAKPOINT = 1,    /* a red dot */
     MARK_CURRENT = 2,       /* where the program stopped: a yellow arrow, the line yellow */
-    MARK_FRAME = 4          /* a caller's line, chosen in Call Stack: a green arrow */
+    MARK_FRAME = 4,         /* a caller's line, chosen in Call Stack: a green arrow */
+    MARK_ADDED = 8,         /* a line the agent added: green */
+    MARK_CHANGED = 16,      /* a line the agent changed: blue */
+    MARK_DELETED = 32       /* the agent took lines out above this one: red */
 };
 
 class LineMarks {

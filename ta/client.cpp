@@ -397,7 +397,8 @@ void Client::on_request(const Value* m)
     }
 }
 
-bool Client::prompt(const char* text, const char* const* files, int nfiles)
+bool Client::prompt(const char* text, const char* const* files, int nfiles,
+                    const PromptText* texts, int ntexts)
 {
     Value* p;
     Value* blocks;
@@ -419,6 +420,15 @@ bool Client::prompt(const char* text, const char* const* files, int nfiles)
         b->put("type", "resource_link");
         b->put("uri", uri.c_str());
         b->put("name", slash ? slash + 1 : files[i]);
+    }
+    for (i = 0; i < ntexts; i++) {
+        Value* r;
+        b = blocks->add(new Value(Value::T_OBJECT));
+        b->put("type", "resource");
+        r = b->put("resource", new Value(Value::T_OBJECT));
+        r->put("uri", texts[i].uri);
+        r->put("mimeType", "text/plain");
+        r->put("text", json::new_string(texts[i].text, texts[i].n));
     }
     prompt_id_ = rpc_->request("session/prompt", p);
     return true;

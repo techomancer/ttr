@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build an IRIX inst package (tardist) of ttr in the guest: tools/irix-dist.sh
 #
-# Builds ttr, ttrt, ttrc, ttre, ttrcode, ttrv and ttrp with MIPSpro (tools/irix-build.sh),
+# Builds ttr, ttrt, ttrc, ttre, ttrcode, ttra, ttrv and ttrp with MIPSpro (tools/irix-build.sh),
 # stages the files under /tmp/ttr-dist/root in the guest, writes the idb (sorted on fields 5
 # and 6, as gendist requires), runs gendist with dist/irix/ttr.spec and
 # bundles build-irix/ttr-VERSION.tardist. Install it in IRIX with
@@ -12,7 +12,7 @@ VERSION=${VERSION:-`date +%Y%m%d`}
 SH="python3 $ROOT/tools/irix-sh.py --timeout 1800"
 
 "$ROOT/tools/irix-build.sh" build-irix/ttr build-irix/ttrt build-irix/ttrc \
-    build-irix/ttre build-irix/ttrcode build-irix/ttrv build-irix/ttrp || exit 1
+    build-irix/ttre build-irix/ttrcode build-irix/ttra build-irix/ttrv build-irix/ttrp || exit 1
 
 # The idb: type mode owner group target source subsystem [attributes].
 IDB="$ROOT/build-irix/ttr.idb"
@@ -22,6 +22,7 @@ IDB="$ROOT/build-irix/ttr.idb"
     echo "f 0755 root sys usr/bin/ttrc usr/bin/ttrc ttr.sw.commander"
     echo "f 0755 root sys usr/bin/ttre usr/bin/ttre ttr.sw.commander"
     echo "f 0755 root sys usr/bin/ttrcode usr/bin/ttrcode ttr.sw.code"
+    echo "f 0755 root sys usr/bin/ttra usr/bin/ttra ttr.sw.code"
     echo "f 0755 root sys usr/bin/ttrv usr/bin/ttrv ttr.sw.viewer"
     echo "f 0755 root sys usr/bin/ttrp usr/bin/ttrp ttr.sw.paint"
     for f in "$ROOT"/data/ttrp/effects/*.effect; do
@@ -76,8 +77,8 @@ $SH run \
 "rm -rf /tmp/ttr-dist && mkdir -p /tmp/ttr-dist/root/usr/bin /tmp/ttr-dist/out" \
 "$IN mkdir -p usr/share/ttr/fonts usr/share/ttr/schemes/ttr usr/share/ttr/schemes/irix usr/share/ttr/schemes/text usr/share/ttr/ttrp/effects" \
 "$IN mkdir -p usr/share/ttrc usr/lib/X11/app-chests usr/lib/filetype/local/iconlib" \
-"$IN cd /shared/build-irix && cp ttr ttrt ttrc ttre ttrcode ttrv ttrp /tmp/ttr-dist/root/usr/bin/" \
-"$IN strip usr/bin/ttr usr/bin/ttrt usr/bin/ttrc usr/bin/ttre usr/bin/ttrcode usr/bin/ttrv usr/bin/ttrp && ln -s ttrc usr/bin/tc" \
+"$IN cd /shared/build-irix && cp ttr ttrt ttrc ttre ttrcode ttra ttrv ttrp /tmp/ttr-dist/root/usr/bin/" \
+"$IN strip usr/bin/ttr usr/bin/ttrt usr/bin/ttrc usr/bin/ttre usr/bin/ttrcode usr/bin/ttra usr/bin/ttrv usr/bin/ttrp && ln -s ttrc usr/bin/tc" \
 "$IN /usr/sbin/tag 0x54545252 usr/bin/ttr; /usr/sbin/tag 0x54545254 usr/bin/ttrt; /usr/sbin/tag 0x54544344 usr/bin/ttrcode; /usr/sbin/tag 0x54545256 usr/bin/ttrv; /usr/sbin/tag 0x54545250 usr/bin/ttrp" \
 "$IN cp /shared/data/ttrc/tc.sh /shared/data/ttrc/tc.csh usr/share/ttrc/" \
 "$IN cp /shared/data/schemes/ttr/* usr/share/ttr/schemes/ttr/" \

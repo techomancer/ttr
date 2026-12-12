@@ -1,5 +1,6 @@
 /* Tests for te: the document (edits, undo, search) and the view (moves,
  * editing commands, layout). */
+#include "../diff.h"
 #include "../document.h"
 #include "../syntax.h"
 #include "../view.h"
@@ -619,6 +620,128 @@ static void test_syntax()
     CHECK(cls[0] == SYN_NONE && cls[2] == SYN_NONE);
 }
 
+/* Apply the hunks of from -> to to a copy of from, last first. */
+static void apply_hunks(te::Document& d, const te::Document& to, const te::Hunk* h, long n)
+{
+    for (long i = n - 1; i >= 0; i--)
+        te::replace_lines(d, h[i].a, h[i].an, to, h[i].b, h[i].bn);
+}
+
+static bool same_text(const te::Document& a, const te::Document& b)
+{
+    size_t na, nb;
+    char* ta = a.text(&na);
+    char* tb = b.text(&nb);
+    bool ok = na == nb && memcmp(ta, tb, na) == 0;
+    free(ta);
+    free(tb);
+    return ok;
+}
+
+static void test_diff()
+{
+    te::Document a, b;
+    long n;
+    load(a, "one\ntwo\nthree\n");
+    load(b, "one\ntwo\nthree\n");
+    te::Hunk* h = te::diff_lines(a, b, &n);
+    CHECK(h == 0 && n == 0);
+
+    /* A changed line. */
+    load(b, "one\nTWO\nthree\n");
+    h = te::diff_lines(a, b, &n);
+    CHECK(n == 1 && h[0].a == 1 && h[0].an == 1 && h[0].b == 1 && h[0].bn == 1);
+    free(h);
+
+    /* Added at the end without a line end, and taken out at the start. */
+    load(a, "x");
+    load(b, "x\ny");
+    h = te::diff_lines(a, b, &n);
+    CHECK(n == 1 && h[0].a == 1 && h[0].an == 0 && h[0].b == 1 && h[0].bn == 1);
+    te::replace_lines(a, h[0].a, h[0].an, b, h[0].b, h[0].bn);
+    CHECK_TEXT(a, "x\ny");
+    free(h);
+    load(a, "a\nb\nc\n");
+    load(b, "b\nc\n");
+    h = te::diff_lines(a, b, &n);
+    CHECK(n == 1 && h[0].a == 0 && h[0].an == 1 && h[0].b == 0 && h[0].bn == 0);
+    te::replace_lines(a, h[0].a, h[0].an, b, h[0].b, h[0].bn);
+    CHECK_TEXT(a, "b\nc\n");
+    free(h);
+
+    /* Two changes apart, in order. */
+    load(a, "1\n2\n3\n4\n5\n6\n7\n");
+    load(b, "1\nnew\n2\n3\n4\n6\n7\n");
+    h = te::diff_lines(a, b, &n);
+    CHECK(n == 2);
+    if (n == 2) {
+        CHECK(h[0].a == 1 && h[0].an == 0 && h[0].b == 1 && h[0].bn == 1);
+        CHECK(h[1].a == 4 && h[1].an == 1 && h[1].b == 5 && h[1].bn == 0);
+    }
+    apply_hunks(a, b, h, n);
+    CHECK(same_text(a, b));
+    free(h);
+
+    /* Taking out the last lines and the whole text. */
+    load(a, "a\nb\nc");
+    load(b, "a");
+    h = te::diff_lines(a, b, &n);
+    apply_hunks(a, b, h, n);
+    CHECK_TEXT(a, "a");
+    free(h);
+    load(a, "a\nb\n");
+    load(b, "");
+    h = te::diff_lines(a, b, &n);
+    apply_hunks(a, b, h, n);
+    CHECK_TEXT(a, "");
+    free(h);
+
+    /* Random texts: the hunks turn one into the other, are in order,
+     * and do not touch; with a small limit, still correct. */
+    unsigned long seed = 12345;
+    int bad = 0, unordered = 0;
+    for (int round = 0; round < 400; round++) {
+        char sa[400], sb[400];
+        size_t la = 0, lb = 0;
+        int lines_a = (int)(seed % 30);
+        for (int i = 0; i < lines_a; i++) {
+            seed = seed * 1103515245 + 12345;
+            sa[la++] = (char)('a' + (seed >> 16) % 5);
+            sa[la++] = '\n';
+        }
+        /* b: a with a few lines changed, added and taken out. */
+        for (size_t i = 0; i < la; i += 2) {
+            seed = seed * 1103515245 + 12345;
+            int r = (int)((seed >> 16) % 10);
+            if (r == 0)
+                continue;
+            if (r == 1) {
+                sb[lb++] = 'z';
+                sb[lb++] = '\n';
+            }
+            sb[lb++] = r == 2 ? 'y' : sa[i];
+            sb[lb++] = '\n';
+        }
+        a.set_text(sa, la);
+        b.set_text(sb, lb);
+        long limit = round % 4 == 0 ? 2 : 1000;
+        h = te::diff_lines(a, b, &n, limit);
+        for (long i = 1; i < n; i++)
+            if (h[i].a <= h[i - 1].a + h[i - 1].an - (h[i - 1].an ? 0 : 1) ||
+                h[i].b <= h[i - 1].b + h[i - 1].bn - (h[i - 1].bn ? 0 : 1))
+                unordered++;
+        te::Document c;
+        c.set_text(sa, la);
+        apply_hunks(c, b, h, n);
+        if (!same_text(c, b))
+            bad++;
+        free(h);
+        seed = seed * 1103515245 + 12345;
+    }
+    CHECK(bad == 0);
+    CHECK(unordered == 0);
+}
+
 int main()
 {
     test_document();
@@ -632,6 +755,7 @@ int main()
     test_more();
     test_view_find();
     test_syntax();
+    test_diff();
     printf("te: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

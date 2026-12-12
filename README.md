@@ -137,8 +137,9 @@ In a checkout made without `--recursive`, run
 ttrt's Unicode fonts, stb_image, ttr's built-in image decoder, and the
 debugger's DWARF reader and x86-64 disassembler). The programs are `build/ttr`,
 `build/ttrt` (the terminal), `build/ttrc` (the file manager), `build/ttre`
-(the text editor), `build/ttrcode` (the code editor), `build/ttrv` (the
-image viewer) and `build/ttrp` (the pixel painter).
+(the text editor), `build/ttrcode` (the code editor) with `build/ttra`
+(its agent), `build/ttrv` (the image viewer) and `build/ttrp` (the pixel
+painter).
 
 Other build options:
 
@@ -216,6 +217,7 @@ This installs:
 | `/usr/bin/ttrc` | the file manager |
 | `/usr/bin/ttre` | the text editor (ttrc's F4) |
 | `/usr/bin/ttrcode` | the code editor |
+| `/usr/bin/ttra` | the agent, ttrcode's and in a terminal |
 | `/usr/bin/ttrv` | the image viewer |
 | `/usr/bin/ttrp` | the pixel painter |
 | `/usr/share/ttrc/tc.sh`, `tc.csh` | the `tc` command for your shell (see "The file manager") |
@@ -258,7 +260,7 @@ inst -a -f ttr-VERSION.tardist -I ttr   # the same without questions, also over 
 The package has six subsystems: `ttr.sw.wm` (ttr and its themes),
 `ttr.sw.term` (ttrt, its fonts and a Desktop toolchest entry),
 `ttr.sw.commander` (ttrc and its editor ttre, with `/usr/bin/tc` as a link to
-ttrc, since IRIX has no other `tc`), `ttr.sw.code` (ttrcode, its color
+ttrc, since IRIX has no other `tc`), `ttr.sw.code` (ttrcode, its agent ttra, its color
 schemes and a Desktop toolchest entry), `ttr.sw.viewer` (ttrv and a Desktop
 toolchest entry) and `ttr.sw.paint` (ttrp, its external effects and a
 Desktop toolchest entry; its text tool uses the fonts of `ttr.sw.term`).
@@ -973,6 +975,9 @@ are not shown in the tree.
 | Alt+0, Alt+2 | show or hide the workspace, the bottom area |
 | Alt+3, Alt+4, Alt+5, Alt+6, Alt+7, Alt+8 | Watch, Variables, Registers, Memory, Call Stack, Disassembly (VC6's keys) |
 | Ctrl+` | to the terminal and back |
+| Ctrl+Shift+A | the Agent pane (Enter sends, Shift+Enter a new line, Esc stops the agent) |
+| F8, Shift+F8 | the next, previous change the agent made |
+| Ctrl+Shift+Enter, Ctrl+Shift+Backspace | accept, revert the agent's change at the caret |
 | Shift+Alt+Enter | full screen with only the text (again, Esc or F11 to come back); on window managers without full-screen support, such as 4Dwm and mwm, the window drops its frame and covers the screen |
 | F5, Shift+F5, Ctrl+Shift+F5 | debug: go or continue, stop, restart |
 | F9 | set or clear a breakpoint on the caret's line |
@@ -1113,7 +1118,48 @@ and asks first. Open files are changed in the editor, unsaved changes
 included, and Ctrl+Z takes it back. Other files are saved at once,
 through a new file that replaces the old one.
 
-**Settings.** Tools > Settings... has three pages, as ttr's and ttrt's
+**The agent.** View > Agent (Ctrl+Shift+A) opens a conversation with
+ttra (see "The agent (ttra)" below) in a pane on the right: type a
+request and press Enter (Shift+Enter starts a new line). The file in
+front goes with it, as the one the request is about, and so does its
+selection, if it has one (the pane says which lines). The agent starts
+the first time, in the workspace, and the pane shows its answer, every
+file it reads and every command it runs, and the lines an edit changes
+(`-` before, `+` after). Before an edit or a command it asks under the
+conversation (this once, from now on, or no) unless the drop-down says
+Automatic; Read only lets it change nothing. Esc in the pane, the Stop
+button or Tools > Stop the Agent ends the turn, a running command
+included; New (or Tools > New Agent Conversation) starts over.
+
+The agent sees the files as the editor has them: an open file's text,
+saved or not. An edit changes the file in the editor as one step, which
+Ctrl+Z takes back, and saves it, so that the commands the agent runs
+next build what it wrote; a file that was not open opens in a tab of its
+own behind the one in front.
+
+**Reviewing the agent's changes.** The lines the agent changed are
+marked at the right edge of the line numbers until you accept or revert
+them: green for lines it added, blue for lines it changed, red where it
+took lines out. F8 and Shift+F8 go to the next and the previous change,
+in every open file. Ctrl+Shift+Enter accepts the change at the caret (it
+stays and is no longer marked); Ctrl+Shift+Backspace reverts it (the
+lines from before come back, as one step Ctrl+Z takes back; a file that
+had no unsaved changes is saved again). Tools has the same, and Accept
+All Changes and Revert All Changes; the Agent pane says how many changes
+there are and has Next, Accept All and Revert All buttons. What you type
+yourself is never taken for the agent's, except inside a marked change,
+where it becomes part of it. Undoing the agent's edit takes its marks
+away with it.
+
+Commands run in the Agent Commands pane, a terminal of their own beside
+the Terminal pane: you see them as they run and can type into one that
+asks for input. Pagers are turned off there (`PAGER=cat`).
+
+ttrcode runs the `ttra` installed beside it (or the one in `PATH`), and
+tells it the model server and the model of Settings > Agent; left empty,
+ttra's own settings (`~/.config/ttra/settings`) apply.
+
+**Settings.** Tools > Settings... has four pages, as ttr's and ttrt's
 Settings:
 - Editor: the tab width, how far Tab indents, and whether it inserts
   spaces; whether Enter keeps the indentation of the line above; whether
@@ -1128,6 +1174,10 @@ Settings:
   renderer for the editor and the terminal pane (Automatic, Core X11,
   Software or OpenGL, as ttrt's; it takes effect at the next start).
 - Colors: the color scheme and the UI theme (see "Colors" above).
+- Agent: the ttra program, the model server and the model to give it,
+  and the mode a conversation starts in; they apply from the next
+  conversation. Follow the agent: the editor shows each file the agent
+  reads or changes, at the line it is at (off unless you turn it on).
 
 **Settings** are saved in `~/.config/ttrcode/settings` (or
 `$XDG_CONFIG_HOME/ttrcode/`) as you change them in Tools > Settings, the
@@ -1158,6 +1208,10 @@ the file wins over them:
 | `debugBreakpoints`, `debugDataBreakpoints`, `debugWatch` | the breakpoints (`file:line` or a function), the data breakpoints' and Watch's expressions, each list separated by `;` | |
 | `renderer` | `auto`, `core`, `soft`, `gl`, as for ttrt (`-renderer`) | `auto` |
 | `terminalBackground` | an animated background for the terminal pane, as ttrt's (`-dynbg`) | none |
+| `agentProgram` | the agent's program; left out: the `ttra` beside ttrcode, else `ttra` in `PATH` | |
+| `agentEndpoint`, `agentModel` | the model server (`http://host:port/v1`) and the model ttra is given; left out: ttra's own settings | |
+| `agentMode` | `ask`, `auto`, `read`: the mode a conversation starts in | `ask` |
+| `agentFollow` | the editor shows the files the agent reads and changes | `false` |
 
 The plan is in [ttrcode/DESIGN.md](ttrcode/DESIGN.md).
 
@@ -1697,9 +1751,9 @@ model that can read, search and change the files of the directory it is
 started in, and run commands there. It talks to a model server on your
 own network (radiance, llama.cpp's llama-server, LM Studio: anything
 that serves `/v1/chat/completions` over plain HTTP), and it runs on IRIX
-as well as on Linux. It is new: `make ttra` builds it, and it is not
-installed with the rest yet. ttrcode will get it as a pane
-([ta/DESIGN.md](ta/DESIGN.md)).
+as well as on Linux. It is built and installed with ttrcode, which runs
+it in its Agent pane (see "The code editor (ttrcode)"); `make ttra`
+builds it alone ([ta/DESIGN.md](ta/DESIGN.md)).
 
 ```sh
 build/ttra -e http://192.168.86.3:1234/v1 -m qwen3.5-4b     # a conversation

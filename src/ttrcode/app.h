@@ -10,8 +10,10 @@
 #include "editsource.h"
 #include "valuetree.h"
 
+#include "../../ta/client.h"
 #include "../../td/session.h"
 
+#include "../../te/diff.h"
 #include "../../te/syntax.h"
 #include "../../te/view.h"
 #include "../../th/scheme.h"
@@ -24,6 +26,7 @@
 #include "core/str.h"
 #include "core/vector.h"
 
+#include <stdlib.h>
 #include <time.h>
 #include <Xm/Xm.h>
 
@@ -83,6 +86,14 @@ struct Options {
     const char* text_rendering; /* the editor's: sharp, smooth, auto (tw) */
     const char* terminal_text_rendering;
     const char* ui_scale;       /* percent; "": ttr's (tx/scale.h); next start */
+    /* The agent (agent.cpp): ttra's path or name, and what ttrcode tells
+     * it; "" leaves the endpoint and model to ttra's own settings. */
+    const char* agent_program; /* "": agent_default */
+    const char* agent_default;  /* ttra beside ttrcode, else "ttra" */
+    const char* agent_endpoint;
+    const char* agent_model;
+    const char* agent_mode;     /* ask, auto, read */
+    bool agent_follow;          /* the editor goes where the agent reads and writes */
 };
 
 /* An open file. */
@@ -96,10 +107,27 @@ struct Doc {
     Widget close;               /* and its close button */
     bool shown_modified;        /* what the tab label says */
     time_t mtime;
+    /* The agent's changes under review (agent.cpp): base is the text
+     * without them, last the text as the agent (or a review) left it,
+     * so that the user's own edits since can be told apart and given to
+     * base; hunks are base -> text. base 0: nothing to review. */
+    te::Document* base;
+    te::Document* last;
+    unsigned long last_version;     /* text.version() when last was taken */
+    te::Hunk* hunks;
+    long nhunks;
+    bool hunks_ok;
 
-    Doc() : view(text), syntax(text), tab(0), close(0), shown_modified(false), mtime(0)
+    Doc() : view(text), syntax(text), tab(0), close(0), shown_modified(false), mtime(0),
+            base(0), last(0), last_version(0), hunks(0), nhunks(0), hunks_ok(false)
     {
         view.set_syntax(&syntax);
+    }
+    ~Doc()
+    {
+        delete base;
+        delete last;
+        free(hunks);
     }
     /* The language from the name and the first line. */
     void detect_language()
@@ -138,6 +166,18 @@ struct DataBreakpoint {
     ttr::Str why;       /* why it is not set */
 };
 
+/* A command the agent runs, in the Agent Commands pane (agent.cpp). */
+struct AgentTerm {
+    ttr::Str id;
+    tt::TermPane* pane;
+    bool exited, released;
+    int code;
+    long byte_limit;
+    ttr::Vector<long> waits;    /* Client tokens to answer when it ends */
+
+    AgentTerm() : pane(0), exited(false), released(false), code(0), byte_limit(0) {}
+};
+
 /* A match of Find in Files. */
 struct Result {
     char* path;
@@ -153,6 +193,10 @@ enum Command {
     CMD_FIND_IN_FILES, CMD_REPLACE_IN_FILES, CMD_NEXT_RESULT, CMD_PREV_RESULT, CMD_SETTINGS,
     CMD_VIEW_WORKSPACE, CMD_VIEW_BOTTOM, CMD_VIEW_FULLSCREEN, CMD_VIEW_LINE_NUMBERS,
     CMD_TERMINAL, CMD_NEXT_DOC, CMD_PREV_DOC, CMD_ABOUT, CMD_VIEW_RESULTS,
+    /* The agent (agent.cpp). */
+    CMD_VIEW_AGENT, CMD_VIEW_AGENT_COMMANDS, CMD_AGENT_NEW, CMD_AGENT_CANCEL,
+    CMD_AGENT_NEXT_CHANGE, CMD_AGENT_PREV_CHANGE, CMD_AGENT_ACCEPT, CMD_AGENT_REVERT,
+    CMD_AGENT_ACCEPT_ALL, CMD_AGENT_REVERT_ALL,
     /* Debug (debug.cpp). */
     CMD_DEBUG_GO, CMD_DEBUG_STOP, CMD_DEBUG_RESTART, CMD_DEBUG_BREAK, CMD_DEBUG_STEP_INTO,
     CMD_DEBUG_STEP_OVER, CMD_DEBUG_STEP_OUT, CMD_DEBUG_RUN_TO_CURSOR, CMD_DEBUG_TOGGLE_BP,
@@ -165,10 +209,17 @@ enum Command {
     CMD_VIEW_DEBUG
 };
 
+/* The agent's changes in a document (agent.cpp): brought up to date
+ * with the text, and the MARK_ADDED, MARK_CHANGED or MARK_DELETED of a
+ * line. */
+void review_sync(Doc* d);
+int review_marks(Doc* d, long line);
+
 /* The debugging layout until the user makes their own. */
 const char* default_debug_layout();
 
-class App : public tt::PaneHost, public PaneBuilder, public LineMarks, public CellListHost {
+class App : public tt::PaneHost, public PaneBuilder, public LineMarks, public CellListHost,
+            public ta::ClientHandler {
 public:
     App(Widget top, const Options& o);
     ~App();
@@ -242,6 +293,35 @@ public:
     void list_edited(CellList* l, int row, const char* text);
     void list_resized(CellList* l);
 
+    /* ta::ClientHandler: the agent's side of the conversation (agent.cpp). */
+    void agent_ready(const char* session_id, const char* mode);
+    void agent_gone(const char* why);
+    void agent_text(const char* s, size_t n);
+    void agent_thought(const char* s, size_t n);
+    void user_text(const char* s, size_t n);
+    void tool_call(const ta::ToolCallInfo& call, bool is_update);
+    void usage(long used, long size);
+    void mode_changed(const char* mode);
+    void turn_ended(const char* stop, const char* error);
+    void permission(long token, const ta::ToolCallInfo& call, const ta::PermissionOption* options,
+                    int count);
+    bool read_text_file(const char* path, ta::Buf* out, ta::Buf* err);
+    bool write_text_file(const char* path, const char* text, size_t n, ta::Buf* err);
+    bool terminal_create(const char* command, const char* const* args, int nargs,
+                         const char* cwd, long byte_limit, ta::Buf* id, ta::Buf* err);
+    void terminal_output(const char* id, ta::Buf* out, bool* truncated, ta::TerminalStatus* st);
+    void terminal_wait(long token, const char* id);
+    void terminal_kill(const char* id);
+    void terminal_release(const char* id);
+    /* The agent pane's widgets' callbacks. */
+    void agent_readable();
+    void agent_send();
+    void agent_mode_chosen(int i);
+    void agent_answer(int option);
+    void agent_new();
+    void agent_cancel();
+    void review_button(int cmd);
+
 private:
     void build_menus();
     void build_layout();
@@ -308,6 +388,31 @@ private:
     {
         return dbg_ && cur_frame_ < frames_.size() ? &frames_[cur_frame_] : 0;
     }
+    /* The agent (agent.cpp). */
+    Widget build_agent(Widget parent);
+    void drop_agent();
+    Widget build_agent_commands(Widget parent);
+    void drop_agent_commands();
+    bool agent_start(ta::Buf* err);
+    void agent_stop();
+    void agent_show(const char* utf8, size_t n);
+    void agent_show_latin1(const char* s, size_t n);
+    void agent_newline(int blank);
+    void agent_status();
+    void agent_show_diff(const ta::ToolCallInfo& call);
+    void agent_ask_show(long token);
+    void agent_ask_clear();
+    AgentTerm* agent_term(const char* id);
+    AgentTerm* agent_term_of(tt::TermPane* p);
+    void agent_term_ended(AgentTerm* t, int code);
+    void agent_term_delete(AgentTerm* t);
+    /* Reviewing the agent's changes (agent.cpp). */
+    Doc* agent_doc(const char* path, bool open);
+    void review_next(bool forward);
+    void review_accept(bool all);
+    void review_revert(bool all);
+    void review_status();
+    void agent_follow(const char* path, long line);
     void make_panes();
     ttr::Str default_layout() const;
     /* Open the pane (where it was last) and give it the focus. */
@@ -377,6 +482,8 @@ private:
     Pane* pane_terminal_;
     Pane* pane_results_;
     Pane* pane_program_;        /* the debugged program's terminal */
+    Pane* pane_agent_;          /* the conversation with the agent */
+    Pane* pane_agent_cmds_;     /* the commands it runs */
     ttr::Vector<Pane*> debug_panes_;
     Widget cascades_[8];
     int ncascades_;
@@ -519,6 +626,43 @@ private:
     int scanned_, result_files_;
     ttr::Str fif_what_text_;
     bool fif_case_on_, fif_word_on_;
+    /* The agent (agent.cpp): ttra, through ta::Client. */
+    ta::Client* agent_;
+    XtInputId agent_input_;
+    ttr::Str agent_program_, agent_endpoint_, agent_model_, agent_mode_;
+    /* Its pane's widgets (0 while closed). */
+    Widget ag_form_, ag_log_, ag_input_, ag_mode_w_, ag_status_, ag_ask_, ag_ask_label_,
+        ag_stop_;
+    ttr::Vector<Widget> ag_ask_buttons_;
+    ta::Buf ag_text_;           /* the conversation as shown, Latin-1 */
+    ta::Buf ag_draft_;          /* the input while the pane is closed */
+    ta::Buf ag_pending_;        /* a prompt waiting for the agent to start, UTF-8 */
+    ttr::Str ag_pending_file_;
+    ttr::Str ag_pending_sel_uri_;   /* and the selection sent with it */
+    ta::Buf ag_pending_sel_;
+    bool agent_follow_;
+    /* The review row: how many changes, and its buttons. */
+    Widget ag_review_, ag_next_w_, ag_accept_w_, ag_revert_w_;
+    long ag_review_n_;          /* what the row says; -1: nothing yet */
+    int ag_review_files_;
+    ttr::Str ag_state_;         /* the status line's first words */
+    long ag_used_, ag_size_;
+    int ag_mode_;               /* 0 ask, 1 auto, 2 read */
+    bool ag_thinking_;
+    bool ag_after_tool_;        /* the last thing shown was about a tool call */
+    long ag_ask_token_;         /* -1: nothing asked */
+    ttr::Vector<ttr::Str> ag_ask_ids_, ag_ask_names_;
+    ta::Buf ag_ask_text_;
+    ttr::Str ag_diff_shown_;    /* the call whose diff is on screen */
+    ttr::Str ag_call_id_, ag_call_title_;  /* the last call announced */
+    /* Agent Commands. */
+    Widget ag_term_box_;
+    ttr::Vector<AgentTerm*> ag_terms_;
+    AgentTerm* ag_shown_;       /* in the pane */
+    AgentTerm* ag_making_;      /* being made: its pane may end inside new */
+    int ag_term_serial_;
+    /* Settings > Agent. */
+    Widget opt_ag_program_, opt_ag_endpoint_, opt_ag_model_, opt_ag_mode_, opt_ag_follow_;
 };
 
 } /* namespace ttrcode */

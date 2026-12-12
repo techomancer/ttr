@@ -67,6 +67,16 @@ drawing. `te/file.h` loads a document from a file and saves it through a
 new file renamed over the old one, for the hosts that edit local files:
 ttre and ttrcode.
 
+## Diff (`te/diff.h`)
+
+`diff_lines` gives the hunks that turn one document into another:
+Myers' O(ND) diff over the lines, after the equal lines at both ends are
+taken off, with each line's hash compared before its bytes. Past a limit
+of changed lines (1000 by default; the memory grows with its square) the
+middle is one hunk. `replace_lines` puts a run of one document's lines
+in place of another run, as ordinary edits. ttrcode reviews its agent's
+changes with them (ta/DESIGN.md section 7).
+
 ## Syntax (`te/syntax.h`)
 
 Syntax colouring gives each byte of a line a class: comment, keyword,

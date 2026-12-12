@@ -773,9 +773,17 @@ static void prompt_text(const Value* blocks, Buf* out)
             if (strncmp(uri, "file://", 7) == 0)
                 uri += 7;
             if (json::is_string(t)) {
+                /* "path#L3-L9": lines 3 to 9 of the file. */
+                const char* hash = strstr(uri, "#L");
+                long l1 = 0, l2 = 0;
                 if (!out->empty())
                     out->push('\n');
-                out->appendf("[From %s:]\n", uri);
+                if (hash && sscanf(hash, "#L%ld-L%ld", &l1, &l2) == 2 && l1 > 0 && l2 > l1)
+                    out->appendf("[Lines %ld-%ld of %.*s:]\n", l1, l2, (int)(hash - uri), uri);
+                else if (hash && sscanf(hash, "#L%ld", &l1) == 1 && l1 > 0)
+                    out->appendf("[Line %ld of %.*s:]\n", l1, (int)(hash - uri), uri);
+                else
+                    out->appendf("[From %s:]\n", uri);
                 out->append(t->string.c_str(), t->string.size());
                 out->push('\n');
             }
