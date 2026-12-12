@@ -1,0 +1,4 @@
+Menu Desktop
+{
+    "ttrn Notepad"          f.checkexec "/usr/bin/ttrn &"
+}

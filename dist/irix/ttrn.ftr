@@ -1,0 +1,10 @@
+TYPE TtrnExecutable
+    MATCH       tag == 0x5454524e;
+    LEGEND      ttrn notepad
+    SUPERTYPE   Executable
+    CMD OPEN    $LEADER
+    CMD ALTOPEN launch -c $LEADER
+    CMD DROP    $TARGET $SELECTED
+    ICON        {
+        include("iconlib/ttrn.fti");
+    }

@@ -7,6 +7,7 @@ and merge tool, ttrm/DESIGN.md) needed them too.
 | | |
 |---|---|
 | `EditSource` (`tg/editsource.h`) | a `te::View` as a `tw::Source`: a line number gutter with marks, the view's cells in their syntax colours, the caret's line, a ruler, visible white space. Each frame lays out the rows on screen, compares them with the last frame's, and turns a change of the top line into a scroll, so typing redraws a row and scrolling copies the window. ttrcode's editor; ttrm's panes |
+| `Editor` (`tg/editor.h`) | an EditSource on a TwGrid in a form with its scroll bar, and what the keys, the mouse and the X selections (PRIMARY, CLIPBOARD) do, with ttrcode's rules. The host (`EditorHost`) sees each key first and hears of every change; it owns the document and view and hands them over with `set_view`. ttrn is this and its menus (ttrn/DESIGN.md); ttrcode's editor and ttrm's panes still do the same things their own way and can move onto it |
 | `CellList` (`tg/celllist.h`) | rows in columns: a header row whose separators drag, rows that can be a tree (+ and -), a mark left of a row, a colour per cell, a cell edited in place. ttrcode's debugger windows (td/DESIGN.md section 8.2); ttrm's directory view |
 
 The rules are ttr's: C++98 for MIPSpro 7.4 and `g++ -std=c++98

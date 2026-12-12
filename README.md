@@ -105,6 +105,8 @@ programs follow (see [Colors and themes](#colors-and-themes)).
   and save; two directories as one tree, with files copied and deleted
   across; three-way merges, also as git's mergetool (see "The compare
   tool" below).
+- **ttrn**, a notepad: one text file in a plain window with a menu bar,
+  ttrcode's editor and nothing else (see "The notepad" below).
 
 ## Building
 
@@ -145,7 +147,7 @@ debugger's DWARF reader and x86-64 disassembler). The programs are `build/ttr`,
 `build/ttrt` (the terminal), `build/ttrc` (the file manager), `build/ttre`
 (the text editor), `build/ttrcode` (the code editor) with `build/ttra`
 (its agent), `build/ttrv` (the image viewer), `build/ttrp` (the pixel
-painter) and `build/ttrm` (the compare tool).
+painter), `build/ttrm` (the compare tool) and `build/ttrn` (the notepad).
 
 Other build options:
 
@@ -227,6 +229,7 @@ This installs:
 | `/usr/bin/ttrv` | the image viewer |
 | `/usr/bin/ttrp` | the pixel painter |
 | `/usr/bin/ttrm` | the compare tool |
+| `/usr/bin/ttrn` | the notepad |
 | `/usr/share/ttrc/tc.sh`, `tc.csh` | the `tc` command for your shell (see "The file manager") |
 | `/usr/share/ttr/fonts/` | ttrt's Unicode fonts (public domain misc-fixed BDF), also ttrp's text tool's |
 | `/usr/share/ttr/ttrp/effects/` | ttrp's external effects (see "The pixel painter") |
@@ -234,8 +237,8 @@ This installs:
 | `/usr/bin/ttr-session` | starts a ttr session (see below) |
 | `/usr/share/xsessions/ttr.desktop` | makes display managers offer "To The Roots" |
 | `/usr/share/ttr/schemes/` | the color themes (`ttr`, `irix`) and text color schemes (`text`) |
-| `/usr/share/icons/hicolor/scalable/apps/` | the programs' icons (`ttr.svg`, `ttrt.svg`, `ttrc.svg`, `ttre.svg`, `ttrcode.svg`, `ttra.svg`, `ttrv.svg`, `ttrp.svg`, `ttrm.svg`) |
-| `/usr/share/applications/` | menu entries for every program but ttr (`ttrt.desktop` and so on), in ttr's Start menu and other desktops'. ttrv's and ttrp's are offered for opening images, ttrcode's and ttre's for text. ttrc, ttre and ttra run in a terminal: under ttr, Settings > Start Menu > Terminal command (`xterm -e` unless you change it). ttra starts in your home folder |
+| `/usr/share/icons/hicolor/scalable/apps/` | the programs' icons (`ttr.svg`, `ttrt.svg`, `ttrc.svg`, `ttre.svg`, `ttrcode.svg`, `ttra.svg`, `ttrv.svg`, `ttrp.svg`, `ttrm.svg`, `ttrn.svg`) |
+| `/usr/share/applications/` | menu entries for every program but ttr (`ttrt.desktop` and so on), in ttr's Start menu and other desktops'. ttrv's and ttrp's are offered for opening images, ttrcode's, ttre's and ttrn's for text. ttrc, ttre and ttra run in a terminal: under ttr, Settings > Start Menu > Terminal command (`xterm -e` unless you change it). ttra starts in your home folder |
 
 You can install while ttr is running: the old program is renamed to
 `ttr.old` and keeps running, and Start > Restart ttr switches to the new
@@ -275,6 +278,7 @@ The package has seven subsystems:
 - `ttr.sw.paint`: ttrp and its external effects; its text tool uses the
   fonts of `ttr.sw.term`.
 - `ttr.sw.compare`: ttrm.
+- `ttr.sw.notepad`: ttrn.
 
 Each program but ttr has an entry in the toolchest's Desktop menu. ttrc,
 ttre and ttra open in a `winterm`, the terminal chosen in the IRIX
@@ -294,7 +298,8 @@ of them; dropped on ttrp's, they are all opened. Two files or two
 folders dropped on ttrm's icon are compared, and three are merged into
 the middle one; one opens the Compare dialog with it filled in. A folder
 dropped on ttrc's icon opens ttrc there (two: one in each panel). A file
-dropped on ttre's icon is opened in ttre. A folder dropped on ttra's
+dropped on ttre's icon is opened in ttre, and one dropped on ttrn's in
+ttrn. A folder dropped on ttra's
 starts ttra in it (a file: in its folder).
 
 ## Running
@@ -936,6 +941,55 @@ F9 > Options > Editor sets:
 They are saved in `~/.config/ttre/settings` (or
 `$XDG_CONFIG_HOME/ttre/`). C, C++, Python, shell scripts and makefiles get
 syntax colors, as in ttrcode.
+
+### The notepad (ttrn)
+
+ttrn is a notepad for the desktop: one text file in a window with a menu
+bar and a status line, edited with ttrcode's editor (the same keys,
+mouse, syntax colors and fonts) and nothing more. It is a program of its
+own, so ttre stays your terminal `$EDITOR`.
+
+```sh
+ttrn notes.txt
+ttrn +120 src/main.c        # at line 120
+ttrn                        # an empty "Untitled"
+```
+
+A file that does not exist yet is made when you save it. Each window has
+one file; File > New Window (Ctrl+Shift+N) opens another ttrn.
+
+| Key | Does |
+|---|---|
+| Ctrl+N, Ctrl+Shift+N | a new file here, a new window |
+| Ctrl+O, Ctrl+S, Ctrl+Shift+S | open, save, save under another name |
+| Ctrl+Q | quit (asks about unsaved changes) |
+| Ctrl+Z, Ctrl+Y | undo, redo |
+| Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | cut, copy, paste, select all |
+| Ctrl+F, F3, Shift+F3 | find (Match case, Whole words), find the next, the previous |
+| Ctrl+H | replace |
+| Ctrl+G | go to a line |
+| F5 | insert the time and date |
+
+The rest of the editing keys are ttrcode's. Saving over a file another
+program changed since ttrn read it asks first, and when the file changes
+on disk while you are elsewhere, ttrn offers to reload it (File >
+Reload does it by hand). The status line shows the cursor's line and
+column, the language, the encoding and the line endings; View turns it
+off, and turns on line numbers, syntax colors and visible spaces and
+tabs.
+
+Options > Settings has two pages:
+- **Editor**: the tab width, how far Tab indents and whether it inserts
+  spaces, whether Enter keeps the indentation, line numbers, the current
+  line, visible spaces and tabs, syntax colors and the column marker;
+- **Appearance**: the UI scale (menus, dialogs, scroll bars and the
+  automatic font; ttr's unless you pick one, from the next start), the
+  font and its rendering, the text color scheme (ttrcode's and ttrt's)
+  and the UI theme.
+
+They are saved in `~/.config/ttrn/settings` (or `$XDG_CONFIG_HOME/ttrn/`),
+lines of X resources of class `TTRn`, with the window's size in
+characters (`windowSize: 90x32`) as you left it.
 
 ### The code editor (ttrcode)
 
@@ -2176,11 +2230,12 @@ You choose fonts at their normal size, and ttr scales them. X bitmap fonts
 exist only in some sizes, so ttr uses the nearest size that is installed.
 If text stays small, the fonts are missing: see [Fonts](#fonts).
 
-ttrt and ttrcode follow ttr's scale unless you set their own: Settings >
-Appearance > UI scale in each, where "Same as ttr" is the default. It
-scales their menus, dialogs and scroll bars, and the font they pick when
-you have not chosen one; a font you choose stays the size you chose. A
-new scale applies to new ttrt windows and the next ttrcode.
+ttrt, ttrcode, ttrn and ttrv follow ttr's scale unless you set their own:
+Settings > Appearance > UI scale in each, where "Same as ttr" is the
+default. It scales their menus, dialogs (their buttons too) and scroll
+bars, and the font they pick when you have not chosen one; a font you
+choose stays the size you chose. A new scale applies to new ttrt windows
+and the next start of the others.
 
 Other programs have their own settings. For most of them, put this in
 `~/.Xresources` (192 is 200% of the usual 96):
@@ -2196,7 +2251,7 @@ starts your session.
 
 ### Scroll bars
 
-Every ttr program (ttr, ttrt, ttrcode, ttrm, ttrv, ttrp) has the same
+Every ttr program (ttr, ttrt, ttrcode, ttrm, ttrn, ttrv, ttrp) has the same
 scroll bars, SGI's. On IRIX they are IRIS IM's own: the programs turn on
 SGI's enhanced look (`*sgiMode`, `*useEnhancedSGILook`). Elsewhere ttr
 draws Motif's scroll bars the same way:

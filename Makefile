@@ -126,7 +126,7 @@ CORE_H = $(TH_H) src/core/port.h src/core/vector.h src/core/str.h src/core/geom.
 	src/core/theme.h \
 	src/core/audio.h src/core/net.h src/core/storage.h src/core/notify.h
 
-all: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv $(B)/ttrp $(B)/ttrm
+all: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv $(B)/ttrp $(B)/ttrm $(B)/ttrn
 
 $(B)/ttr: $(OBJS) $(B)/libth.a $(B)/libti.a $(B)/libtx.a
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(B)/libth.a $(B)/libti.a $(B)/libtx.a $(TI_LIBS) \
@@ -471,6 +471,10 @@ $(B)/icon_ttrcode.h: $(B)/.dir data/icons/ttrcode.svg
 $(B)/icon_ttrm.h: $(B)/.dir data/icons/ttrm.svg
 	{ echo 'static const char k_icon_ttrm[] ='; \
 	  sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/' data/icons/ttrm.svg; \
+	  echo ';'; } > $@
+$(B)/icon_ttrn.h: $(B)/.dir data/icons/ttrn.svg
+	{ echo 'static const char k_icon_ttrn[] ='; \
+	  sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/' data/icons/ttrn.svg; \
 	  echo ';'; } > $@
 $(B)/icon_ttrv.h: $(B)/.dir data/icons/ttrv.svg
 	{ echo 'static const char k_icon_ttrv[] ='; \
@@ -1335,8 +1339,9 @@ $(B)/ttrp_xcolors.o: $(B)/.dir src/ttrp/xcolors.cpp $(TTRP_H)
 # libtg.a: grid views on tw for ttrcode and ttrm (tg/DESIGN.md). Its
 # users link core_str.o too.
 TG_OBJS = $(B)/tg_celllist.o \
+	$(B)/tg_editor.o \
 	$(B)/tg_editsource.o
-TG_H = tg/celllist.h tg/editsource.h $(TE_H) $(TW_H) src/core/str.h src/core/vector.h
+TG_H = tg/celllist.h tg/editor.h tg/editsource.h $(TE_H) $(TW_H) src/core/str.h src/core/vector.h
 
 $(B)/libtg.a: $(TG_OBJS)
 	rm -f $@
@@ -1344,8 +1349,33 @@ $(B)/libtg.a: $(TG_OBJS)
 
 $(B)/tg_celllist.o: $(B)/.dir tg/celllist.cpp $(TG_H)
 	$(COMPILE) -c tg/celllist.cpp -o $@
+$(B)/tg_editor.o: $(B)/.dir tg/editor.cpp $(TG_H)
+	$(COMPILE) -c tg/editor.cpp -o $@
+
 $(B)/tg_editsource.o: $(B)/.dir tg/editsource.cpp $(TG_H)
 	$(COMPILE) -c tg/editsource.cpp -o $@
+
+# ttrn, the notepad (ttrn/DESIGN.md): one te document in a tg::Editor.
+TTRN_OBJS = $(B)/ttrn_main.o \
+	$(B)/ttrn_app.o \
+	$(B)/x11_svg.o \
+	$(B)/core_scale.o \
+	$(B)/core_settings.o \
+	$(B)/core_str.o
+TTRN_H = src/ttrn/app.h $(TG_H) $(TE_H) $(TW_H) $(TH_H) $(TX_H) src/core/settings.h src/core/str.h
+
+ttrn: $(B)/ttrn
+
+$(B)/ttrn: $(TTRN_OBJS) $(B)/libtg.a $(B)/libtt.a $(B)/libte.a $(B)/libtw.a $(B)/libtl.a \
+		$(B)/libtp.a $(B)/libth.a $(B)/libti.a $(B)/libtx.a $(B)/libtv.a $(B)/libtf.a
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(TTRN_OBJS) $(B)/libtg.a $(B)/libtt.a $(B)/libte.a \
+		$(B)/libtw.a $(B)/libtl.a $(B)/libtp.a $(B)/libth.a $(B)/libti.a $(B)/libtx.a \
+		$(B)/libtv.a $(B)/libtf.a $(TI_LIBS) $(TW_LIBS) $(LIBS) $(THREAD_LIBS)
+
+$(B)/ttrn_main.o: $(B)/.dir src/ttrn/main.cpp $(TTRN_H) $(B)/icon_ttrn.h
+	$(COMPILE) -I$(B) -DTTR_DATADIR=\"$(DATADIR)\" -c src/ttrn/main.cpp -o $@
+$(B)/ttrn_app.o: $(B)/.dir src/ttrn/app.cpp $(TTRN_H)
+	$(COMPILE) -c src/ttrn/app.cpp -o $@
 
 # ttrm, the compare tool (ttrm/DESIGN.md): tv + te + tg in Motif, the
 # comparing in a worker thread. "make ttrm-test" tests its row map.
@@ -1689,14 +1719,14 @@ asan:
 
 # The programs' icons (data/icons/NAME.svg) and menu entries
 # (dist/applications/NAME.desktop).
-APP_ICONS = ttr ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm
-APP_ENTRIES = ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm
+APP_ICONS = ttr ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm ttrn
+APP_ENTRIES = ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm ttrn
 
 # Plain mkdir/cp/chmod: IRIX install(1) takes different arguments.
 # A running ttr cannot be overwritten ("Text file busy"), but it can be
 # renamed: the old one becomes ttr.old and keeps running, and Restart ttr
 # starts the new one.
-install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttra $(B)/ttrv $(B)/ttrp $(B)/ttrm
+install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttra $(B)/ttrv $(B)/ttrp $(B)/ttrm $(B)/ttrn
 	mkdir -p $(DESTDIR)$(BINDIR) $(DESTDIR)$(XSESSIONDIR)
 	if [ -f $(DESTDIR)$(BINDIR)/ttr ]; then \
 		mv -f $(DESTDIR)$(BINDIR)/ttr $(DESTDIR)$(BINDIR)/ttr.old; fi
@@ -1720,6 +1750,9 @@ install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttra $(B)/ttrv
 	rm -f $(DESTDIR)$(BINDIR)/ttrm
 	cp $(B)/ttrm $(DESTDIR)$(BINDIR)/ttrm
 	chmod 755 $(DESTDIR)$(BINDIR)/ttrm
+	rm -f $(DESTDIR)$(BINDIR)/ttrn
+	cp $(B)/ttrn $(DESTDIR)$(BINDIR)/ttrn
+	chmod 755 $(DESTDIR)$(BINDIR)/ttrn
 	rm -f $(DESTDIR)$(BINDIR)/ttra
 	cp $(B)/ttra $(DESTDIR)$(BINDIR)/ttra
 	chmod 755 $(DESTDIR)$(BINDIR)/ttra
@@ -1771,7 +1804,7 @@ uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/ttr $(DESTDIR)$(BINDIR)/ttr.old \
 		$(DESTDIR)$(BINDIR)/ttrt $(DESTDIR)$(BINDIR)/ttr-session \
 		$(DESTDIR)$(BINDIR)/ttrc $(DESTDIR)$(BINDIR)/ttrcode $(DESTDIR)$(BINDIR)/ttra $(DESTDIR)$(BINDIR)/ttrv $(DESTDIR)$(BINDIR)/ttre \
-		$(DESTDIR)$(BINDIR)/ttrp $(DESTDIR)$(BINDIR)/ttrm \
+		$(DESTDIR)$(BINDIR)/ttrp $(DESTDIR)$(BINDIR)/ttrm $(DESTDIR)$(BINDIR)/ttrn \
 		$(DESTDIR)$(TERMINFO_DIR)/t/ttrt $(DESTDIR)$(TERMINFO_DIR)/x/xterm-ttrt \
 		$(DESTDIR)/usr/share/terminfo/t/ttrt $(DESTDIR)/usr/share/terminfo/x/xterm-ttrt \
 		$(DESTDIR)/usr/share/lib/terminfo/t/ttrt \

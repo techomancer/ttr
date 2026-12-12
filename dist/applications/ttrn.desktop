@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ttrn
+GenericName=Text Editor
+Comment=The To The Roots notepad
+Exec=ttrn %f
+Icon=ttrn
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/plain;

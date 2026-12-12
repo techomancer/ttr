@@ -39,5 +39,10 @@ product ttr
             replaces ttr.sw.compare 0 VERSION
             exp ttr.sw.compare
         endsubsys
+        subsys notepad default
+            id "ttrn Notepad"
+            replaces ttr.sw.notepad 0 VERSION
+            exp ttr.sw.notepad
+        endsubsys
     endimage
 endproduct

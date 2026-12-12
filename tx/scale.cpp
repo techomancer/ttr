@@ -309,9 +309,19 @@ void apply_ui_scale(Widget top, int percent, const ScaledFont* fonts, int count)
     if (percent == 100)
         return;
     XrmDatabase db = XtDatabase(dpy);
-    for (int i = 0; i < count; i++)
-        XrmPutStringResource(&db, fonts[i].spec,
-                             scale_font(dpy, fonts[i].xlfd, percent).c_str());
+    for (int i = 0; i < count; i++) {
+        Str f = scale_font(dpy, fonts[i].xlfd, percent);
+        XrmPutStringResource(&db, fonts[i].spec, f.c_str());
+        /* A dialog's own buttons, labels and fields take their fonts from
+         * the dialog's button/label/textFontList, which "*fontList" does
+         * not reach: without these the OK and Cancel of every message box
+         * stay at 100%. */
+        if (strcmp(fonts[i].spec, "*fontList") == 0) {
+            XrmPutStringResource(&db, "*buttonFontList", f.c_str());
+            XrmPutStringResource(&db, "*labelFontList", f.c_str());
+            XrmPutStringResource(&db, "*textFontList", f.c_str());
+        }
+    }
     scale_motif_resources(&db);
 }
 

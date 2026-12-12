@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build an IRIX inst package (tardist) of ttr in the guest: tools/irix-dist.sh
 #
-# Builds ttr, ttrt, ttrc, ttre, ttrcode, ttra, ttrv, ttrp and ttrm with MIPSpro (tools/irix-build.sh),
+# Builds ttr, ttrt, ttrc, ttre, ttrcode, ttra, ttrv, ttrp, ttrm and ttrn with MIPSpro (tools/irix-build.sh),
 # stages the files under /tmp/ttr-dist/root in the guest, writes the idb (sorted on fields 5
 # and 6, as gendist requires), runs gendist with dist/irix/ttr.spec and
 # bundles build-irix/ttr-VERSION.tardist. Install it in IRIX with
@@ -13,7 +13,7 @@ SH="python3 $ROOT/tools/irix-sh.py --timeout 1800"
 
 "$ROOT/tools/irix-build.sh" build-irix/ttr build-irix/ttrt build-irix/ttrc \
     build-irix/ttre build-irix/ttrcode build-irix/ttra build-irix/ttrv build-irix/ttrp \
-    build-irix/ttrm || exit 1
+    build-irix/ttrm build-irix/ttrn || exit 1
 
 # The idb: type mode owner group target source subsystem [attributes].
 IDB="$ROOT/build-irix/ttr.idb"
@@ -27,6 +27,7 @@ IDB="$ROOT/build-irix/ttr.idb"
     echo "f 0755 root sys usr/bin/ttrv usr/bin/ttrv ttr.sw.viewer"
     echo "f 0755 root sys usr/bin/ttrp usr/bin/ttrp ttr.sw.paint"
     echo "f 0755 root sys usr/bin/ttrm usr/bin/ttrm ttr.sw.compare"
+    echo "f 0755 root sys usr/bin/ttrn usr/bin/ttrn ttr.sw.notepad"
     for f in "$ROOT"/data/ttrp/effects/*.effect; do
         rel=usr/share/ttr/ttrp/effects/`basename "$f"`
         echo "f 0644 root sys $rel $rel ttr.sw.paint"
@@ -60,12 +61,13 @@ IDB="$ROOT/build-irix/ttr.idb"
     echo "f 0644 root sys usr/lib/X11/app-chests/ttrc.chest usr/lib/X11/app-chests/ttrc.chest ttr.sw.commander"
     echo "f 0644 root sys usr/lib/X11/app-chests/ttra.chest usr/lib/X11/app-chests/ttra.chest ttr.sw.code"
     echo "f 0644 root sys usr/lib/X11/app-chests/ttrm.chest usr/lib/X11/app-chests/ttrm.chest ttr.sw.compare"
+    echo "f 0644 root sys usr/lib/X11/app-chests/ttrn.chest usr/lib/X11/app-chests/ttrn.chest ttr.sw.notepad"
     # Desktop icons: a filetype rule on each program's tag, with its icon
     # (dist/irix/*.fti, made by tools/svg2fti.py); the desktop's database
     # is rebuilt on install and removal.
     # ttre's rule is in ttrc.ftr, with ttrc's.
     for p in ttr:wm ttrt:term ttrc:commander ttre:commander ttrcode:code ttra:code \
-             ttrv:viewer ttrp:paint ttrm:compare; do
+             ttrv:viewer ttrp:paint ttrm:compare ttrn:notepad; do
         n=`echo $p | cut -d: -f1`; s=ttr.sw.`echo $p | cut -d: -f2`
         echo "f 0644 root sys usr/lib/filetype/local/iconlib/$n.fti" \
              "usr/lib/filetype/local/iconlib/$n.fti $s"
@@ -85,10 +87,10 @@ $SH run \
 "rm -rf /tmp/ttr-dist && mkdir -p /tmp/ttr-dist/root/usr/bin /tmp/ttr-dist/out" \
 "$IN mkdir -p usr/share/ttr/fonts usr/share/ttr/schemes/ttr usr/share/ttr/schemes/irix usr/share/ttr/schemes/text usr/share/ttr/ttrp/effects" \
 "$IN mkdir -p usr/share/ttrc usr/lib/X11/app-chests usr/lib/filetype/local/iconlib" \
-"$IN cd /shared/build-irix && cp ttr ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm /tmp/ttr-dist/root/usr/bin/" \
-"$IN cd usr/bin && strip ttr ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm && ln -s ttrc tc" \
+"$IN cd /shared/build-irix && cp ttr ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm ttrn /tmp/ttr-dist/root/usr/bin/" \
+"$IN cd usr/bin && strip ttr ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm ttrn && ln -s ttrc tc" \
 "$IN /usr/sbin/tag 0x54545252 usr/bin/ttr; /usr/sbin/tag 0x54545254 usr/bin/ttrt; /usr/sbin/tag 0x54544344 usr/bin/ttrcode; /usr/sbin/tag 0x54545256 usr/bin/ttrv; /usr/sbin/tag 0x54545250 usr/bin/ttrp" \
-"$IN /usr/sbin/tag 0x54545243 usr/bin/ttrc; /usr/sbin/tag 0x54545245 usr/bin/ttre; /usr/sbin/tag 0x54545241 usr/bin/ttra; /usr/sbin/tag 0x5454524d usr/bin/ttrm" \
+"$IN /usr/sbin/tag 0x54545243 usr/bin/ttrc; /usr/sbin/tag 0x54545245 usr/bin/ttre; /usr/sbin/tag 0x54545241 usr/bin/ttra; /usr/sbin/tag 0x5454524d usr/bin/ttrm; /usr/sbin/tag 0x5454524e usr/bin/ttrn" \
 "$IN cp /shared/data/ttrc/tc.sh /shared/data/ttrc/tc.csh usr/share/ttrc/" \
 "$IN cp /shared/data/schemes/ttr/* usr/share/ttr/schemes/ttr/" \
 "$IN cp /shared/data/schemes/irix/* usr/share/ttr/schemes/irix/" \
