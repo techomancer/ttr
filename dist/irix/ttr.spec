@@ -1,5 +1,5 @@
 product ttr
-    id "To The Roots: window manager, desktop, terminal, commander, code editor, image viewer and pixel painter"
+    id "To The Roots: window manager, desktop, terminal, commander, code editor, image viewer, pixel painter and compare tool"
     image sw
         id "ttr Software"
         version VERSION
@@ -33,6 +33,11 @@ product ttr
             id "ttrp Pixel Painter"
             replaces ttr.sw.paint 0 VERSION
             exp ttr.sw.paint
+        endsubsys
+        subsys compare default
+            id "ttrm Compare and Merge Tool"
+            replaces ttr.sw.compare 0 VERSION
+            exp ttr.sw.compare
         endsubsys
     endimage
 endproduct

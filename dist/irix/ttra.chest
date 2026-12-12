@@ -1,0 +1,4 @@
+Menu Desktop
+{
+    "ttra Coding Agent"     f.checkexec "/usr/sbin/winterm -c /usr/bin/ttra &"
+}

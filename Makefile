@@ -46,8 +46,8 @@ TW_LIBS = -lXext $(GL_LIBS)
 # make install: the program and the session launcher go to BINDIR, the
 # session file to XSESSIONDIR, where display managers look for sessions,
 # the color themes to DATADIR/schemes, the icons to ICONDIR (the hicolor
-# theme every desktop falls back to) and ttrt's, ttrcode's, ttrv's and ttrp's menu entries
-# to APPDIR. DESTDIR is prepended to all of them, for packaging.
+# theme every desktop falls back to) and the programs' menu entries to
+# APPDIR. DESTDIR is prepended to all of them, for packaging.
 PREFIX = /usr
 BINDIR = $(PREFIX)/bin
 XSESSIONDIR = $(PREFIX)/share/xsessions
@@ -1354,6 +1354,7 @@ TTRM_OBJS = $(B)/ttrm_main.o \
 	$(B)/ttrm_rediff.o \
 	$(B)/ttrm_dirscan.o \
 	$(B)/ttrm_ui.o \
+	$(B)/ttrm_opendlg.o \
 	$(B)/ttrm_dirwin.o \
 	$(B)/x11_svg.o \
 	$(B)/core_scale.o \
@@ -1361,7 +1362,7 @@ TTRM_OBJS = $(B)/ttrm_main.o \
 	$(B)/core_str.o
 TTRM_H = src/ttrm/app.h src/ttrm/compare.h src/ttrm/rowmap.h src/ttrm/rediff.h \
 	src/ttrm/map3.h src/ttrm/merge.h \
-	src/ttrm/dirscan.h src/ttrm/dirwin.h src/ttrm/ui.h $(TG_H) $(TE_H) $(TV_H) $(TW_H) \
+	src/ttrm/dirscan.h src/ttrm/dirwin.h src/ttrm/opendlg.h src/ttrm/ui.h $(TG_H) $(TE_H) $(TV_H) $(TW_H) \
 	$(TH_H) $(TX_H) src/core/settings.h src/core/str.h
 
 ttrm: $(B)/ttrm
@@ -1400,6 +1401,8 @@ $(B)/ttrm_dirwin.o: $(B)/.dir src/ttrm/dirwin.cpp $(TTRM_H) $(TF_H) $(B)/icon_tt
 	$(COMPILE) -I$(B) -c src/ttrm/dirwin.cpp -o $@
 $(B)/ttrm_ui.o: $(B)/.dir src/ttrm/ui.cpp $(TTRM_H)
 	$(COMPILE) -c src/ttrm/ui.cpp -o $@
+$(B)/ttrm_opendlg.o: $(B)/.dir src/ttrm/opendlg.cpp $(TTRM_H)
+	$(COMPILE) -c src/ttrm/opendlg.cpp -o $@
 $(B)/ttrm_dirscan.o: $(B)/.dir src/ttrm/dirscan.cpp src/ttrm/dirscan.h $(TV_H) src/core/str.h
 	$(COMPILE) -c src/ttrm/dirscan.cpp -o $@
 $(B)/ttrm_test_dirscan: $(B)/ttrm_test_dirscan.o $(B)/ttrm_dirscan.o $(B)/core_str.o $(B)/libtv.a
@@ -1680,6 +1683,11 @@ asan:
 		CXXFLAGS="-std=c++98 -g -O0 -fno-exceptions -fno-rtti -fsanitize=address -fno-omit-frame-pointer" \
 		LDFLAGS=-fsanitize=address
 
+# The programs' icons (data/icons/NAME.svg) and menu entries
+# (dist/applications/NAME.desktop).
+APP_ICONS = ttr ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm
+APP_ENTRIES = ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm
+
 # Plain mkdir/cp/chmod: IRIX install(1) takes different arguments.
 # A running ttr cannot be overwritten ("Text file busy"), but it can be
 # renamed: the old one becomes ttr.old and keeps running, and Restart ttr
@@ -1746,15 +1754,14 @@ install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttra $(B)/ttrv
 	chmod 644 $(DESTDIR)$(DATADIR)/schemes/ttr/* \
 		$(DESTDIR)$(DATADIR)/schemes/irix/* $(DESTDIR)$(DATADIR)/schemes/text/*
 	mkdir -p $(DESTDIR)$(ICONDIR) $(DESTDIR)$(APPDIR)
-	cp data/icons/ttr.svg data/icons/ttrt.svg data/icons/ttrcode.svg data/icons/ttrv.svg \
-		data/icons/ttrp.svg data/icons/ttrm.svg $(DESTDIR)$(ICONDIR)
-	chmod 644 $(DESTDIR)$(ICONDIR)/ttr.svg $(DESTDIR)$(ICONDIR)/ttrt.svg \
-		$(DESTDIR)$(ICONDIR)/ttrcode.svg $(DESTDIR)$(ICONDIR)/ttrv.svg \
-		$(DESTDIR)$(ICONDIR)/ttrp.svg $(DESTDIR)$(ICONDIR)/ttrm.svg
-	cp dist/applications/ttrt.desktop dist/applications/ttrcode.desktop \
-		dist/applications/ttrv.desktop dist/applications/ttrp.desktop $(DESTDIR)$(APPDIR)
-	chmod 644 $(DESTDIR)$(APPDIR)/ttrt.desktop $(DESTDIR)$(APPDIR)/ttrcode.desktop \
-		$(DESTDIR)$(APPDIR)/ttrv.desktop $(DESTDIR)$(APPDIR)/ttrp.desktop
+	for n in $(APP_ICONS); do \
+		cp data/icons/$$n.svg $(DESTDIR)$(ICONDIR)/$$n.svg && \
+		chmod 644 $(DESTDIR)$(ICONDIR)/$$n.svg || exit 1; \
+	done
+	for n in $(APP_ENTRIES); do \
+		cp dist/applications/$$n.desktop $(DESTDIR)$(APPDIR)/$$n.desktop && \
+		chmod 644 $(DESTDIR)$(APPDIR)/$$n.desktop || exit 1; \
+	done
 
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/ttr $(DESTDIR)$(BINDIR)/ttr.old \
@@ -1765,12 +1772,9 @@ uninstall:
 		$(DESTDIR)/usr/share/terminfo/t/ttrt $(DESTDIR)/usr/share/terminfo/x/xterm-ttrt \
 		$(DESTDIR)/usr/share/lib/terminfo/t/ttrt \
 		$(DESTDIR)/usr/share/lib/terminfo/x/xterm-ttrt \
-		$(DESTDIR)$(XSESSIONDIR)/ttr.desktop \
-		$(DESTDIR)$(ICONDIR)/ttr.svg $(DESTDIR)$(ICONDIR)/ttrt.svg \
-		$(DESTDIR)$(ICONDIR)/ttrcode.svg $(DESTDIR)$(ICONDIR)/ttrv.svg \
-		$(DESTDIR)$(ICONDIR)/ttrp.svg $(DESTDIR)$(ICONDIR)/ttrm.svg \
-		$(DESTDIR)$(APPDIR)/ttrt.desktop $(DESTDIR)$(APPDIR)/ttrcode.desktop \
-		$(DESTDIR)$(APPDIR)/ttrv.desktop $(DESTDIR)$(APPDIR)/ttrp.desktop
+		$(DESTDIR)$(XSESSIONDIR)/ttr.desktop
+	for n in $(APP_ICONS); do rm -f $(DESTDIR)$(ICONDIR)/$$n.svg; done
+	for n in $(APP_ENTRIES); do rm -f $(DESTDIR)$(APPDIR)/$$n.desktop; done
 	rm -rf $(DESTDIR)$(DATADIR) $(DESTDIR)$(TTRC_DATADIR)
 
 clean:

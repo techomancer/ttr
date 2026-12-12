@@ -234,8 +234,8 @@ This installs:
 | `/usr/bin/ttr-session` | starts a ttr session (see below) |
 | `/usr/share/xsessions/ttr.desktop` | makes display managers offer "To The Roots" |
 | `/usr/share/ttr/schemes/` | the color themes (`ttr`, `irix`) and text color schemes (`text`) |
-| `/usr/share/icons/hicolor/scalable/apps/` | the icons of ttr, ttrt, ttrcode, ttrv, ttrp and ttrm (`ttr.svg`, `ttrt.svg`, `ttrcode.svg`, `ttrv.svg`, `ttrp.svg`, `ttrm.svg`) |
-| `/usr/share/applications/ttrt.desktop`, `ttrcode.desktop`, `ttrv.desktop`, `ttrp.desktop` | menu entries for ttrt, ttrcode, ttrv and ttrp, in ttr's Start menu and other desktops' (ttrv's and ttrp's also offer them for opening images) |
+| `/usr/share/icons/hicolor/scalable/apps/` | the programs' icons (`ttr.svg`, `ttrt.svg`, `ttrc.svg`, `ttre.svg`, `ttrcode.svg`, `ttra.svg`, `ttrv.svg`, `ttrp.svg`, `ttrm.svg`) |
+| `/usr/share/applications/` | menu entries for every program but ttr (`ttrt.desktop` and so on), in ttr's Start menu and other desktops'. ttrv's and ttrp's are offered for opening images, ttrcode's and ttre's for text. ttrc, ttre and ttra run in a terminal: under ttr, Settings > Start Menu > Terminal command (`xterm -e` unless you change it). ttra starts in your home folder |
 
 You can install while ttr is running: the old program is renamed to
 `ttr.old` and keeps running, and Start > Restart ttr switches to the new
@@ -264,25 +264,38 @@ inst -f ttr-VERSION.tardist             # on IRIX, as root
 inst -a -f ttr-VERSION.tardist -I ttr   # the same without questions, also over an older ttr
 ```
 
-The package has six subsystems: `ttr.sw.wm` (ttr and its themes),
-`ttr.sw.term` (ttrt, its fonts and a Desktop toolchest entry),
-`ttr.sw.commander` (ttrc and its editor ttre, with `/usr/bin/tc` as a link to
-ttrc, since IRIX has no other `tc`), `ttr.sw.code` (ttrcode, its agent ttra, its color
-schemes and a Desktop toolchest entry), `ttr.sw.viewer` (ttrv and a Desktop
-toolchest entry) and `ttr.sw.paint` (ttrp, its external effects and a
-Desktop toolchest entry; its text tool uses the fonts of `ttr.sw.term`).
+The package has seven subsystems:
+
+- `ttr.sw.wm`: ttr and its themes.
+- `ttr.sw.term`: ttrt and its fonts.
+- `ttr.sw.commander`: ttrc and its editor ttre, with `/usr/bin/tc` as a
+  link to ttrc, since IRIX has no other `tc`.
+- `ttr.sw.code`: ttrcode, its agent ttra and its color schemes.
+- `ttr.sw.viewer`: ttrv.
+- `ttr.sw.paint`: ttrp and its external effects; its text tool uses the
+  fonts of `ttr.sw.term`.
+- `ttr.sw.compare`: ttrm.
+
+Each program but ttr has an entry in the toolchest's Desktop menu. ttrc,
+ttre and ttra open in a `winterm`, the terminal chosen in the IRIX
+desktop's settings.
 Installing it compiles ttrt's terminfo entry into
 `/usr/share/lib/terminfo` with `tic`, and removing it deletes the entry.
 
-ttr, ttrt, ttrcode, ttrv and ttrp get their icons in the IRIX desktop (file manager
-and icon catalog): filetype rules in `/usr/lib/filetype/local/` match each
+Every program gets its icon in the IRIX desktop (file manager and icon
+catalog): filetype rules in `/usr/lib/filetype/local/` match each
 program's tag, and the icons are in `/usr/lib/filetype/local/iconlib/`.
 They are made from the SVG icons in `data/icons/` by `tools/svg2fti.py`
 (run it again after changing an SVG: `tools/svg2fti.py
 data/icons/ttrt.svg > dist/irix/ttrt.fti`). Minimized ttrt and ttrcode
 windows show the icon under 4Dwm as well, from the windows themselves, and
 so do ttrv's and ttrp's. Dropping image files on ttrv's icon opens the first
-of them; dropped on ttrp's, they are all opened.
+of them; dropped on ttrp's, they are all opened. Two files or two
+folders dropped on ttrm's icon are compared, and three are merged into
+the middle one; one opens the Compare dialog with it filled in. A folder
+dropped on ttrc's icon opens ttrc there (two: one in each panel). A file
+dropped on ttre's icon is opened in ttre. A folder dropped on ttra's
+starts ttra in it (a file: in its folder).
 
 ## Running
 
@@ -533,7 +546,7 @@ it from the bundled misc-fixed fonts, which cover Latin, Greek, Cyrillic,
 Hebrew, Thai, many symbols, and combining accents. Chinese, Japanese and
 Korean characters are not in them and show as boxes. Box drawing and
 block characters always work; ttrt draws them itself. To make it the terminal
-ttr starts, set Settings > Start Menu > Terminal command to `ttrt`.
+ttr starts, set Settings > Start Menu > Terminal command to `ttrt -e`.
 
 ```sh
 ttrt                        # your shell, 80x24
@@ -1813,7 +1826,18 @@ ttrm old.c new.c
 ttrm src/view.cpp ../other/src     # a directory: the file of the same name in it
 ttrm release-1.0 release-1.1       # two directories
 ttrm mine.c base.c theirs.c -o merged.c   # a three-way merge
+ttrm                               # the Compare dialog
 ```
+
+Started without two paths (from the Start menu, a toolchest, or with one
+file dropped on its icon), ttrm opens its **Compare dialog**. It has a
+field and a Browse button for Left and Right, and for Base and Output for
+a merge. To pick a folder with Browse, go into it and press OK with no
+file selected. A path given on the command line fills Left. Above the
+fields is the list of recent comparisons: click one to fill the fields
+in, or double-click it (or press Return) to compare it again. ttrm keeps
+the last 12 comparisons, from the dialog and the command line alike, in
+`~/.config/ttrm/recent`; `--merge` runs are not kept.
 
 Both sides of a file comparison can be edited: copy a difference from
 one side to the other, or type into either pane, and save. A three-way

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ttrm
+GenericName=Compare and Merge
+Comment=Compare files and folders and merge changes
+Exec=ttrm %F
+Icon=ttrm
+Terminal=false
+Categories=Development;

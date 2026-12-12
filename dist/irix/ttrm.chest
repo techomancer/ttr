@@ -1,0 +1,4 @@
+Menu Desktop
+{
+    "ttrm Compare"          f.checkexec "/usr/bin/ttrm &"
+}

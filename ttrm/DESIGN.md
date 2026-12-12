@@ -890,3 +890,25 @@ conflict looks like any other difference), editing the left and right
 panes, reading in a worker, a merge opened from the directory view, and
 watching the files for changes by other programs (the merged file is
 the only one saved, and git's inputs are temporary files).
+
+## 14. The Compare dialog and the desktop, as built
+
+`ttrm` with fewer than two paths opens the Compare dialog of section 7
+(`opendlg.cpp`). It runs before any window exists, in an application
+shell of its own, and returns the paths; `main()` then goes on as if
+they had been typed. One path given fills Left. Base and Output turn the
+comparison into a merge, as on the command line.
+
+The recent list is `~/.config/ttrm/recent`: one comparison per line,
+its four paths made absolute and separated by tabs, newest first, at
+most 12. Every comparison is put there, from the dialog or the command
+line, except `--merge` runs (git's temporary files).
+
+ttrm has a menu entry (`dist/applications/ttrm.desktop`, `Exec=ttrm
+%F`), an entry in the IRIX toolchest's Desktop menu, and an IRIX
+filetype rule on its tag (`TTRM`, 0x5454524d) with the icon converted
+by `tools/svg2fti.py`. Files dropped on the icon are its arguments.
+
+**Not done:** the dialog does not offer the pair under ttrc's two
+cursors (that comes with the ttrc link of milestone 7), and the recent
+list cannot be edited except by editing the file.

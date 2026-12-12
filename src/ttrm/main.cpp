@@ -16,6 +16,7 @@
 #include "app.h"
 #include "dirwin.h"
 #include "merge.h"
+#include "opendlg.h"
 
 #include "../../th/motif.h"
 #include "../../tt/pane.h"
@@ -125,7 +126,8 @@ int usage()
                     "       ttrm [options] LEFT BASE RIGHT [-o OUTPUT]\n"
                     "       ttrm [options] --merge LOCAL BASE REMOTE -o MERGED\n"
                     "LEFT and RIGHT are two files, or two directories. With three files,\n"
-                    "LEFT and RIGHT are merged from BASE into OUTPUT (BASE if not given).\n");
+                    "LEFT and RIGHT are merged from BASE into OUTPUT (BASE if not given).\n"
+                    "Without two paths, ttrm asks for them in its Compare dialog.\n");
     return 2;
 }
 
@@ -197,29 +199,10 @@ int main(int argc, char** argv)
             path[npaths++] = argv[i];
         }
     }
-    if (npaths < 2 || (npaths == 2 && (git || output)) || (git && !output))
+    /* Fewer than two paths open the Compare dialog (below); -o is for
+     * three, and --merge needs both. */
+    if ((git && (npaths != 3 || !output)) || (!git && output && npaths != 3))
         return usage();
-    char cwd[2048];
-    if (!getcwd(cwd, sizeof(cwd)))
-        strcpy(cwd, "/");
-    static char left[4096], right[4096], base[4096], out[4096];
-    bool three = npaths == 3;
-    if (three) {
-        for (int i = 0; i < 3; i++)
-            if (is_dir(path[i])) {
-                fprintf(stderr, "ttrm: %s is a directory; three-way merges are of files\n",
-                        path[i]);
-                return 2;
-            }
-        resolve(cwd, path[0], path[0], left, sizeof(left));
-        resolve(cwd, path[1], path[1], base, sizeof(base));
-        resolve(cwd, path[2], path[2], right, sizeof(right));
-        resolve(cwd, output ? output : path[1], output ? output : path[1], out, sizeof(out));
-    } else {
-        resolve(cwd, path[0], path[1], left, sizeof(left));
-        resolve(cwd, path[1], path[0], right, sizeof(right));
-    }
-    bool dirs = !three && is_dir(left) && is_dir(right);
 
     static const tx::ScaledFont fonts[] = {
         { "*fontList", "-*-helvetica-medium-r-normal--12-*-*-*-*-*-iso8859-1" },
@@ -263,6 +246,45 @@ int main(int argc, char** argv)
     th::find_theme(res.ui_theme && *res.ui_theme ? res.ui_theme : tx::ttr_theme(), &theme);
     XrmDatabase db = XtDatabase(dpy);
     th::apply_theme(&db, theme);
+
+    static char asked[ttrm::CP_COUNT][ttrm::CP_PATH_MAX];
+    if (npaths < 2) {
+        if (!ttrm::compare_dialog(dpy, k_icon_ttrm, path[0], asked))
+            return 0;
+        path[0] = asked[ttrm::CP_LEFT];
+        if (asked[ttrm::CP_BASE][0]) {
+            npaths = 3;
+            path[1] = asked[ttrm::CP_BASE];
+            path[2] = asked[ttrm::CP_RIGHT];
+            output = asked[ttrm::CP_OUTPUT][0] ? asked[ttrm::CP_OUTPUT] : 0;
+        } else {
+            npaths = 2;
+            path[1] = asked[ttrm::CP_RIGHT];
+        }
+    }
+    char cwd[2048];
+    if (!getcwd(cwd, sizeof(cwd)))
+        strcpy(cwd, "/");
+    static char left[4096], right[4096], base[4096], out[4096];
+    bool three = npaths == 3;
+    if (three) {
+        for (int i = 0; i < 3; i++)
+            if (is_dir(path[i])) {
+                fprintf(stderr, "ttrm: %s is a directory; three-way merges are of files\n",
+                        path[i]);
+                return 2;
+            }
+        resolve(cwd, path[0], path[0], left, sizeof(left));
+        resolve(cwd, path[1], path[1], base, sizeof(base));
+        resolve(cwd, path[2], path[2], right, sizeof(right));
+        resolve(cwd, output ? output : path[1], output ? output : path[1], out, sizeof(out));
+    } else {
+        resolve(cwd, path[0], path[1], left, sizeof(left));
+        resolve(cwd, path[1], path[0], right, sizeof(right));
+    }
+    bool dirs = !three && is_dir(left) && is_dir(right);
+    if (!git)
+        ttrm::add_recent(left, right, three ? base : 0, three && output ? out : 0);
 
     char title[600];
     const char* lb = strrchr(left, '/');

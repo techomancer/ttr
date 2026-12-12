@@ -1,0 +1,21 @@
+TYPE TtrcExecutable
+    MATCH       tag == 0x54545243;
+    LEGEND      ttrc file manager
+    SUPERTYPE   Executable
+    CMD OPEN    winterm -c $LEADER
+    CMD ALTOPEN launch -h "winterm -c \"" -p "\"" -c "$LEADER"
+    CMD DROP    set -- $SELECTED; winterm -c "$TARGET $1 $2"
+    ICON        {
+        include("iconlib/ttrc.fti");
+    }
+
+TYPE TtreExecutable
+    MATCH       tag == 0x54545245;
+    LEGEND      ttre text editor
+    SUPERTYPE   Executable
+    CMD OPEN    winterm -c $LEADER
+    CMD ALTOPEN launch -h "winterm -c \"" -p "\"" -c "$LEADER"
+    CMD DROP    set -- $SELECTED; winterm -c "$TARGET $1"
+    ICON        {
+        include("iconlib/ttre.fti");
+    }

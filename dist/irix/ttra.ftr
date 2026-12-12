@@ -1,0 +1,10 @@
+TYPE TtraExecutable
+    MATCH       tag == 0x54545241;
+    LEGEND      ttra coding agent
+    SUPERTYPE   Executable
+    CMD OPEN    winterm -c $LEADER
+    CMD ALTOPEN launch -h "winterm -c \"" -p "\"" -c "$LEADER"
+    CMD DROP    set -- $SELECTED; d=$1; test -d "$d" || d=`dirname "$d"`; cd "$d" && winterm -c $TARGET
+    ICON        {
+        include("iconlib/ttra.fti");
+    }

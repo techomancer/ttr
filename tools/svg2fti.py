@@ -3,9 +3,10 @@
 
     tools/svg2fti.py data/icons/ttrt.svg > dist/irix/ttrt.fti
 
-Only what our icons use: <rect> elements filled with a #rrggbb colour of
-their own or of the <g> around them. Write icons with plain rectangles for
-this; anything else is reported and left out.
+Only what our icons use: <rect> and <polygon> elements filled with a
+#rrggbb colour of their own or of the <g> around them. Write icons with
+plain rectangles and polygons for this; anything else is reported and left
+out.
 
 FTI draws in a 100 x 100 box with y up. Its colours are the 16 of IRIX's
 standard colormap, color(0) to color(15), and 50/50 mixes of two of them,
@@ -68,7 +69,14 @@ def shapes(el, fill, out, size):
                 continue
             x, y = float(child.get('x', 0)), float(child.get('y', 0))
             w, h = float(child.get('width')), float(child.get('height'))
-            out.append((nearest(rgb), x, y, w, h))
+            out.append((nearest(rgb), [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]))
+        elif tag == 'polygon':
+            rgb = parse_colour(f or '')
+            if rgb is None:
+                sys.stderr.write('svg2fti: a polygon without a #rrggbb fill, left out\n')
+                continue
+            n = [float(v) for v in child.get('points', '').replace(',', ' ').split()]
+            out.append((nearest(rgb), list(zip(n[0::2], n[1::2]))))
         elif tag not in ('title', 'desc', 'metadata', 'defs'):
             sys.stderr.write('svg2fti: <%s> is not supported, left out\n' % tag)
 
@@ -85,12 +93,12 @@ def main():
     k = 100.0 / size
     sys.stdout.write('# Made from %s by tools/svg2fti.py; edit the SVG.\n'
                      % sys.argv[1].split('/')[-1])
-    for colour, x, y, w, h in out:
-        x0, x1 = x * k, (x + w) * k
-        y0, y1 = 100.0 - (y + h) * k, 100.0 - y * k
+    for colour, points in out:
         sys.stdout.write('color(%d);\nbgnpolygon();\n' % colour)
-        for vx, vy in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
-            sys.stdout.write('\tvertex(%.2f, %.2f);\n' % (vx, vy))
+        # y is up in FTI: the order of the points flips, so reverse it to
+        # keep them counter-clockwise as SVG's clockwise ones were.
+        for vx, vy in reversed(points):
+            sys.stdout.write('\tvertex(%.2f, %.2f);\n' % (vx * k, 100.0 - vy * k))
         sys.stdout.write('endpolygon();\n')
     return 0
 

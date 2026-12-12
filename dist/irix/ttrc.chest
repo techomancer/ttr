@@ -1,0 +1,5 @@
+Menu Desktop
+{
+    "ttrc Commander"        f.checkexec "/usr/sbin/winterm -c /usr/bin/ttrc &"
+    "ttre Text Editor"      f.checkexec "/usr/sbin/winterm -c /usr/bin/ttre &"
+}

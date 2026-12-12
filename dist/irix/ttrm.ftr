@@ -1,0 +1,10 @@
+TYPE TtrmExecutable
+    MATCH       tag == 0x5454524d;
+    LEGEND      ttrm compare tool
+    SUPERTYPE   Executable
+    CMD OPEN    $LEADER
+    CMD ALTOPEN launch -c $LEADER
+    CMD DROP    $TARGET $SELECTED
+    ICON        {
+        include("iconlib/ttrm.fti");
+    }

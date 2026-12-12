@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ttra
+GenericName=Coding Agent
+Comment=A coding agent for the terminal, in your home folder
+Exec=ttra
+Icon=ttra
+Terminal=true
+Categories=Development;ConsoleOnly;

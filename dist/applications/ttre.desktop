@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ttre
+GenericName=Text Editor
+Comment=The To The Roots text editor for the terminal
+Exec=ttre %f
+Icon=ttre
+Terminal=true
+Categories=Utility;TextEditor;ConsoleOnly;
+MimeType=text/plain;

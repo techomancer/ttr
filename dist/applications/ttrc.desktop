@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ttrc
+GenericName=File Manager
+Comment=To The Roots Commander, a two-panel file manager for the terminal
+Exec=ttrc
+Icon=ttrc
+Terminal=true
+Categories=System;FileTools;FileManager;ConsoleOnly;
