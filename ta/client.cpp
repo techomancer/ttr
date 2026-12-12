@@ -183,7 +183,12 @@ void Client::readable()
         /* Did it start at all? 127 is exec's failure. */
         int status = 0;
         const char* why = "the agent ended";
-        if (pid_ > 0 && waitpid(pid_, &status, WNOHANG) == pid_) {
+        /* The pipe closes a moment before the process can be reaped:
+         * wait for that, briefly (100 ms), not for one that lives on. */
+        int tries = 0, r = 0;
+        while (pid_ > 0 && (r = waitpid(pid_, &status, WNOHANG)) == 0 && tries++ < 100)
+            usleep(1000);
+        if (pid_ > 0 && r == pid_) {
             if (WIFEXITED(status) && WEXITSTATUS(status) == 127)
                 why = "ttra could not be started";
             pid_ = -1;

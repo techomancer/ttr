@@ -294,8 +294,9 @@ void App::show_settings()
     opt_ag_mode_ = tx::drop_down(r, "agentMode", k_agent_mode_labels, 3, 3, 12);
     note(r, "ask first: before edits and commands");
     opt_ag_follow_ = toggle(row(f, ""), "Follow the agent: show the files it reads and changes");
-    note(row(f, ""), "The program, server, model and mode apply from the next");
-    note(row(f, ""), "conversation (Tools > New Agent Conversation).");
+    note(row(f, ""), "A new program, server or model ends the running agent:");
+    note(row(f, ""), "the next prompt starts a new conversation with it. The");
+    note(row(f, ""), "mode applies from the next conversation.");
 
     settings_.finish(0, tx::PagedDialog::OK | tx::PagedDialog::APPLY | tx::PagedDialog::CANCEL,
                      pressed, this);
@@ -395,7 +396,12 @@ void App::settings_button(int which)
                          opt_build_dir_ };
         ttr::Str* vs[5] = { &agent_program_, &agent_endpoint_, &agent_model_, &build_command_,
                             &build_dir_ };
-        for (int i = 0; i < 5; i++) {
+        /* ttra reads these when it starts. */
+        ttr::Str was[3];
+        int i;
+        for (i = 0; i < 3; i++)
+            was[i] = *vs[i];
+        for (i = 0; i < 5; i++) {
             char* v = XmTextFieldGetString(fs[i]);
             /* Without blanks at the ends. */
             char* a = v ? v : (char*)"";
@@ -412,6 +418,12 @@ void App::settings_button(int which)
         build_save_ = XmToggleButtonGetState(opt_build_save_) != False;
         if (build_command_.empty())
             build_command_ = "make";
+        for (i = 0; i < 3; i++) {
+            if (strcmp(was[i].c_str(), vs[i]->c_str()) != 0) {
+                agent_settings_changed();
+                break;
+            }
+        }
     }
     apply_look();
     save_settings();

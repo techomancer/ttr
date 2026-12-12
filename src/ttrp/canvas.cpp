@@ -57,13 +57,21 @@ void canvas_cb(Widget, XtPointer client, XtPointer call)
         c->expose(cb->x, cb->y, cb->w, cb->h);
         break;
     case TW_CANVAS_RESIZE:
-        c->resized();
+        c->resize_soon();
         break;
     default:
         c->input(cb->event);
         break;
     }
 }
+
+void settle_cb(XtPointer client, XtIntervalId*)
+{
+    ((Canvas*)client)->settled();
+}
+
+/* How long a new size must hold before the frame is made for it. */
+const unsigned long k_settle_ms = 180;
 
 void ants_cb(XtPointer client, XtIntervalId*)
 {
@@ -107,7 +115,7 @@ Canvas::Canvas(Widget parent, const char* name, ViewColors& vc, CanvasHost* host
     : vc_(vc), host_(host), gc_(0), put_since_wait_(false), pic_(0), view_(0), mag_(false),
       npending_(0), brush_(0), brush_px_(0), brush_shape_(false), has_clear_(false),
       brush_shown_(true), cur_in_(false), cur_x_(0),
-      cur_y_(0), grid_(0), sel_(0), phase_(0), edges_valid_(false), ants_id_(0), idle_id_(0),
+      cur_y_(0), grid_(0), sel_(0), phase_(0), edges_valid_(false), ants_id_(0), idle_id_(0), settle_id_(0),
       last_flush_ms_(0), drawn_px_(0), wait_ms_(0), path_closed_(false), over_(0), arrow_(false),
       highlight_(-1), onion_ok_(false)
 {
@@ -134,6 +142,8 @@ Canvas::~Canvas()
     ants_timer(false);
     if (idle_id_)
         XtRemoveWorkProc(idle_id_);
+    if (settle_id_)
+        XtRemoveTimeOut(settle_id_);
     if (gc_)
         XFreeGC(XtDisplay(w_), gc_);
 }
@@ -660,6 +670,8 @@ void Canvas::flush()
 {
     if (!npending_ || !XtIsRealized(w_))
         return;
+    if (settle_id_ && frame_.image())
+        return;
     last_flush_ms_ = now_ms();
     Display* dpy = XtDisplay(w_);
     if (!frame_.image() || frame_.width() != w_->core.width ||
@@ -1133,8 +1145,10 @@ void Canvas::draw_brush(const Rect& wr)
 
 void Canvas::expose(int x, int y, int w, int h)
 {
-    if (!frame_.image() || frame_.width() != w_->core.width ||
-        frame_.height() != w_->core.height) {
+    /* Being resized: the frame there is, until the size holds. */
+    bool old = settle_id_ && frame_.image();
+    if (!old && (!frame_.image() || frame_.width() != w_->core.width ||
+                 frame_.height() != w_->core.height)) {
         resized();
         return;
     }
@@ -1143,7 +1157,7 @@ void Canvas::expose(int x, int y, int w, int h)
     /* The event may be from before the window shrank. */
     Rect r(x, y, w, h);
     r.clip(Rect(0, 0, frame_.width(), frame_.height()));
-    if (npending_) {
+    if (npending_ && !old) {
         add_pending(r);
         flush();
         return;
@@ -1155,8 +1169,32 @@ void Canvas::expose(int x, int y, int w, int h)
     XFlush(XtDisplay(w_));
 }
 
+void Canvas::resize_soon()
+{
+    if (!XtIsRealized(w_))
+        return;
+    /* The first size is acted on at once: there is no frame yet. */
+    if (!frame_.image()) {
+        resized();
+        return;
+    }
+    if (settle_id_)
+        XtRemoveTimeOut(settle_id_);
+    settle_id_ = XtAppAddTimeOut(XtWidgetToApplicationContext(w_), k_settle_ms, settle_cb, this);
+}
+
+void Canvas::settled()
+{
+    settle_id_ = 0;
+    resized();
+}
+
 void Canvas::resized()
 {
+    if (settle_id_) {
+        XtRemoveTimeOut(settle_id_);
+        settle_id_ = 0;
+    }
     if (!XtIsRealized(w_))
         return;
     Display* dpy = XtDisplay(w_);

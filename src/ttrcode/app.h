@@ -357,6 +357,7 @@ public:
     void agent_mode_chosen(int i);
     void agent_answer(int option);
     void agent_new();
+    void agent_settings_changed();
     void agent_cancel();
     void review_button(int cmd);
     /* The build's callbacks (build.cpp). */

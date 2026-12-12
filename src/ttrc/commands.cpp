@@ -676,6 +676,17 @@ void App::cmd_symlink()
 /* ------------------------------------------------------------------ */
 /* Hotlist, find, compare                                              */
 
+/* Ctrl+A, and Alt+A unless turned off: the panel's directory onto the command line, quoted
+ * for the shell, at the cursor. */
+void App::insert_dir()
+{
+    char q[4200];
+    if (shell_.quote(active_path().c_str(), q, sizeof(q) - 1)) {
+        strcat(q, " ");
+        cmd_.insert_text(q);
+    }
+}
+
 void App::cmd_other_dir()
 {
     /* mc's Alt+O: the other panel shows the directory under the cursor,
@@ -1328,7 +1339,7 @@ void App::menu_command(int id)
 
 void App::cmd_config()
 {
-    tu::Dialog d("Configuration", 56, 17);
+    tu::Dialog d("Configuration", 56, 18);
     tu::CheckBox* c1 = new tu::CheckBox("Confirm &delete", config_.confirm_delete);
     tu::CheckBox* c2 = new tu::CheckBox("Ask before &overwriting", config_.confirm_overwrite);
     tu::CheckBox* c9 = new tu::CheckBox("Ask before &quitting", config_.confirm_exit);
@@ -1338,6 +1349,7 @@ void App::cmd_config()
     tu::CheckBox* c6 = new tu::CheckBox("Copies keep modes and &times", config_.preserve_attrs);
     tu::CheckBox* c7 = new tu::CheckBox("F3: ttrc's own &viewer ($PAGER if off)", config_.internal_viewer);
     tu::CheckBox* c8 = new tu::CheckBox("F4: tt&re, ttr's editor ($EDITOR if off)", config_.internal_editor);
+    tu::CheckBox* c10 = new tu::CheckBox("Alt+&A: the directory on the command line", config_.alt_a_dir);
     d.add(c1, 4, 2, 48);
     d.add(c2, 4, 3, 48);
     d.add(c3, 4, 4, 48);
@@ -1347,9 +1359,10 @@ void App::cmd_config()
     d.add(c7, 4, 8, 48);
     d.add(c8, 4, 9, 48);
     d.add(c9, 4, 10, 48);
-    d.add(new tu::Label("Saved in ~/.config/ttrc/settings"), 4, 12, 48);
+    d.add(c10, 4, 11, 48);
+    d.add(new tu::Label("Saved in ~/.config/ttrc/settings"), 4, 13, 48);
     tu::Button* b[2] = { new tu::Button("&OK", 1, true), new tu::Button("&Cancel", 2) };
-    d.add_buttons(14, b, 2);
+    d.add_buttons(15, b, 2);
     if (modal(d, theme_.dialog) != 1)
         return;
     config_.confirm_delete = c1->on;
@@ -1360,6 +1373,7 @@ void App::cmd_config()
     config_.internal_viewer = c7->on;
     config_.internal_editor = c8->on;
     config_.confirm_exit = c9->on;
+    config_.alt_a_dir = c10->on;
     if (c4->on != config_.show_hidden) {
         config_.show_hidden = c4->on;
         panels_[0]->set_hidden(c4->on);

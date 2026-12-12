@@ -929,6 +929,20 @@ void App::agent_new()
         XmProcessTraversal(ag_input_, XmTRAVERSE_CURRENT);
 }
 
+/* ttra reads its program, endpoint and model when it starts: a running
+   one stops, and the next prompt starts one with the new settings. */
+void App::agent_settings_changed()
+{
+    if (!agent_ || !agent_->running())
+        return;
+    agent_stop();
+    ag_pending_.clear();
+    ag_render_->notice("The agent settings changed: the next prompt starts a new agent.");
+    ag_state_ = "";
+    ag_used_ = ag_size_ = 0;
+    agent_status();
+}
+
 void App::agent_cancel()
 {
     if (!agent_ || !agent_->in_turn()) {
@@ -1060,13 +1074,14 @@ void App::agent_text(const char* s, size_t n)
     ag_render_->text(s, n);
 }
 
-void App::agent_thought(const char*, size_t)
+void App::agent_thought(const char* s, size_t n)
 {
     if (!ag_thinking_) {
         ag_thinking_ = true;
         ag_state_ = "Thinking";
         agent_status();
     }
+    ag_render_->thought(s, n);
 }
 
 void App::user_text(const char* s, size_t n)

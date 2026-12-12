@@ -57,7 +57,7 @@ Config::Config()
     : confirm_delete(true), confirm_overwrite(true), confirm_exit(true), auto_return(true),
       show_hidden(true),
       remember_dirs(true), preserve_attrs(true), internal_viewer(true), internal_editor(true),
-      menu_bar(true), key_bar(true),
+      alt_a_dir(true), menu_bar(true), key_bar(true),
       left_mode(0), right_mode(0), left_sort(0),
       right_sort(0)
 {
@@ -77,6 +77,7 @@ void Config::load()
     preserve_attrs = flag(f, "preserveAttributes", true);
     internal_viewer = flag(f, "internalViewer", true);
     internal_editor = flag(f, "internalEditor", true);
+    alt_a_dir = flag(f, "altADirectory", true);
     theme = text(f, "theme", "");
     tier = text(f, "terminal", "");
     images = text(f, "viewerImages", "");
@@ -105,6 +106,7 @@ bool Config::save() const
     f.set("preserveAttributes", preserve_attrs ? "true" : "false");
     f.set("internalViewer", internal_viewer ? "true" : "false");
     f.set("internalEditor", internal_editor ? "true" : "false");
+    f.set("altADirectory", alt_a_dir ? "true" : "false");
     f.set("theme", theme.c_str());
     f.set("terminal", tier.c_str());
     f.set("viewerImages", images.c_str());

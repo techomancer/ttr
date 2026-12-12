@@ -792,7 +792,7 @@ file to edit. A file in an archive is edited as a temporary copy. Options
 | Alt+letter | jump to the next name starting with it |
 | Ctrl+O | show the shell; again: back to the panels |
 | Alt+Enter | put the file name on the command line |
-| Ctrl+A | put the panel's directory on the command line |
+| Ctrl+A, Alt+A | put the panel's directory on the command line (Alt+A as in mc; Options > Configuration or the setting `altADirectory: false` turns it off, and Alt+A then searches for A like the other letters) |
 | Alt+P, Alt+N | previous and next command |
 | Ctrl+Up, Ctrl+Down | make the panels shorter or taller, to see the shell's output |
 | Ctrl+U | swap the panels |
@@ -1149,7 +1149,8 @@ The conversation is drawn as a terminal is, in the Terminal pane's font
 and colours, as ttra draws it in a terminal: the files it reads and the
 commands it runs on lines of their own (`*`, coloured by kind), an
 edit's lines in red and green, what fails in red, code in the answer in
-a colour of its own, `**bold**` in bold. Lines wrap at the pane's width
+a colour of its own, `**bold**` in bold, and the model's thinking, for
+models that send it, dimmed and in italics. Lines wrap at the pane's width
 and wrap again when it changes. Select with the mouse to copy, scroll
 with the wheel or Shift+PgUp; typing there goes to the request box.
 
@@ -1218,8 +1219,10 @@ Settings:
 - Build: the build command, the directory it runs in (empty: the
   workspace), and whether F7 saves the open files first.
 - Agent: the ttra program, the model server and the model to give it,
-  and the mode a conversation starts in; they apply from the next
-  conversation. Follow the agent: the editor shows each file the agent
+  and the mode a conversation starts in. A change to the program, the
+  server or the model ends the running agent, and the next prompt
+  starts a new conversation with the new settings; the mode applies
+  from the next conversation. Follow the agent: the editor shows each file the agent
   reads or changes, at the line it is at (off unless you turn it on).
 
 **Settings** are saved in `~/.config/ttrcode/settings` (or

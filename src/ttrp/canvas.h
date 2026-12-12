@@ -194,6 +194,10 @@ public:
     /* Callbacks (public for the C trampolines). */
     void expose(int x, int y, int w, int h);
     void resized();
+    /* The widget changed size: resized() once the size has held for a
+     * moment, so dragging a window edge does not rebuild every step. */
+    void resize_soon();
+    void settled();
     void input(XEvent* ev);
     void ants_tick();
     void idle_flush();
@@ -261,6 +265,7 @@ private:
     ttr::Vector<int> edges_;    /* window x, y of the ants' pixels */
     XtIntervalId ants_id_;
     XtWorkProcId idle_id_;
+    XtIntervalId settle_id_;
     long last_flush_ms_;
     double drawn_px_, wait_ms_;
     ttr::Vector<int> path_;

@@ -134,10 +134,11 @@ void Renderer::at_line_start()
 
 void Renderer::begin(Stream s)
 {
+    bool after_thought = stream_ == S_THOUGHT;
     if (stream_ == s)
         return;
     end_line();
-    if (want_para_ || (s == S_TEXT && last_tool_))
+    if (want_para_ || (s == S_TEXT && (last_tool_ || after_thought)))
         paragraph();
     want_para_ = last_tool_ = false;
     stream_ = s;

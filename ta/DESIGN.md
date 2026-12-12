@@ -294,8 +294,10 @@ call and let the call through when the grading failed.)
   code), the call stack (16 frames), the variables of the frame shown
   (40) and the Program pane's text since the run began (its last 40
   lines). td runs the program inside an event loop of its own, so the
-  run starts from a timeout after the request, not inside the read
-  callback. One that has not stopped after `timeout` seconds (20) is
+  run does not start inside the read callback, nor from a timeout (Xt
+  destroys widgets at once outside an event, and the layout change is
+  written for inside one, as F5 is): ttrcode sends itself a
+  ClientMessage and runs it from the handler. One that has not stopped after `timeout` seconds (20) is
   interrupted, as Debug > Break does, and so is one the user stops.
   `debug_eval` (kind `read`) is QuickWatch: an expression in a frame,
   its value and type, and 32 members or elements.

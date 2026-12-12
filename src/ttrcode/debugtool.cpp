@@ -7,9 +7,13 @@
  * that stop, as QuickWatch does.
  *
  * td runs the program inside debug_idle's event loop, so a run is not
- * started from the protocol's read callback but from a timeout right
- * after it. A run that does not stop within its time is interrupted, and
- * so is one the user stops with the Agent pane's Stop.
+ * started from the protocol's read callback. Nor from a timeout: Xt
+ * destroys widgets at once outside an event and only at its end inside
+ * one, and the debugging layout's changes are written for the second
+ * (F5 is a key press). So ttrcode sends itself a ClientMessage and runs
+ * the command from its handler. A run that does not stop within its time
+ * is interrupted, and so is one the user stops with the Agent pane's
+ * Stop.
  */
 #include "app.h"
 
@@ -19,6 +23,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <X11/Xlib.h>
 
 namespace ttrcode {
 
@@ -36,9 +43,12 @@ const int k_out_lines = 40;     /* the program's output: its last lines */
 const size_t k_out_bytes = 4000;
 const size_t k_value_bytes = 300;
 
-void run_cb(XtPointer data, XtIntervalId*)
+Atom g_run_atom;
+
+void run_handler(Widget, XtPointer data, XEvent* ev, Boolean*)
 {
-    ((App*)data)->debug_tool_run();
+    if (ev->type == ClientMessage && ev->xclient.message_type == g_run_atom)
+        ((App*)data)->debug_tool_run();
 }
 
 void timeout_cb(XtPointer data, XtIntervalId*)
@@ -70,6 +80,10 @@ void put_value(td::Session* s, const td::Value& v, ta::Buf* out)
 
 void App::add_debug_tools()
 {
+    if (!g_run_atom) {
+        g_run_atom = XInternAtom(XtDisplay(top_), "_TTRCODE_DEBUG_TOOL", False);
+        XtAddEventHandler(top_, NoEventMask, True, run_handler, this);
+    }
     agent_->add_tool(
         "debug",
         "Runs the program under the IDE's debugger, as the user's F5, F10, F11 and "
@@ -141,9 +155,32 @@ bool App::debug_tool(long token, const char* name, const ta::json::Value* args)
         agent_->tool_result(token, true, why, strlen(why));
         return true;
     }
+    if (*prog) {
+        /* Not a source file (a small model's first guess): what the build
+         * makes. Relative ones are in the workspace. */
+        char p[4200];
+        if (prog[0] == '/')
+            snprintf(p, sizeof(p), "%s", prog);
+        else
+            snprintf(p, sizeof(p), "%s/%s", root_.c_str(), prog);
+        struct stat st;
+        if (stat(p, &st) != 0 || !S_ISREG(st.st_mode) || access(p, X_OK) != 0) {
+            ta::Buf m;
+            m.appendf("%s is not a program: give the executable the build makes (build "
+                      "first if there is none).", prog);
+            agent_->tool_result(token, true, m.c_str(), m.size());
+            return true;
+        }
+    }
     if (*prog || js::member(args, "arguments")) {
-        if (*prog)
+        if (*prog && !strchr(prog, '/')) {
+            /* In the workspace, not in PATH (debug_start's rule). */
+            char p[4200];
+            snprintf(p, sizeof(p), "./%s", prog);
+            dbg_program_ = p;
+        } else if (*prog) {
             dbg_program_ = prog;
+        }
         dbg_args_ = js::text(js::member(args, "arguments"));
         save_settings();
     }
@@ -160,7 +197,15 @@ bool App::debug_tool(long token, const char* name, const ta::json::Value* args)
     dbg_tool_seconds_ = t < 1 ? 1 : t > 600 ? 600 : (int)t;
     dbg_tool_token_ = token;
     dbg_tool_cancelled_ = false;
-    XtAppAddTimeOut(XtWidgetToApplicationContext(top_), 0, run_cb, this);
+    XEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.xclient.type = ClientMessage;
+    ev.xclient.display = XtDisplay(top_);
+    ev.xclient.window = XtWindow(top_);
+    ev.xclient.message_type = g_run_atom;
+    ev.xclient.format = 32;
+    XSendEvent(XtDisplay(top_), XtWindow(top_), False, NoEventMask, &ev);
+    XFlush(XtDisplay(top_));
     return true;
 }
 

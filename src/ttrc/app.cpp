@@ -826,16 +826,7 @@ void App::handle(const tu::Event& ev)
             quick_text_[0] = 0;
             return;
         case 'z': suspend(); return;
-        case 'a': {
-            /* The panel's directory onto the command line (Home goes to
-             * the start of a line that has text). */
-            char q[4200];
-            if (shell_.quote(active_path().c_str(), q, sizeof(q) - 1)) {
-                strcat(q, " ");
-                cmd_.insert_text(q);
-            }
-            return;
-        }
+        case 'a': insert_dir(); return;
         case 'e': cmd_.pos = cmd_.len; return;
         case 'k': cmd_.erase(cmd_.pos, cmd_.len); return;
         case 'w': {
@@ -852,6 +843,11 @@ void App::handle(const tu::Event& ev)
         }
     }
     if (ev.key == tu::KEY_CHAR && (ev.mods & tu::MOD_ALT)) {
+        /* mc's Alt+A; when it is off, A is searched for like any letter. */
+        if ((ev.ch == 'a' || ev.ch == 'A') && config_.alt_a_dir) {
+            insert_dir();
+            return;
+        }
         switch (ev.ch) {
         case 't': case 'T':
             active()->set_list_mode(active()->list_mode() == LIST_FULL ? LIST_BRIEF : LIST_FULL);

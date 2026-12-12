@@ -133,10 +133,20 @@ CellList::CellList(Widget parent, const char* name, CellListHost* host, ArgList 
     XtAddCallback(form_, XmNdestroyCallback, destroyed_cb, (XtPointer)this);
 }
 
+/* Xt destroys widgets at the end of the event, and a run under the
+ * debugger handles events before that: until then nothing in them may
+ * reach this list (its grid's frame timer draws from it). */
 CellList::~CellList()
 {
     if (form_) {
         XtRemoveCallback(form_, XmNdestroyCallback, destroyed_cb, (XtPointer)this);
+        TwGridSetSource(grid_, 0);
+        XtRemoveAllCallbacks(grid_, TwNinputCallback);
+        XtRemoveAllCallbacks(grid_, TwNpointerCallback);
+        XtRemoveAllCallbacks(grid_, TwNresizeCallback);
+        XtRemoveAllCallbacks(grid_, TwNfocusCallback);
+        XtRemoveAllCallbacks(scroll_, XmNvalueChangedCallback);
+        XtRemoveAllCallbacks(scroll_, XmNdragCallback);
         XtDestroyWidget(form_);
     }
 }

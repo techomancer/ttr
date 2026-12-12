@@ -21,6 +21,7 @@ struct Config {
     bool preserve_attrs;        /* copies keep modes and times */
     bool internal_viewer;       /* F3: ttrc's viewer, or $PAGER */
     bool internal_editor;       /* F4: ttrc's editor, or $EDITOR */
+    bool alt_a_dir;             /* Alt+A: the directory onto the command line (mc) */
     ttr::Str theme;             /* "" (automatic), or a theme_names() entry */
     ttr::Str tier;              /* "" (automatic), basic, ansi, 256, modern */
     ttr::Str images;            /* the viewer's: "" (automatic), off, blocks, kitty, sixel, iterm */

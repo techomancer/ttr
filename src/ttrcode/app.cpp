@@ -330,6 +330,7 @@ App::App(Widget top, const Options& o)
     {
         ta::RenderOptions ro;
         ro.crlf = true;         /* no tty between it and the terminal */
+        ro.thinking = true;     /* dimmed, in italics */
         ag_render_ = new ta::Renderer(&ag_sink_, ro);
     }
     pane_build_ = 0;
