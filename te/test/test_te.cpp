@@ -697,7 +697,7 @@ static void test_diff()
     free(h);
 
     /* Random texts: the hunks turn one into the other, are in order,
-     * and do not touch; with a small limit, still correct. */
+     * and do not touch. */
     unsigned long seed = 12345;
     int bad = 0, unordered = 0;
     for (int round = 0; round < 400; round++) {
@@ -724,8 +724,7 @@ static void test_diff()
         }
         a.set_text(sa, la);
         b.set_text(sb, lb);
-        long limit = round % 4 == 0 ? 2 : 1000;
-        h = te::diff_lines(a, b, &n, limit);
+        h = te::diff_lines(a, b, &n);
         for (long i = 1; i < n; i++)
             if (h[i].a <= h[i - 1].a + h[i - 1].an - (h[i - 1].an ? 0 : 1) ||
                 h[i].b <= h[i - 1].b + h[i - 1].bn - (h[i - 1].bn ? 0 : 1))

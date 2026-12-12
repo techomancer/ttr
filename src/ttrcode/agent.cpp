@@ -236,11 +236,6 @@ Widget attach_all(Widget w)
     return w;
 }
 
-bool same_line(const te::Document& a, long i, const te::Document& b, long j)
-{
-    return a.length(i) == b.length(j) && memcmp(a.line(i), b.line(j), a.length(i)) == 0;
-}
-
 void review_cb(Widget w, XtPointer data, XtPointer)
 {
     XtPointer cmd = 0;
@@ -778,40 +773,41 @@ void App::agent_status()
     XtSetSensitive(ag_stop_, agent_ && agent_->in_turn());
 }
 
-/* The change an edit makes, as removed and added lines: what is the same
- * at both ends is left out. */
+/* The change an edit makes: each hunk's removed and added lines, under
+ * the line it starts at; 40 changed lines at most. */
 void App::agent_show_diff(const ta::ToolCallInfo& c)
 {
     ag_diff_shown_ = c.id.c_str();
-    te::Document a, b;
-    a.set_text(c.old_text.c_str(), c.old_text.size());
-    b.set_text(c.new_text.c_str(), c.new_text.size());
-    long na = c.diff_is_new ? 0 : a.lines(), nb = b.lines();
-    long p = 0, s = 0;
-    while (p < na && p < nb && same_line(a, p, b, p))
-        p++;
-    while (s < na - p && s < nb - p && same_line(a, na - 1 - s, b, nb - 1 - s))
-        s++;
-    if (p == na && p == nb)
-        return;
+    long na = 0, nb = 0;
+    bool ea, eb;
+    tv::Line* la = tv::split_lines(c.diff_is_new ? "" : c.old_text.c_str(),
+                                   c.diff_is_new ? 0 : c.old_text.size(), &na, &ea);
+    tv::Line* lb = tv::split_lines(c.new_text.c_str(), c.new_text.size(), &nb, &eb);
+    tv::Diff diff;
+    diff.compare_lines(la, na, lb, nb);
     ta::Buf d;
-    d.appendf("  @@ line %ld\n", p + 1);
     const long most = 40;
-    long i;
-    for (i = p; i < na - s && i < p + most; i++) {
-        d.append("  -");
-        d.append(a.line(i), a.length(i));
-        d.push('\n');
+    long shown = 0, total = diff.deleted() + diff.inserted(), i;
+    for (long k = 0; k < diff.count() && shown < most; k++) {
+        const tv::Hunk& h = diff[k];
+        d.appendf("  @@ line %ld\n", h.b + 1);
+        for (i = 0; i < h.an && shown < most; i++, shown++) {
+            d.append("  -");
+            d.append(la[h.a + i].s, la[h.a + i].n);
+            d.push('\n');
+        }
+        for (i = 0; i < h.bn && shown < most; i++, shown++) {
+            d.append("  +");
+            d.append(lb[h.b + i].s, lb[h.b + i].n);
+            d.push('\n');
+        }
     }
-    if (na - s - p > most)
-        d.appendf("  - ... %ld more\n", na - s - p - most);
-    for (i = p; i < nb - s && i < p + most; i++) {
-        d.append("  +");
-        d.append(b.line(i), b.length(i));
-        d.push('\n');
-    }
-    if (nb - s - p > most)
-        d.appendf("  + ... %ld more\n", nb - s - p - most);
+    if (total > shown)
+        d.appendf("  ... %ld more changed lines\n", total - shown);
+    free(la);
+    free(lb);
+    if (d.empty())
+        return;
     agent_newline(0);
     agent_show(d.c_str(), d.size());
 }
@@ -1316,31 +1312,20 @@ bool App::write_text_file(const char* path, const char* text, size_t n, ta::Buf*
     te::Document nd;
     nd.set_text(text, n);
     te::Document& od = d->text;
-    long na = od.lines(), nb = nd.lines(), m = na < nb ? na : nb;
-    long p = 0, s = 0;
-    while (p < m - 1 && same_line(od, p, nd, p))
-        p++;
-    while (s < m - 1 - p && same_line(od, na - 1 - s, nd, nb - 1 - s))
-        s++;
-    te::Pos a(p, 0);
-    te::Pos ob = s ? te::Pos(na - s, 0) : od.end();
-    te::Pos nbp = s ? te::Pos(nb - s, 0) : nd.end();
-    size_t len = 0;
-    char* rep = nd.get(a, nbp, &len);
-    size_t olen = 0;
-    char* old = od.get(a, ob, &olen);
-    bool same = rep && old && olen == len && memcmp(old, rep, len) == 0;
-    free(old);
-    if (!same) {
+    /* Only the hunks change, the last first so the earlier ones' lines
+     * stay where they are. */
+    long nh = 0;
+    te::Hunk* h = te::diff_lines(od, nd, &nh);
+    if (nh > 0) {
         te::Pos cur = d->view.cursor(), anc = d->view.anchor();
         od.begin_group();
-        od.erase(a, ob);
-        od.insert(a, rep ? rep : "", len);
+        for (long k = nh - 1; k >= 0; k--)
+            te::replace_lines(od, h[k].a, h[k].an, nd, h[k].b, h[k].bn);
         od.end_group();
         d->view.set_cursor(od.clamp(cur), false);
         d->view.set_anchor(od.clamp(anc));
     }
-    free(rep);
+    free(h);
     od.set_crlf(nd.crlf());
     copy_text(od, d->last);
     d->last_version = od.version();

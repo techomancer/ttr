@@ -162,7 +162,9 @@ do the rest with those.
 - **`edit` is computed in ttra**: it reads the file (through the host if
   it can), finds the one occurrence, and writes the result. The tool
   call's content is the `diff`, sent with the permission request and
-  with the result.
+  with the result. In a terminal ttra shows it as a unified diff (tv),
+  two lines of context and at most 40 changed lines; so too a `write`
+  that replaces a file.
 - **A tool is registered, not wired in** (`ta::Tool`: name, description,
   parameters, kind, a function), as in ddsh. The schema the model gets is
   built from the registrations. A host with more to offer (ttrcode's
@@ -232,15 +234,15 @@ call and let the call through when the grading failed.)
   cancels the turn. The pane starts `ttra` when it is first used.
 - **Reading** (`fs/read_text_file`) answers from the open `te::Document`
   if there is one, so the model sees what the user sees, saved or not.
-- **Writing** (`fs/write_text_file`) replaces the changed lines of the
-  file's document in one undo group: Ctrl+Z takes the agent's edit
+- **Writing** (`fs/write_text_file`) replaces the hunks of a line diff
+  (tv) between the file's document and the new text, in one undo group: Ctrl+Z takes the agent's edit
   back. A file that is not open is opened first, in a tab behind the one
   in front, so that every change can be reviewed. The document is then
   saved: the agent's next command (a build) must see what it wrote, and
   the text it changed was the editor's anyway, unsaved changes included.
 - **Review.** A document the agent writes keeps `base`, its text
   without the agent's changes, until they are all accepted or reverted;
-  the changes are the hunks of a line diff (`te/diff.h`, Myers) from
+  the changes are the hunks of a line diff (tv, through `te/diff.h`) from
   `base` to the text, recomputed when the text changes, and are marked
   in the gutter's last cell (added green, changed blue, taken out red).
   The user's own edits must not become the agent's, nor be lost to

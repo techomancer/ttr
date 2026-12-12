@@ -662,6 +662,8 @@ static void test_tools()
         Prepared q;
         CHECK(call(r, c, "write", "{\"path\":\"sub/deep/new.txt\",\"content\":\"again\\n\"}", &out, &q));
         CHECK(!q.is_new && q.old_text.equals("hello\nworld\n") && q.title.equals("Replace sub/deep/new.txt"));
+        /* What changes, not the whole new text. */
+        CHECK(strstr(q.preview.c_str(), "@@ -1,2 +1 @@\n-hello\n-world\n+again\n") != 0);
     }
     CHECK(!call(r, c, "write", "{\"path\":\"sub\",\"content\":\"x\"}", &out));
     CHECK(!call(r, c, "write", "{\"path\":\"x.txt\"}", &out));
@@ -679,7 +681,9 @@ static void test_tools()
         CHECK(q.line == 3 && q.has_diff && !q.is_new);
         CHECK(q.old_text.equals("int a;\nint b;\n\tint c;\nint a2;\n"));
         CHECK(q.new_text.equals("int a;\nint b;\n\tlong c;\n\tlong d;\nint a2;\n"));
-        CHECK(strstr(q.preview.c_str(), "- \tint c;\n+ \tlong c;\n+ \tlong d;\n") != 0);
+        CHECK(strstr(q.preview.c_str(), "--- e.c\n+++ e.c\n@@ -1,4 +1,5 @@\n int a;\n int b;\n"
+                                        "-\tint c;\n+\tlong c;\n+\tlong d;\n int a2;\n") != 0 ||
+              (printf("%s", q.preview.c_str()), false));
         CHECK(strstr(out.c_str(), "line 3") != 0);
     }
     file.clear();

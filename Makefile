@@ -340,6 +340,30 @@ tu-test: $(B)/tu_test
 $(B)/tu_test_tu.o: $(B)/.dir tu/test/test_tu.cpp $(TU_H) $(TL_TERMINAL_H)
 	$(COMPILE) -c tu/test/test_tu.cpp -o $@
 
+# tv, the differences between versions of a text (tv/DESIGN.md):
+# libtv.a and its tests. "make tv-test" runs them.
+TV_OBJS = $(B)/tv_diff.o \
+	$(B)/tv_text.o
+TV_H = tv/diff.h
+
+$(B)/libtv.a: $(TV_OBJS)
+	rm -f $@
+	$(AR) rc $@ $(TV_OBJS)
+
+$(B)/tv_diff.o: $(B)/.dir tv/diff.cpp $(TV_H)
+	$(COMPILE) -c tv/diff.cpp -o $@
+$(B)/tv_text.o: $(B)/.dir tv/text.cpp $(TV_H)
+	$(COMPILE) -c tv/text.cpp -o $@
+
+$(B)/tv_test: $(B)/tv_test_tv.o $(B)/libtv.a
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/tv_test_tv.o $(B)/libtv.a
+
+tv-test: $(B)/tv_test
+	$(B)/tv_test
+
+$(B)/tv_test_tv.o: $(B)/.dir tv/test/test_tv.cpp $(TV_H)
+	$(COMPILE) -c tv/test/test_tv.cpp -o $@
+
 # te, the text editing core shared by ttrc's editor and ttrcode
 # (te/DESIGN.md): libte.a and its tests. "make te-test" runs them.
 TE_OBJS = $(B)/te_diff.o \
@@ -347,7 +371,7 @@ TE_OBJS = $(B)/te_diff.o \
 	$(B)/te_file.o \
 	$(B)/te_syntax.o \
 	$(B)/te_view.o
-TE_H = te/diff.h te/document.h te/file.h te/syntax.h te/view.h tl/port.h
+TE_H = $(TV_H) te/diff.h te/document.h te/file.h te/syntax.h te/view.h tl/port.h
 
 $(B)/libte.a: $(TE_OBJS)
 	rm -f $@
@@ -364,8 +388,9 @@ $(B)/te_syntax.o: $(B)/.dir te/syntax.cpp $(TE_H)
 $(B)/te_view.o: $(B)/.dir te/view.cpp $(TE_H) tl/unicode.h
 	$(COMPILE) -c te/view.cpp -o $@
 
-$(B)/te_test: $(B)/te_test_te.o $(B)/libte.a $(B)/libtl.a
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/te_test_te.o $(B)/libte.a $(B)/libtl.a
+$(B)/te_test: $(B)/te_test_te.o $(B)/libte.a $(B)/libtv.a $(B)/libtl.a
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/te_test_te.o $(B)/libte.a $(B)/libtv.a \
+		$(B)/libtl.a
 
 te-test: $(B)/te_test
 	$(B)/te_test
@@ -651,7 +676,7 @@ $(B)/tf_test_tf.o: $(B)/.dir tf/test/test_tf.cpp $(TF_H)
 
 # ta, agents (ta/DESIGN.md), and ttra, the agent. Neither needs X.
 # "make ta-test" builds and runs the tests.
-TA_H = ta/buf.h ta/json.h ta/http.h ta/message.h ta/provider.h ta/tools.h \
+TA_H = $(TV_H) ta/buf.h ta/json.h ta/http.h ta/message.h ta/provider.h ta/tools.h \
 	ta/session.h ta/agent.h ta/settings.h ta/rpc.h ta/acp.h ta/client.h
 TA_OBJS = $(B)/ta_buf.o \
 	$(B)/ta_json.o \
@@ -697,21 +722,21 @@ $(B)/ta_client.o: $(B)/.dir ta/client.cpp $(TA_H)
 $(B)/ta_test_ta.o: $(B)/.dir ta/test/test_ta.cpp $(TA_H)
 	$(COMPILE) -c ta/test/test_ta.cpp -o $@
 
-$(B)/ta_test: $(B)/libta.a $(B)/ta_test_ta.o
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/ta_test_ta.o $(B)/libta.a -lm
+$(B)/ta_test: $(B)/libta.a $(B)/libtv.a $(B)/ta_test_ta.o
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/ta_test_ta.o $(B)/libta.a $(B)/libtv.a -lm
 
 $(B)/ta_test_acp.o: $(B)/.dir ta/test/test_acp.cpp $(TA_H)
 	$(COMPILE) -c ta/test/test_acp.cpp -o $@
-$(B)/ta_acp_test: $(B)/libta.a $(B)/ta_test_acp.o
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/ta_test_acp.o $(B)/libta.a -lm
+$(B)/ta_acp_test: $(B)/libta.a $(B)/libtv.a $(B)/ta_test_acp.o
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/ta_test_acp.o $(B)/libta.a $(B)/libtv.a -lm
 
 ta-test: $(B)/ta_test $(B)/ta_acp_test $(B)/ttra
 	$(B)/ta_test -d ta/test/data
 	$(B)/ta_acp_test $(B)/ttra
 
 ttra: $(B)/ttra
-$(B)/ttra: $(B)/ttra_main.o $(B)/libta.a
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/ttra_main.o $(B)/libta.a -lm
+$(B)/ttra: $(B)/ttra_main.o $(B)/libta.a $(B)/libtv.a
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/ttra_main.o $(B)/libta.a $(B)/libtv.a -lm
 $(B)/ttra_main.o: $(B)/.dir src/ttra/main.cpp $(TA_H)
 	$(COMPILE) -c src/ttra/main.cpp -o $@
 
@@ -1308,10 +1333,10 @@ ttrcode: $(B)/ttrcode
 
 $(B)/ttrcode: $(TTRCODE_OBJS) $(B)/libtt.a $(B)/libte.a $(B)/libtw.a $(B)/libtl.a \
 		$(B)/libtp.a $(B)/libth.a $(B)/libti.a $(B)/libtx.a $(B)/libtd.a $(B)/libdwarf.a \
-		$(B)/libta.a $(B)/ttra
+		$(B)/libta.a $(B)/libtv.a $(B)/ttra
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(TTRCODE_OBJS) $(B)/libtt.a $(B)/libte.a \
 		$(B)/libtw.a $(B)/libtl.a $(B)/libtp.a $(B)/libth.a $(B)/libti.a $(B)/libtx.a \
-		$(B)/libtd.a $(B)/libdwarf.a $(B)/libta.a $(TI_LIBS) $(TW_LIBS) $(LIBS)
+		$(B)/libtd.a $(B)/libdwarf.a $(B)/libta.a $(B)/libtv.a $(TI_LIBS) $(TW_LIBS) $(LIBS)
 
 $(B)/ttrcode_main.o: $(B)/.dir src/ttrcode/main.cpp $(TTRCODE_H) $(B)/icon_ttrcode.h
 	$(COMPILE) -I$(B) -DTTR_DATADIR=\"$(DATADIR)\" -c src/ttrcode/main.cpp -o $@

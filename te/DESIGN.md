@@ -69,13 +69,12 @@ ttre and ttrcode.
 
 ## Diff (`te/diff.h`)
 
-`diff_lines` gives the hunks that turn one document into another:
-Myers' O(ND) diff over the lines, after the equal lines at both ends are
-taken off, with each line's hash compared before its bytes. Past a limit
-of changed lines (1000 by default; the memory grows with its square) the
-middle is one hunk. `replace_lines` puts a run of one document's lines
-in place of another run, as ordinary edits. ttrcode reviews its agent's
-changes with them (ta/DESIGN.md section 7).
+`diff_lines` gives the hunks that turn one document into another; the
+diff is tv's (tv/DESIGN.md), given the documents' lines. `replace_lines`
+puts a run of one document's lines in place of another run, as ordinary
+edits. ttrcode applies its agent's writes and reviews its changes with
+them (ta/DESIGN.md section 7). Anything that links te's diff links
+`libtv.a` too.
 
 ## Syntax (`te/syntax.h`)
 

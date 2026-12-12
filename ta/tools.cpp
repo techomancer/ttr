@@ -1,5 +1,7 @@
 #include "tools.h"
 
+#include "../tv/diff.h"
+
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -396,6 +398,21 @@ void marked_lines(Buf* out, char mark, const char* s, size_t n, int max)
     }
     if (total > shown)
         out->appendf("%c ... %ld more lines\n", mark, total - shown);
+}
+
+/* What an edit changes, as a unified diff: "--- path", "+++ path", and
+ * the changed lines with two around them, at most max of them. */
+void diff_preview(Buf* out, const char* path, const Buf& before, const Buf& after, long max)
+{
+    tv::UnifiedOptions o;
+    size_t n = 0;
+    o.old_name = path;
+    o.new_name = path;
+    o.context = 2;
+    o.max_lines = max;
+    char* u = tv::unified(before.c_str(), before.size(), after.c_str(), after.size(), o, &n);
+    out->append(u, n);
+    free(u);
 }
 
 /* ---- read ---------------------------------------------------------------- */
@@ -822,10 +839,8 @@ public:
         p->new_text.append(at + ov->string.size(), p->old_text.size() - off - ov->string.size());
         p->has_diff = true;
         p->line = count_lines(text, off) + (off && text[off - 1] != '\n' ? 0 : 1);
-        p->preview.appendf("@@ %s, line %ld @@\n", relative_to(p->path.c_str(), c.cwd.c_str()),
-                           p->line);
-        marked_lines(&p->preview, '-', ov->string.c_str(), ov->string.size(), 40);
-        marked_lines(&p->preview, '+', nv->string.c_str(), nv->string.size(), 40);
+        diff_preview(&p->preview, relative_to(p->path.c_str(), c.cwd.c_str()), p->old_text,
+                     p->new_text, 40);
     }
     virtual bool execute(const json::Value*, ToolCtx& c, const Prepared& p, Buf* result)
     {
@@ -879,9 +894,14 @@ public:
         p->title.appendf("%s %s", p->is_new ? "Create" : "Replace",
                          relative_to(p->path.c_str(), c.cwd.c_str()));
         lines = count_lines(cv->string.c_str(), cv->string.size());
-        p->preview.appendf("@@ %s: %s, %ld line%s @@\n",
-                           relative_to(p->path.c_str(), c.cwd.c_str()),
-                           p->is_new ? "a new file" : "all of it replaced", lines,
+        if (!p->is_new) {
+            /* Replaced: what changes in it. */
+            diff_preview(&p->preview, relative_to(p->path.c_str(), c.cwd.c_str()), p->old_text,
+                         p->new_text, 40);
+            return;
+        }
+        p->preview.appendf("@@ %s: a new file, %ld line%s @@\n",
+                           relative_to(p->path.c_str(), c.cwd.c_str()), lines,
                            lines == 1 ? "" : "s");
         marked_lines(&p->preview, '+', cv->string.c_str(), cv->string.size(), 20);
     }
