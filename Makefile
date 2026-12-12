@@ -422,11 +422,12 @@ TX_OBJS = $(B)/tx_appicon.o \
 	$(B)/tx_pages.o \
 	$(B)/tx_pixmap.o \
 	$(B)/tx_scale.o \
+	$(B)/tx_scrollbar.o \
 	$(B)/tx_textfield.o \
 	$(B)/tx_toolbar.o \
 	$(B)/tx_ttr.o \
 	$(B)/tx_window.o
-TX_H = tx/appicon.h tx/dock.h tx/fontchooser.h tx/dialog.h tx/pages.h tx/pixmap.h tx/scale.h \
+TX_H = tx/appicon.h tx/dock.h tx/fontchooser.h tx/dialog.h tx/pages.h tx/pixmap.h tx/scale.h tx/scrollbar.h \
 	tx/textfield.h tx/toolbar.h tx/ttr.h tx/window.h src/core/str.h src/core/vector.h
 
 $(B)/libtx.a: $(TX_OBJS)
@@ -441,6 +442,9 @@ $(B)/tx_pages.o: $(B)/.dir tx/pages.cpp $(TX_H) src/core/scale.h
 	$(COMPILE) -c tx/pages.cpp -o $@
 $(B)/tx_scale.o: $(B)/.dir tx/scale.cpp $(TX_H) src/core/scale.h
 	$(COMPILE) -c tx/scale.cpp -o $@
+$(B)/tx_scrollbar.o: $(B)/.dir tx/scrollbar.cpp $(TX_H) src/core/scale.h
+	$(COMPILE) -c tx/scrollbar.cpp -o $@
+
 $(B)/tx_textfield.o: $(B)/.dir tx/textfield.cpp $(TX_H)
 	$(COMPILE) -c tx/textfield.cpp -o $@
 $(B)/tx_ttr.o: $(B)/.dir tx/ttr.cpp $(TX_H) src/core/scale.h src/core/settings.h

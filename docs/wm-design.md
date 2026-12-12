@@ -440,15 +440,17 @@ ways, all applied once at startup (changing it restarts ttr):
   get one. An `XmScale` has its own thickness (`scaleHeight` for a
   horizontal one); its scroll bar's width does not apply.
 
-Scroll bars and sliders are 17 pixels thick at 100% (Motif's default is
-11), scaled like the rest.
+Scroll bars and sliders are 19 pixels thick at 100% (Motif's default is
+11, IRIX's 19), scaled like the rest; tx/scrollbar.h gives every ttr
+program SGI's scroll bars (tx/DESIGN.md).
 
 **Scroll bar looks.** Motif 2.2 added `XmNshowArrows` values (both arrows
 at one end with `XmMAX_SIDE`) and `XmNsliderMark` (a grip on the thumb).
 ttr sets them through the resource database only when they exist, which
 it detects with `#ifdef XmNsliderMark`; older Motif would warn about
 values it cannot convert. On IRIX it sets `*sgiMode` and
-`*useEnhancedSGILook`, so IRIS IM draws SGI's own scroll bars.
+`*useEnhancedSGILook`, so IRIS IM draws SGI's own scroll bars; elsewhere
+Motif's are drawn like them (tx/scrollbar.cpp).
 
 Icons are loaded at the scaled size. When a theme lacks that size, a larger
 bitmap is scaled down in preference to a smaller one scaled up. At 100%

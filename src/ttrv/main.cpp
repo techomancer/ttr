@@ -136,8 +136,6 @@ int main(int argc, char** argv)
         (String)"*menuBar*fontList: -*-helvetica-bold-r-normal--12-*",
         (String)"*tabs*fontList: -*-helvetica-medium-r-normal--12-*",
         (String)"*XmToggleButton.selectColor: #3c5a8c",
-        (String)"*XmScrollBar.width: 17",
-        (String)"*XmScrollBar.height: 17",
         0
     };
     XtAppContext ctx;

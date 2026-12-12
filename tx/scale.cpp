@@ -4,6 +4,7 @@
  */
 #include "scale.h"
 #include "pages.h"
+#include "scrollbar.h"
 #include "ttr.h"
 
 #include "core/scale.h"
@@ -302,19 +303,15 @@ ttr::Str scale_drop_down_value(Widget w)
 void apply_ui_scale(Widget top, int percent, const ScaledFont* fonts, int count)
 {
     ttr::set_ui_scale(percent);
+    Display* dpy = XtDisplay(top);
+    /* Wide scroll bars with SGI's look at every scale (tx/scrollbar.h). */
+    setup_scroll_bars(dpy);
     if (percent == 100)
         return;
-    Display* dpy = XtDisplay(top);
     XrmDatabase db = XtDatabase(dpy);
     for (int i = 0; i < count; i++)
         XrmPutStringResource(&db, fonts[i].spec,
                              scale_font(dpy, fonts[i].xlfd, percent).c_str());
-    /* ttr's 17 pixels (x11/config.cpp), at the scale. */
-    char w[16];
-    sprintf(w, "%d", scaled(17));
-    XrmPutStringResource(&db, "*XmScrollBar.width", w);
-    XrmPutStringResource(&db, "*XmScrollBar.height", w);
-    XrmPutStringResource(&db, "*XmScale.scaleHeight", w);
     scale_motif_resources(&db);
 }
 

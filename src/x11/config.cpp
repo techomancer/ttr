@@ -2,6 +2,7 @@
 
 #include "../../th/motif.h"
 #include "../../tx/scale.h"
+#include "../../tx/scrollbar.h"
 #include "core/scale.h"
 #include "core/settings.h"
 #include "core/theme.h"
@@ -555,8 +556,6 @@ bool scroll_bar_styles()
 #endif
 }
 
-static const int k_scroll_bar_width = 17;  /* at 100% */
-
 static const char* const k_grips[4][2] = {
     { "none", "NONE" }, { "line", "ETCHED_LINE" }, { "ridges", "THUMB_MARK" },
     { "dot", "ROUND_MARK" }
@@ -569,11 +568,11 @@ static const char* const k_grips[4][2] = {
 static void apply_scroll_bars(XrmDatabase* db, const Resources& r,
                               Config* cfg)
 {
-    /* Thicker than Motif's 11 pixels, at every scale: about Windows 2000's
-     * 16 plus Motif's bevel. A slider's bar (volume, color picker) has a
-     * thickness of its own, which a scroll bar's width does not reach. */
+    /* Thicker than Motif's 11 pixels, at every scale (tx/scrollbar.h). A
+     * slider's bar (volume, color picker) has a thickness of its own,
+     * which a scroll bar's width does not reach. */
     char w[16];
-    sprintf(w, "%d", scaled(k_scroll_bar_width));
+    sprintf(w, "%d", scaled(tx::k_scroll_bar_width));
     XrmPutStringResource(db, "*XmScrollBar.width", w);
     XrmPutStringResource(db, "*XmScrollBar.height", w);
     XrmPutStringResource(db, "*XmScale.scaleHeight", w);
@@ -600,6 +599,7 @@ static void apply_scroll_bars(XrmDatabase* db, const Resources& r,
     XrmPutStringResource(db, "*sgiMode", "True");
     XrmPutStringResource(db, "*useEnhancedSGILook", "True");
 #endif
+    tx::sgi_scroll_bar_look();
 }
 
 static bool is(const char* a, const char* b)

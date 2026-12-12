@@ -84,10 +84,10 @@ here from ttr's `x11/config.cpp`:
   X server has, in the family asked for or a similar one.
 - `scale_motif_resources()`: the pixel sizes Motif does not take from its
   fonts (shadows, focus highlights, combo box arrows).
-- `apply_ui_scale()`: for ttrt and ttrcode, before their widgets are
-  made: `ttr::set_ui_scale()`, the program's Motif fonts at the scale,
-  17-pixel scroll bars at the scale, and the above. At 100% it changes
-  nothing, so X resources keep their say.
+- `apply_ui_scale()`: for every program but ttr, before their widgets
+  are made: `ttr::set_ui_scale()`, the scroll bars (below, at every
+  scale), and at other scales than 100% the program's Motif fonts and the
+  above. At 100% the fonts are left alone, so X resources keep their say.
 
 ttrt and ttrcode have a `uiScale` setting of their own. Empty, the
 default, follows ttr's (`tx/ttr.h` reads ttr's settings file, for its
@@ -98,6 +98,47 @@ The font they pick when none is set (`tt::pick_font()`) is scaled too; a
 font the user chose stays the size chosen. ttrcode saves its docks'
 sizes at 100% (`ttr::unscaled()`), so a layout keeps its proportions
 when the scale changes.
+
+## Scroll bars (`tx/scrollbar.h`)
+
+Motif's scroll bar was too thin (11 pixels), its slider could shrink to
+9 pixels in a long file, and nothing showed what the pointer was over.
+SGI's, on IRIX, was the one users liked. Every program now has SGI's:
+
+- `setup_scroll_bars()`, called by `apply_ui_scale()`: 19 pixels at 100%,
+  scaled; ridges on the slider (`sliderMark`); on IRIX `*sgiMode` and
+  `*useEnhancedSGILook`, so IRIS IM draws its own. These go in below the
+  user's X resources (`XrmCombineDatabase` without override), so
+  `*XmScrollBar.width` in `~/.Xresources` still wins. ttr sets its own
+  (its scroll bar settings) and calls `sgi_scroll_bar_look()`.
+- `sgi_scroll_bar_look()`, away from IRIX: Motif's `XmScrollBar` class
+  record gets wrapped `expose`, `resize`, `set_values`, `initialize` and
+  `destroy` before any scroll bar exists, so the scroll bars XmList,
+  XmText and XmScrolledWindow make inside themselves are ours too. Each
+  gets translations of its own for the buttons and the wheel.
+
+What Motif keeps: the resources, the value and its limits, the callback
+lists, the keys, and the trough's geometry (`slider_area_*`, arrows).
+What is ours:
+
+| | |
+|---|---|
+| Drawing | a sunken trough; arrows in raised buttons, sunken while pressed, dimmed at the end; the slider raised, a dark line at each end, three grooves (or the grip `sliderMark` asks for) |
+| Lighting | the slider or arrow under the pointer drawn in the background colour halfway to white; the slider while dragged |
+| Slider size and place | its share of the trough, at least twice the bar's thickness (at most half the trough); the value maps to the travel left. Written into Motif's `slider_*` fields after Motif has worked out its own |
+| Buttons | button 1: arrows step and repeat (`initialDelay`, `repeatDelay`), the trough pages towards the pointer, the slider drags; Ctrl+button 1 to the ends; button 2 jumps and drags; the wheel three steps, a page with a modifier |
+| Callbacks | as Motif's `ScrollCallback`: the reason's own list, or `valueChanged` when it is empty; `drag` while dragging, `valueChanged` at the end |
+
+Motif keeps the slider's picture in a pixmap the size of the trough and
+copies it to the window; we paint that pixmap. The copy uses a GC of our
+own: Motif's are shared through `XtAllocateGC`, and another widget's clip
+rectangle was found left in one, which cut the slider short. Motif binds
+the wheel as `<Btn4Down>,<Btn4Up>` sequences, so ours are the same
+sequences; a plain `<Btn4Down>` would leave Motif's to run as well.
+
+Left to Motif: thermometers, flat sliders, the bar inside an `XmScale`,
+and bars with a turned processing direction. After one of Motif's keys
+moves the value, a zero timeout puts our slider back.
 
 ## Program icons (`tx/appicon.h`)
 

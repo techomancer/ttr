@@ -45,8 +45,9 @@ struct ScaledFont {
 };
 
 /* Before any widget but the top-level shell is made: the scale for
- * ttr::scaled(), the fonts at it, thicker scroll bars, and Motif's pixel
- * sizes. At 100% only ttr::set_ui_scale(), so X resources keep their say. */
+ * ttr::scaled(), the fonts at it, the scroll bars (tx/scrollbar.h), and
+ * Motif's pixel sizes. At 100% only the scale and the scroll bars, so X
+ * resources keep their say. */
 void apply_ui_scale(Widget top, int percent, const ScaledFont* fonts, int count);
 
 } /* namespace tx */

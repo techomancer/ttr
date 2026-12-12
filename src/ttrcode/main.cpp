@@ -152,8 +152,6 @@ int main(int argc, char** argv)
         (String)"*tabs*fontList: -*-helvetica-medium-r-normal--12-*",
         (String)"*settingsDialog*frame.title.fontList: -*-helvetica-bold-r-normal--12-*",
         (String)"*XmToggleButton.selectColor: #3c5a8c",
-        (String)"*XmScrollBar.width: 17",
-        (String)"*XmScrollBar.height: 17",
         (String)"*tree.visibleItemCount: 20",
         0
     };

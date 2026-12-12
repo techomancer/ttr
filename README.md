@@ -620,7 +620,7 @@ The same names work as X resources of class `TTRt` (`TTRt*saveLines:
 over both. The Settings dialog saves only what you change in it, and
 removes a line when you set it back to the default, so your X resources
 and command line options stay in charge of the rest. ttrt's menus and dialogs default
-to Helvetica and 17-pixel scroll bars, like ttr's; X resources such as
+to Helvetica and ttr's scroll bars (see "Scroll bars"); X resources such as
 `TTRt*XmScrollBar.width` change them.
 
 Keys: Shift+PageUp and Shift+PageDown scroll back and forth, and so does
@@ -1490,6 +1490,9 @@ Tools > Settings has ttrv's settings in four pages:
 | Memory | the cache of decoded images (by default a quarter of the memory, at most 512 MB), OpenGL's texture memory |
 | Appearance | the UI scale and the UI theme (by default ttr's) |
 
+The UI scale covers the file list too: its rows, icons, and its font
+unless you chose one (Browser > the list's font).
+
 OK and Apply change the window at once, except for the renderer, the
 texture memory, the UI scale and starting maximized, which take effect
 the next time ttrv starts. Everything is saved in `~/.config/ttrv/settings` with the names
@@ -2193,7 +2196,28 @@ starts your session.
 
 ### Scroll bars
 
-Settings > Appearance > Scroll bars sets how scroll bars look in ttr's
+Every ttr program (ttr, ttrt, ttrcode, ttrm, ttrv, ttrp) has the same
+scroll bars, SGI's. On IRIX they are IRIS IM's own: the programs turn on
+SGI's enhanced look (`*sgiMode`, `*useEnhancedSGILook`). Elsewhere ttr
+draws Motif's scroll bars the same way:
+
+- **Wide:** 19 pixels at 100%, as IRIX's are (Motif's are 11), growing
+  with the UI scale. Sliders such as the volume control are as thick.
+- **A slider to grab:** raised, with three grooves across its middle, and
+  never shorter than twice the bar's width, however long the text.
+- **Lit under the pointer:** the slider and the arrows light up when the
+  pointer is over them; the slider stays lit while dragged. An arrow that
+  cannot go further is dimmed.
+- **Mouse:** button 1 on an arrow steps (held, it repeats); in the trough
+  it pages towards the pointer until the slider is under it; on the
+  slider it drags. Button 2 puts the slider's middle under the pointer
+  and drags it. Ctrl+button 1 goes to the start or the end. The wheel
+  over a scroll bar moves three steps, a page with Shift, Ctrl or Alt.
+
+X resources still count: `*XmScrollBar.width: 15` makes them narrower in
+every program, `TTRt*XmScrollBar.width` in one.
+
+Settings > Appearance > Scroll bars sets two more things for ttr's own
 menus and dialogs:
 
 - **Arrows** at both ends, as Motif usually has them, or **together** at
@@ -2202,9 +2226,7 @@ menus and dialogs:
   on scroll bars and on sliders such as the volume control.
 
 These need Motif 2.2 or later (Open Motif 2.3 and Motif 2.5 on Linux have
-them). On IRIX, ttr turns on SGI's own enhanced look instead, which has
-SGI's scroll bars. Scroll bars and sliders are 17 pixels thick, a little
-more than Motif's 11, and grow with the UI scale.
+them); on IRIX SGI's look decides.
 
 ### Fonts
 

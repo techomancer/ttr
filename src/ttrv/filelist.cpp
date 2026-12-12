@@ -1,6 +1,9 @@
 /* ttrv's file list (filelist.h). */
 #include "filelist.h"
 
+#include "../../tx/scale.h"
+#include "core/scale.h"
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -211,14 +214,22 @@ FileList::FileList(Widget parent, const char* name, FileListHost* host, const Li
     load_font(font);
 }
 
+/* The list's font; without one, the dialogs' 12-pixel Helvetica at the
+ * UI scale, as the menus and the folder tree have it. */
 void FileList::load_font(const char* font)
 {
-    font_ = XLoadQueryFont(dpy_, font && *font ? font
-                                               : "-*-helvetica-medium-r-normal--12-*-*-*-*-*-iso8859-1");
+    if (font && *font)
+        font_ = XLoadQueryFont(dpy_, font);
+    else
+        font_ = XLoadQueryFont(dpy_, tx::scale_font(dpy_,
+                                                    "-*-helvetica-medium-r-normal--12-*-*-*-*-*-iso8859-1",
+                                                    ttr::ui_scale())
+                                         .c_str());
     if (!font_)
         font_ = XLoadQueryFont(dpy_, "fixed");
     int fh = font_ ? font_->ascent + font_->descent : 13;
-    row_h_ = fh + 4 < 18 ? 18 : fh + 4;
+    int least = ttr::scaled(18);
+    row_h_ = fh + 4 < least ? least : fh + 4;
     header_h_ = fh + 7;
 }
 
@@ -689,8 +700,8 @@ void FileList::paint_row(Drawable d, int i, int y)
     XSetForeground(dpy_, gc_, sel ? c_.sel_bg : c_.bg);
     XFillRectangle(dpy_, d, gc_, 0, y, (unsigned)w, (unsigned)row_h_);
     int isz = row_h_ - 4;
-    if (isz > 16)
-        isz = 16;
+    if (isz > ttr::scaled(16))
+        isz = ttr::scaled(16);
     icon(d, r, 3, y + (row_h_ - isz) / 2, isz, sel);
     unsigned long fg = sel ? c_.sel_fg : c_.fg;
     int base = y + row_h_ - 3 - (font_ ? font_->descent : 2);
