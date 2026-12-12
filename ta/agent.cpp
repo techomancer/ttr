@@ -1,0 +1,338 @@
+#include "agent.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <sys/utsname.h>
+
+namespace ta {
+
+/* ---- the system prompt --------------------------------------------------- */
+
+void build_system_prompt(const char* cwd, Buf* out)
+{
+    struct utsname u;
+    Buf path, text;
+    FILE* f;
+    out->clear();
+    out->append(
+        "You are ttra, a coding agent working in a directory on the user's machine. "
+        "You work on what the user asks by using your tools: read, list and search to "
+        "look, edit and write to change files, run to run commands.\n"
+        "\n"
+        "- Look before you answer or change anything: read the files, do not guess what "
+        "is in them.\n"
+        "- Make the change that was asked for and no more. Keep the style of the code "
+        "around it.\n"
+        "- After changing code, check it if there is a way: build it, run its tests.\n"
+        "- A tool call the user refuses is not to be tried again another way; ask or go "
+        "on without it.\n"
+        "- Be brief. Say what you found or did, and what is left undone or unchecked. "
+        "No preamble, no summary of what the user just said.\n"
+        "- Paths may be relative to the working directory.\n");
+    if (uname(&u) == 0)
+        out->appendf("\nSystem: %s %s %s.\n", u.sysname, u.release, u.machine);
+    out->appendf("Working directory: %s\n", cwd);
+
+    /* The project's own instructions. */
+    path.appendf("%s/AGENTS.md", cwd);
+    f = fopen(path.c_str(), "r");
+    if (f) {
+        char tmp[4096];
+        size_t n;
+        while ((n = fread(tmp, 1, sizeof(tmp), f)) > 0 && text.size() < 32 * 1024)
+            text.append(tmp, n);
+        fclose(f);
+        if (text.size() && !memchr(text.c_str(), 0, text.size())) {
+            out->append("\nThe project's instructions (AGENTS.md):\n\n");
+            out->append(text.c_str(), text.size());
+            out->push('\n');
+        }
+    }
+}
+
+/* ---- the agent ----------------------------------------------------------- */
+
+/* The stream, passed on to the host. */
+class Agent::Forward : public Sink {
+public:
+    explicit Forward(AgentHost* h) : host_(h) {}
+    virtual void text(const char* s, size_t n) { host_->text(s, n); }
+    virtual void thinking(const char* s, size_t n) { host_->thinking(s, n); }
+
+private:
+    AgentHost* host_;
+};
+
+Agent::Agent(Provider* provider, Registry* tools, ToolCtx* ctx, AgentHost* host)
+    : mode(MODE_ASK), max_requests(50), context_size(0), interrupter(0),
+      provider_(provider), tools_(tools), ctx_(ctx), host_(host), session_(0), used_(-1),
+      always_edits_(false)
+{
+}
+
+bool Agent::interrupted() { return interrupter && interrupter->fired(); }
+
+void Agent::add(Message* m)
+{
+    t_.add(m);
+    if (session_)
+        session_->append(*m);
+}
+
+void Agent::start()
+{
+    Buf sys;
+    Message* m = new Message(ROLE_SYSTEM);
+    t_.clear();
+    used_ = -1;
+    always_edits_ = false;
+    always_commands_.set("\n");
+    build_system_prompt(ctx_->cwd.c_str(), &sys);
+    m->content = sys;
+    add(m);
+}
+
+/* The first word of a command, if the command is one simple command:
+ * anything the shell would take apart (;, |, &, $, ...) could run more
+ * than the word says. */
+static bool simple_command_word(const char* cmd, Buf* word)
+{
+    size_t n;
+    word->clear();
+    if (strpbrk(cmd, ";|&<>$`()\n\\"))
+        return false;
+    while (*cmd == ' ')
+        cmd++;
+    n = strcspn(cmd, " \t");
+    if (!n)
+        return false;
+    word->append(cmd, n);
+    return true;
+}
+
+bool Agent::allowed(const ToolCall& call, Tool* tool, const Prepared& p, Buf* refusal,
+                    bool* cancel)
+{
+    ToolKind kind = tool->kind();
+    Buf word;
+    bool ask = true;
+    *cancel = false;
+
+    if (kind == KIND_READ || kind == KIND_SEARCH) {
+        ask = p.outside;
+    } else if (mode == MODE_READ) {
+        refusal->set("Refused: this session is read-only; no edits and no commands.");
+        return false;
+    } else if (kind == KIND_EDIT) {
+        ask = p.outside || !(mode == MODE_AUTO || always_edits_);
+    } else if (kind == KIND_EXECUTE) {
+        if (mode == MODE_AUTO) {
+            ask = false;
+        } else if (simple_command_word(p.command.c_str(), &word)) {
+            Buf key;
+            key.appendf("\n%s\n", word.c_str());
+            ask = strstr(always_commands_.c_str(), key.c_str()) == 0;
+        }
+    }
+    if (!ask)
+        return true;
+
+    switch (host_->ask(call, kind, p)) {
+    case ALLOW_ONCE:
+        return true;
+    case ALLOW_ALWAYS:
+        if (kind == KIND_EDIT)
+            always_edits_ = true;
+        else if (kind == KIND_EXECUTE && simple_command_word(p.command.c_str(), &word))
+            always_commands_.appendf("%s\n", word.c_str());
+        return true;
+    case CANCEL_TURN:
+        *cancel = true;
+        refusal->set("Cancelled by the user.");
+        return false;
+    default:
+        refusal->set("The user refused this.");
+        return false;
+    }
+}
+
+bool Agent::run_call(const ToolCall& call)
+{
+    Message* m = new Message(ROLE_TOOL);
+    Tool* tool = tools_->find(call.name.c_str());
+    Buf err;
+    json::Value* args = 0;
+    Prepared p;
+    bool cancel = false;
+    bool ok = false;
+
+    m->tool_call_id = call.id;
+    if (!tool) {
+        int i;
+        m->content.appendf("There is no tool \"%s\". The tools are:", call.name.c_str());
+        for (i = 0; i < tools_->size(); i++)
+            m->content.appendf(" %s", tools_->at(i)->name());
+        m->content.push('.');
+    } else if (!(args = json::parse(call.args.c_str(), call.args.size(), &err)) ||
+               args->type != json::Value::T_OBJECT) {
+        m->content.appendf("The arguments are not a JSON object%s%s.", err.empty() ? "" : ": ",
+                           err.c_str());
+    } else {
+        tool->prepare(args, *ctx_, &p);
+        if (p.failed) {
+            m->content = p.error;
+        } else if (allowed(call, tool, p, &m->content, &cancel)) {
+            host_->tool_started(call, tool->kind(), p);
+            ok = tool->execute(args, *ctx_, p, &m->content);
+        }
+    }
+    delete args;
+    if (m->content.empty())
+        m->content.set("(nothing)");
+    host_->tool_finished(call, p, ok, m->content);
+    add(m);
+    return !cancel && !interrupted();
+}
+
+StopReason Agent::prompt(const char* text, Buf* err)
+{
+    int requests;
+    Forward sink(host_);
+
+    if (t_.size() == 0)
+        start();
+    /* Before the new prompt, so the summary is of what is finished. */
+    if (context_size > 0 && used_ > context_size * 3 / 4) {
+        Buf cerr;
+        if (!compact(&cerr)) {
+            Buf note;
+            note.appendf("Could not compact the conversation: %s", cerr.c_str());
+            host_->notice(note.c_str());
+        }
+    }
+    {
+        Message* u = new Message(ROLE_USER);
+        u->content.append(text);
+        add(u);
+    }
+
+    for (requests = 0;; requests++) {
+        Reply reply;
+        Message* m;
+        int i;
+        if (requests >= max_requests)
+            return STOP_MAX_REQUESTS;
+        if (interrupted())
+            return STOP_CANCELLED;
+
+        provider_->chat(t_, tools_->defs(), tools_->size(), &sink, &reply);
+        if (reply.finish == FINISH_INTERRUPTED)
+            return STOP_CANCELLED;
+        if (reply.finish == FINISH_ERROR) {
+            *err = reply.error;
+            return STOP_ERROR;
+        }
+        if (reply.prompt_tokens >= 0) {
+            used_ = reply.prompt_tokens +
+                    (reply.completion_tokens > 0 ? reply.completion_tokens : 0);
+            host_->usage(used_, context_size);
+        }
+
+        m = new Message(ROLE_ASSISTANT);
+        m->content = reply.message.content;
+        m->thinking = reply.message.thinking;
+        /* Cut at the token limit, a call's arguments are not whole. */
+        if (reply.finish != FINISH_LENGTH) {
+            for (i = 0; i < reply.message.call_count(); i++) {
+                ToolCall* c = m->add_call();
+                *c = reply.message.call(i);
+            }
+        }
+        /* Some servers hand over a whole answer as thinking and leave
+         * the content empty (seen with Qwen after a tool's result). An
+         * answer nobody is shown is worse than one in the wrong box. */
+        if (m->content.empty() && m->call_count() == 0 && !m->thinking.empty() &&
+            reply.finish != FINISH_LENGTH) {
+            m->content = m->thinking;
+            m->thinking.clear();
+            host_->text(m->content.c_str(), m->content.size());
+        }
+        add(m);
+        if (reply.finish == FINISH_LENGTH)
+            return STOP_MAX_TOKENS;
+        if (m->call_count() == 0)
+            return STOP_END_TURN;
+
+        for (i = 0; i < m->call_count(); i++) {
+            if (!run_call(m->call(i))) {
+                /* Every call needs its answer, or the conversation
+                 * cannot be sent again. */
+                int k;
+                for (k = i + 1; k < m->call_count(); k++) {
+                    Message* r = new Message(ROLE_TOOL);
+                    r->tool_call_id = m->call(k).id;
+                    r->content.set("Cancelled by the user.");
+                    add(r);
+                }
+                return STOP_CANCELLED;
+            }
+        }
+
+        if (context_size > 0 && used_ > context_size * 3 / 4) {
+            Buf cerr;
+            if (!compact(&cerr)) {
+                Buf note;
+                note.appendf("Could not compact the conversation: %s", cerr.c_str());
+                host_->notice(note.c_str());
+            }
+        }
+    }
+}
+
+bool Agent::compact(Buf* err)
+{
+    static const char ask[] =
+        "The conversation is about to be cut off here to make room. Write the summary that "
+        "will replace everything above; you will go on from it alone. Do not call tools. "
+        "Put in it: what the user asked for, in their words where it matters; what has "
+        "been done, with the names of the files read and changed; what was found out that "
+        "is needed to go on; what remains to do, and what was being done right now.";
+    Reply reply;
+    Message* keep = 0;
+    bool ok;
+
+    if (t_.size() < 3) {
+        err->set("there is nothing to compact yet");
+        return false;
+    }
+    host_->notice("Compacting the conversation...");
+    /* The same request as any other, tools included, so the server's
+     * computed prefix is used; only the question is new. */
+    t_.add(ROLE_USER, ask);
+    ok = provider_->chat(t_, tools_->defs(), tools_->size(), 0, &reply);
+    t_.truncate(t_.size() - 1);
+    if (!ok) {
+        *err = reply.error;
+        if (reply.finish == FINISH_INTERRUPTED)
+            err->set("interrupted");
+        return false;
+    }
+    if (reply.message.content.empty()) {
+        err->set("the model gave no summary");
+        return false;
+    }
+    if (t_.at(0).role == ROLE_SYSTEM) {
+        keep = new Message(ROLE_SYSTEM);
+        keep->content = t_.at(0).content;
+    }
+    t_.clear();
+    if (keep)
+        t_.add(keep);
+    t_.add(summary_message(reply.message.content.c_str()));
+    if (session_)
+        session_->append_compaction(reply.message.content.c_str());
+    used_ = -1;
+    return true;
+}
+
+} /* namespace ta */

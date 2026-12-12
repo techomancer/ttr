@@ -646,6 +646,72 @@ tf-test: $(B)/tf_test
 $(B)/tf_test_tf.o: $(B)/.dir tf/test/test_tf.cpp $(TF_H)
 	$(COMPILE) -c tf/test/test_tf.cpp -o $@
 
+# ta, agents (ta/DESIGN.md), and ttra, the agent. Neither needs X.
+# "make ta-test" builds and runs the tests.
+TA_H = ta/buf.h ta/json.h ta/http.h ta/message.h ta/provider.h ta/tools.h \
+	ta/session.h ta/agent.h ta/settings.h ta/rpc.h ta/acp.h ta/client.h
+TA_OBJS = $(B)/ta_buf.o \
+	$(B)/ta_json.o \
+	$(B)/ta_http.o \
+	$(B)/ta_message.o \
+	$(B)/ta_provider.o \
+	$(B)/ta_tools.o \
+	$(B)/ta_session.o \
+	$(B)/ta_agent.o \
+	$(B)/ta_settings.o \
+	$(B)/ta_rpc.o \
+	$(B)/ta_acp.o \
+	$(B)/ta_client.o
+
+$(B)/libta.a: $(TA_OBJS)
+	rm -f $@
+	$(AR) rc $@ $(TA_OBJS)
+
+$(B)/ta_buf.o: $(B)/.dir ta/buf.cpp $(TA_H)
+	$(COMPILE) -c ta/buf.cpp -o $@
+$(B)/ta_json.o: $(B)/.dir ta/json.cpp $(TA_H)
+	$(COMPILE) -c ta/json.cpp -o $@
+$(B)/ta_http.o: $(B)/.dir ta/http.cpp $(TA_H)
+	$(COMPILE) -c ta/http.cpp -o $@
+$(B)/ta_message.o: $(B)/.dir ta/message.cpp $(TA_H)
+	$(COMPILE) -c ta/message.cpp -o $@
+$(B)/ta_provider.o: $(B)/.dir ta/provider.cpp $(TA_H)
+	$(COMPILE) -c ta/provider.cpp -o $@
+$(B)/ta_tools.o: $(B)/.dir ta/tools.cpp $(TA_H)
+	$(COMPILE) -c ta/tools.cpp -o $@
+$(B)/ta_session.o: $(B)/.dir ta/session.cpp $(TA_H)
+	$(COMPILE) -c ta/session.cpp -o $@
+$(B)/ta_agent.o: $(B)/.dir ta/agent.cpp $(TA_H)
+	$(COMPILE) -c ta/agent.cpp -o $@
+$(B)/ta_settings.o: $(B)/.dir ta/settings.cpp $(TA_H)
+	$(COMPILE) -c ta/settings.cpp -o $@
+$(B)/ta_rpc.o: $(B)/.dir ta/rpc.cpp $(TA_H)
+	$(COMPILE) -c ta/rpc.cpp -o $@
+$(B)/ta_acp.o: $(B)/.dir ta/acp.cpp $(TA_H)
+	$(COMPILE) -c ta/acp.cpp -o $@
+$(B)/ta_client.o: $(B)/.dir ta/client.cpp $(TA_H)
+	$(COMPILE) -c ta/client.cpp -o $@
+$(B)/ta_test_ta.o: $(B)/.dir ta/test/test_ta.cpp $(TA_H)
+	$(COMPILE) -c ta/test/test_ta.cpp -o $@
+
+$(B)/ta_test: $(B)/libta.a $(B)/ta_test_ta.o
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/ta_test_ta.o $(B)/libta.a -lm
+
+$(B)/ta_test_acp.o: $(B)/.dir ta/test/test_acp.cpp $(TA_H)
+	$(COMPILE) -c ta/test/test_acp.cpp -o $@
+$(B)/ta_acp_test: $(B)/libta.a $(B)/ta_test_acp.o
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/ta_test_acp.o $(B)/libta.a -lm
+
+ta-test: $(B)/ta_test $(B)/ta_acp_test $(B)/ttra
+	$(B)/ta_test -d ta/test/data
+	$(B)/ta_acp_test $(B)/ttra
+
+ttra: $(B)/ttra
+$(B)/ttra: $(B)/ttra_main.o $(B)/libta.a
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/ttra_main.o $(B)/libta.a -lm
+$(B)/ttra_main.o: $(B)/.dir src/ttra/main.cpp $(TA_H)
+	$(COMPILE) -c src/ttra/main.cpp -o $@
+
 # td, the debugger library (td/DESIGN.md), and ttrdb, its command line.
 # DWARF through libdwarf (third_party/libdwarf, pinned, LGPL 2.1), built
 # with td/third/libdwarf/config.h. Its sources cannot share one wrapper
