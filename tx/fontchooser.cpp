@@ -416,8 +416,19 @@ void FontChooser::set(const char* value)
     if (fi < 0 || fi >= families_.size()) {
         Family* own = new Family;
         own->name = value;
+        /* Family and size, not the whole name: a long entry widens the
+         * drop-down when it is selected, and at a big UI scale that
+         * pushed the chooser out of the dialog. */
         char text[300];
-        sprintf(text, "As set: %.200s", value);
+        Str fam = field(real.c_str(), 2);
+        if (!fam.empty() && px > 0)
+            sprintf(text, "As set: %.60s %d", fam.c_str(), px);
+        else if (!fam.empty())
+            sprintf(text, "As set: %.60s", fam.c_str());
+        else if (strlen(value) > 40)
+            sprintf(text, "As set: %.37s...", value);
+        else
+            sprintf(text, "As set: %s", value);
         own->label = text;
         own->scalable = false;
         own->scalable_rank = 0;

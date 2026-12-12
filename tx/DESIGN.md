@@ -28,7 +28,9 @@ as ttrcode's "Same as the editor"), `BOLD` (a toggle; the bold font of the
 family and size is looked up, as families name their bold weights
 differently). A font the lists do not have (an alias such as `9x15`, a
 pattern the server resolves to another family) shows as "As set: ..." and
-is kept unless changed. Names the server resolves come back in mixed case
+is kept unless changed. That entry names only the family and pixel size
+(or a shortened name): a selected drop-down widens to its entry, and a
+whole XLFD pushed the chooser out of a dialog at a big UI scale. Names the server resolves come back in mixed case
 on IRIX (`-Adobe-Helvetica-Bold-R-...`) and are compared in lower case.
 
 `tx_demo` shows the chooser in its configurations.
