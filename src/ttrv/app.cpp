@@ -256,7 +256,7 @@ ttr::Str settings_path()
 App::App(Widget top, const Options& o)
     : top_(top), browse_bar_(0), view_bar_(0), hidden_w_(0), toolbar_w_(0), statusbar_w_(0), statusbar_(0), hint_saved_(0),
       settings_(0), info_(0), docks_(0), list_(0), viewer_box_(0), viewer_(0), step_dir_(0),
-      view_first_(false), view_start_(false), tree_(0), preview_(0), input_(0),
+      view_first_(false), view_start_(false), direct_(false), tree_(0), preview_(0), input_(0),
       wants_timer_(0), watch_timer_(0), dir_st_ok_(false), pending_ok_(false),
       pending_time_(0), watch_recheck_(false), quiet_(false), opt_(o), list_err_(0), thumb_bytes_(0), cache_bytes_(0), use_clock_(0),
       cache_mb_(0), show_hidden_(o.prefs.show_hidden), vis_first_(-1), vis_last_(-1), ops_(top),
@@ -870,8 +870,13 @@ void App::fill_list(const Result* r)
     } else if (view_start_) {
         view_start_ = false;
         Row* cur = list_->row(list_->cursor());
-        if (cur && cur->image && strcmp(cur->name.c_str(), keep ? keep : "") == 0)
-            view(list_->cursor(), opt_.fullscreen);
+        /* Started on an image: it alone, full screen, as a picture opened
+         * from a file manager. Enter goes on to its folder; Escape quits
+         * (viewer_escape). */
+        if (cur && cur->image && strcmp(cur->name.c_str(), keep ? keep : "") == 0) {
+            direct_ = true;
+            view(list_->cursor(), true);
+        }
     }
     update_tools();
 }
@@ -1734,6 +1739,7 @@ void App::viewer_windowed()
 
 void App::viewer_closed(int i)
 {
+    direct_ = false;
     if (XtIsManaged(viewer_box_)) {
         XtUnmanageChild(viewer_box_);
         XtManageChild(body_);
@@ -1745,6 +1751,14 @@ void App::viewer_closed(int i)
     show_status();
     show_preview();
     schedule_wants();
+}
+
+bool App::viewer_escape()
+{
+    if (!direct_)
+        return false;
+    command(CMD_EXIT);
+    return true;
 }
 
 void App::viewer_status(const char* text)

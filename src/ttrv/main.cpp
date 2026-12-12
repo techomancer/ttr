@@ -1,11 +1,13 @@
 /*
  * ttrv, the To The Roots image viewer (ttrv/DESIGN.md).
  *
- *   ttrv [-fullscreen] [-renderer auto|gl|soft] [X toolkit options] [folder | image]
+ *   ttrv [-renderer auto|gl|soft] [X toolkit options] [folder | image]
  *   ttrv -wallpaper
  *
- * A folder opens in the browser; an image opens in the viewer (full
- * screen with -fullscreen), its folder behind it. Archives are folders.
+ * A folder opens in the browser; an image opens alone, full screen, its
+ * folder behind it: Enter goes on to the folder, Escape quits. (-fullscreen,
+ * which asked for that before it was the rule, is still accepted.)
+ * Archives are folders.
  * Without one: the folder Tools > Settings says (startFolder), else the
  * current one.
  *
@@ -148,7 +150,7 @@ int main(int argc, char** argv)
      * first. */
     for (int i = 1; i < argc; i++)
         if (argv[i][0] == '-') {
-            fprintf(stderr, "usage: ttrv [-fullscreen] [-renderer auto|gl|soft] "
+            fprintf(stderr, "usage: ttrv [-renderer auto|gl|soft] "
                             "[X toolkit options] [folder | image]\n"
                             "       ttrv -wallpaper\n");
             return 2;
@@ -217,7 +219,6 @@ int main(int argc, char** argv)
     ttrv::Options o;
     o.start = start;
     o.layout = res.layout ? res.layout : "";
-    o.fullscreen = res.fullscreen != False;
     ttrv::Prefs& p = o.prefs;
     p.start_folder = res.start_folder ? res.start_folder : "";
     p.list_font = res.list_font ? res.list_font : "";

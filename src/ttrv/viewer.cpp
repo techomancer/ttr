@@ -819,6 +819,8 @@ bool Viewer::key(XKeyEvent* ev)
             close();
         return true;
     case XK_Escape:
+        if (host_->viewer_escape())
+            return true;
         action(V_CLOSE);
         return true;
     case XK_f: case XK_F:

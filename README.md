@@ -1351,8 +1351,7 @@ dialog work (the plan is in [ttrv/DESIGN.md](ttrv/DESIGN.md)).
 ```sh
 ttrv                    # the current folder
 ttrv ~/pictures         # a folder
-ttrv photo.jpg          # the viewer on it, its folder behind it
-ttrv -fullscreen a.jpg  # the same, full screen
+ttrv photo.jpg          # the image alone, full screen; Enter: its folder, Esc: quit
 ttrv album.zip          # a zip (or tar.gz, ...) as a folder
 ttrv -renderer soft .   # the viewer without OpenGL (auto, gl or soft)
 ttrv -wallpaper         # set the last wallpaper again (for a session's start)
@@ -1441,7 +1440,7 @@ window, Esc for the browser.
 | Backspace, PgUp, Left, Ctrl+Left | the previous image |
 | Home / End | the first / last image |
 | Ctrl+Down / Ctrl+Up | the first image of the next / previous folder |
-| Enter, Esc | back to the browser, on this image |
+| Enter, Esc | back to the browser, on this image (Esc quits when ttrv was started on the image and you have not left it yet) |
 | F, Alt+Enter, double click | full screen on / off |
 | `+` / `-`, the wheel | zoom in / out (the wheel zooms around the pointer) |
 | 1, `*` or `/` | actual size |

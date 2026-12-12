@@ -206,7 +206,7 @@ image, else on its first row.
 | Space, PgDn, Right (fitted), Ctrl+Right | next image |
 | Backspace, PgUp, Left (fitted), Ctrl+Left | previous image |
 | Home / End | first / last image of the folder |
-| Enter, Esc | back to the browser, cursor on this file |
+| Enter, Esc | back to the browser, cursor on this file. Started on an image (`ttrv photo.jpg`, which opens it full screen), Esc quits instead until the viewer is first left |
 | F, Alt+Enter | full screen on / off (off: the viewer in the window) |
 | `+` / `-`, wheel | zoom in / out, around the pointer |
 | 1, `*` or `/` | actual size (1:1) |

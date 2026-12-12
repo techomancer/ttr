@@ -41,6 +41,9 @@ public:
     virtual void viewer_status(const char* text) = 0;
     /* A key the viewer does not use (F2, Del: the file shown). */
     virtual bool viewer_key(XKeyEvent* ev) { (void)ev; return false; }
+    /* Escape, before it closes the viewer; true when the host took it
+     * (ttrv started on an image quits). */
+    virtual bool viewer_escape() { return false; }
 };
 
 class Viewer : public ImageViewHost {

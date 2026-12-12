@@ -28,9 +28,8 @@ namespace ttrv {
 struct Options {
     const char* start;          /* the folder (or a file in it) to open */
     const char* layout;         /* the docks; "" for the default */
-    bool fullscreen;            /* an image to start with: full screen */
     Prefs prefs;
-    Options() : start(""), layout(""), fullscreen(false) {}
+    Options() : start(""), layout("") {}
 };
 
 enum Command {
@@ -124,6 +123,7 @@ public:
     void viewer_folder(int step);
     void viewer_status(const char* text);
     bool viewer_key(XKeyEvent* ev);
+    bool viewer_escape();
     /* tx::PaneBuilder */
     Widget build_pane(tx::Pane* p, Widget parent);
     void drop_pane(tx::Pane* p);
@@ -227,6 +227,7 @@ private:
     int step_dir_;
     bool view_first_;           /* view the first image of the folder listed */
     bool view_start_;           /* view the image ttrv was started with */
+    bool direct_;               /* viewing it still: Escape quits */
     FolderTree* tree_;
     ImageView* preview_;
     Loader loader_;
