@@ -8,7 +8,7 @@
 #ifndef TTRCODE_VALUETREE_H
 #define TTRCODE_VALUETREE_H
 
-#include "celllist.h"
+#include "tgnames.h"
 
 #include "../../td/session.h"
 

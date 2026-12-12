@@ -15,6 +15,12 @@ Like the rest of ttr's portable code, it is C++98 for MIPSpro 7.4 and
   counts as one character.
 - Line ends are `\n`, or `\r\n` when every line in the file has it. The
   file is saved the way it was loaded.
+- A loaded text stays in one buffer, and each line points into it until
+  it is edited, when it gets a copy of its own (`adopt_text()`). Loading
+  costs one read and a 24-byte record per line, not an allocation per
+  line: an 80 MB file of 2 million lines loads in 0.05 s (it took
+  0.25 s), in less memory. The loaded text is never written to, and undo
+  works as before.
 - `insert`, `erase` and `get` work between `Pos{line, byte}` positions.
 - Undo and redo work in groups. `begin_group()` and `end_group()` nest,
   so a command made of several edits (replace all, moving a block, Enter
@@ -25,6 +31,12 @@ Like the rest of ttr's portable code, it is C++98 for MIPSpro 7.4 and
 - `version()` changes with every edit, undo and redo. Renderers use it
   to know when to redraw, and views use it to know whether their marks
   are still valid.
+- `take_edits(&first, &tail)` says which lines changed since it was last
+  asked: every change lies between line `first` and the last `tail`
+  lines, which were not touched. ttrm compares only that region again
+  after an edit. `undo_step()` names the undo step the text is at, so
+  that a host with several documents can keep one undo order over all of
+  them (ttrm undoes a difference copied into the other pane).
 - Search runs within a line and wraps around. It can match case or not,
   and can match whole words only (not inside a longer word). Replace all
   is one undo step.
@@ -65,7 +77,12 @@ A view is one window onto a document. A document can have several views
 The host owns everything else: the clipboard, key bindings, dialogs and
 drawing. `te/file.h` loads a document from a file and saves it through a
 new file renamed over the old one, for the hosts that edit local files:
-ttre and ttrcode.
+ttre and ttrcode. A UTF-8 byte order mark is taken off on loading and
+written again on saving; UTF-16 with its mark (either byte order) is
+edited as UTF-8 and saved as UTF-16 (`Document::encoding()`).
+`read_file()` and `looks_binary()` (a 0 byte in the first 8,000, as git
+and GNU diff decide) are there for ttrm, which compares binary files by
+their bytes.
 
 ## Diff (`te/diff.h`)
 
@@ -98,6 +115,6 @@ shell and make, chosen from the file name or the `#!` line.
 ## Later
 
 Syntax colouring as a per-line state that the host feeds into `row()`,
-word wrap, rectangular blocks, and a gap buffer or piece table if files
-of hundreds of megabytes need it. The line array is fast enough for
-source code.
+word wrap, and rectangular blocks. The line array, its lines pointing
+into the loaded text, holds files of hundreds of megabytes; a gap
+buffer or piece table is not needed for them.

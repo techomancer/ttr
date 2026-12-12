@@ -811,7 +811,7 @@ The windows:
   in its Context menu.
 - **Watch** lists expressions, which can be edited in place. Structures
   and arrays open as a tree.
-- These windows are CellLists (`src/ttrcode/celllist.h`): rows in
+- These windows are CellLists (`tg/celllist.h`, shared with ttrm): rows in
   columns on a TwGrid, the editor's character grid, rather than
   XmLists, for columns that line up, a tree's + and -, single values in
   red and editing in place. What is open and what each value was at the

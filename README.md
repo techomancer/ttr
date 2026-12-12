@@ -99,6 +99,12 @@ programs follow (see [Colors and themes](#colors-and-themes)).
   the picture, a scratch page, indexed and RGB pictures, layers, sprite
   sheets, effects, and any program as an effect (early; see "The pixel
   painter" below).
+- **ttrm**, a compare tool in the spirit of WinMerge and Meld: two files
+  side by side, lined up, with the changes inside lines marked, fast on
+  files of millions of lines; copy differences across, edit either side
+  and save; two directories as one tree, with files copied and deleted
+  across; three-way merges, also as git's mergetool (see "The compare
+  tool" below).
 
 ## Building
 
@@ -138,8 +144,8 @@ ttrt's Unicode fonts, stb_image, ttr's built-in image decoder, and the
 debugger's DWARF reader and x86-64 disassembler). The programs are `build/ttr`,
 `build/ttrt` (the terminal), `build/ttrc` (the file manager), `build/ttre`
 (the text editor), `build/ttrcode` (the code editor) with `build/ttra`
-(its agent), `build/ttrv` (the image viewer) and `build/ttrp` (the pixel
-painter).
+(its agent), `build/ttrv` (the image viewer), `build/ttrp` (the pixel
+painter) and `build/ttrm` (the compare tool).
 
 Other build options:
 
@@ -220,6 +226,7 @@ This installs:
 | `/usr/bin/ttra` | the agent, ttrcode's and in a terminal |
 | `/usr/bin/ttrv` | the image viewer |
 | `/usr/bin/ttrp` | the pixel painter |
+| `/usr/bin/ttrm` | the compare tool |
 | `/usr/share/ttrc/tc.sh`, `tc.csh` | the `tc` command for your shell (see "The file manager") |
 | `/usr/share/ttr/fonts/` | ttrt's Unicode fonts (public domain misc-fixed BDF), also ttrp's text tool's |
 | `/usr/share/ttr/ttrp/effects/` | ttrp's external effects (see "The pixel painter") |
@@ -227,7 +234,7 @@ This installs:
 | `/usr/bin/ttr-session` | starts a ttr session (see below) |
 | `/usr/share/xsessions/ttr.desktop` | makes display managers offer "To The Roots" |
 | `/usr/share/ttr/schemes/` | the color themes (`ttr`, `irix`) and text color schemes (`text`) |
-| `/usr/share/icons/hicolor/scalable/apps/` | the icons of ttr, ttrt, ttrcode, ttrv and ttrp (`ttr.svg`, `ttrt.svg`, `ttrcode.svg`, `ttrv.svg`, `ttrp.svg`) |
+| `/usr/share/icons/hicolor/scalable/apps/` | the icons of ttr, ttrt, ttrcode, ttrv, ttrp and ttrm (`ttr.svg`, `ttrt.svg`, `ttrcode.svg`, `ttrv.svg`, `ttrp.svg`, `ttrm.svg`) |
 | `/usr/share/applications/ttrt.desktop`, `ttrcode.desktop`, `ttrv.desktop`, `ttrp.desktop` | menu entries for ttrt, ttrcode, ttrv and ttrp, in ttr's Start menu and other desktops' (ttrv's and ttrp's also offer them for opening images) |
 
 You can install while ttr is running: the old program is renamed to
@@ -900,7 +907,8 @@ export EDITOR=ttre VISUAL=ttre
 
 The mouse places the cursor, selects by dragging, selects a word with a
 double click, and scrolls with the wheel. Undoing back to the saved text
-counts as unchanged.
+counts as unchanged. A file with a UTF-8 byte order mark, or in UTF-16
+(with its mark), is edited as UTF-8 and saved as it was.
 
 F9 > Options > Editor sets:
 - the tab width, how far Tab indents, and whether it inserts spaces;
@@ -997,7 +1005,9 @@ has the focus. When the shell ends, Enter starts a new one.
 Files are saved through a new file that replaces the old one, so a full
 disk never leaves half a file; the file's permissions are kept, and a
 symbolic link is written through. Files with CRLF line ends stay that
-way. When a file changes on disk and has no unsaved changes, ttrcode
+way, and so do files with a UTF-8 byte order mark and UTF-16 files (with
+their mark), which are edited as UTF-8; the status bar names such an
+encoding. When a file changes on disk and has no unsaved changes, ttrcode
 reloads it when its window gets the focus again.
 
 **Syntax colors** for C, C++, Python, shell scripts and makefiles, chosen
@@ -1792,6 +1802,255 @@ programs do. RGB pictures there are dithered smoothly to 4096 colours.
 On Linux it draws in TrueColor. `-visual` (or the `TTRp*pictureVisual`
 resource) chooses: `ci`, `truecolor`, or `default` for the screen's own
 visual.
+
+### The compare tool (ttrm)
+
+ttrm compares two files side by side, or two directories, as WinMerge
+and Meld do, and merges three files:
+
+```
+ttrm old.c new.c
+ttrm src/view.cpp ../other/src     # a directory: the file of the same name in it
+ttrm release-1.0 release-1.1       # two directories
+ttrm mine.c base.c theirs.c -o merged.c   # a three-way merge
+```
+
+Both sides of a file comparison can be edited: copy a difference from
+one side to the other, or type into either pane, and save. A three-way
+merge is described under "Three files" below.
+
+**What it shows.**
+- Both files scroll together. Lines that only one side has get grey
+  filler rows on the other side, so equal lines stay side by side.
+- In a changed block, lines that are alike share a row, and what changed
+  inside them is in a stronger tone.
+- Colours: changed lines light blue, lines only the left file has red,
+  lines only the right file has green. The current difference has an
+  orange bar in the gutter.
+- The bar at the far left is the whole file, with a mark for each
+  difference and a frame around the part on screen. Click or drag in it
+  to go there.
+- The strip between the panes joins each difference's lines on the two
+  sides. Its arrows copy the difference across: the arrow on the left
+  copies the left side's lines over the right side's, and the other way.
+- The header over each pane shows the path, and also `[modified]`,
+  `(does not exist)`, `(UTF-16 LE)`, `CRLF` or `(no line end at the end)`
+  when they apply.
+- The status line counts the differences, and says which algorithm and
+  filters are in use and how long the comparison took.
+- Binary files (a 0 byte in the first 8,000 bytes) are reported as
+  identical or as differing from a given byte.
+
+**Editing.**
+- Copy the current difference with Alt+Right or Alt+Left, or with the
+  strip's arrows. Merge > Copy All to Right (or Left) copies every
+  difference at once.
+- Each pane is an editor as in ttrcode: typing, Enter, Tab, Backspace,
+  Delete, cut, copy and paste, the selection with Shift and the mouse,
+  the middle button pastes the primary selection.
+- What you change is compared again at once, around the change, so the
+  differences stay up to date as you type.
+- Undo (Ctrl+Z) and redo (Ctrl+Y) go back through the changes of both
+  panes in the order they were made: after copying a difference to the
+  right, Ctrl+Z in either pane undoes the copy.
+- Ctrl+S saves the side with focus; File > Save Left and Save Right save
+  one side. A file that does not exist yet is made when it is saved.
+  Saving over a file that another program changed since ttrm read it
+  asks first.
+- Quitting with unsaved changes asks whether to save each side.
+- When another program changes one of the files, ttrm asks whether to
+  reload it (and says so if your changes to it would be lost). It never
+  reloads by itself.
+- Binary files, and files that could not be read, cannot be edited.
+
+**Big files.** Both files are read and compared in a worker thread. The
+window shows the text as soon as it is read and stays live while the
+comparison runs; Esc stops waiting and shows the files as they are. On a
+current PC, two files of 2 million lines (120 MB) with a thousand changes
+are compared in about 1.5 s, and typing in them is compared again in
+well under a millisecond. Copying all the differences across is compared
+again at once too; an edit of more than 40,000 lines that are not alike
+at its ends is compared in the worker, and the window says
+"Comparing..." until it is done.
+
+**Keys** (WinMerge's):
+
+| Key | |
+|---|---|
+| Alt+Down, Alt+Up | next and previous difference |
+| Alt+Home, Alt+End | first and last difference |
+| Alt+Right, Alt+Left | copy the current difference to the right or left |
+| arrows, Page Up/Down, Home, End, Ctrl+Home/End | move in the pane with focus (with Shift: select) |
+| Ctrl+Up, Ctrl+Down | scroll a line |
+| F6, Ctrl+Tab | the other pane (Tab inserts a tab) |
+| Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z) | undo and redo, over both panes |
+| Ctrl+X, Ctrl+C, Ctrl+V | cut, copy and paste |
+| Ctrl+A | select all |
+| Ctrl+F, F3, Shift+F3 | find (ignoring case), find next, find previous, in the pane with focus |
+| Ctrl+G | go to a line of the pane with focus |
+| Ctrl+S | save the side with focus |
+| F5 | compare again: files not edited are read again, edited ones are compared as they are |
+| Esc | stop comparing |
+| Ctrl+Q | quit (asking about unsaved changes) |
+
+Shift and the mouse wheel scroll sideways; both panes scroll sideways
+together.
+
+**Options** (the Options menu, saved at once):
+- White space: compare all of it, ignore it at line ends (the default),
+  ignore changes in it, or ignore all of it.
+- Ignore case, and ignore blank lines (a change of only blank lines is
+  shown dimmed and not counted).
+- The algorithm: Histogram (the default, git's; it lines code up by its
+  rarer lines, such as function headers, rather than by braces) or the
+  shortest diff (Myers).
+
+**Settings** are in `~/.config/ttrm/settings` (or under
+`$XDG_CONFIG_HOME`), one `name: value` per line:
+
+| Setting | Default | |
+|---|---|---|
+| `algorithm` | `histogram` | or `myers` |
+| `ignoreSpace` | `trailing` | `none`, `trailing`, `change` or `all` |
+| `ignoreCase` | `false` | |
+| `ignoreBlankLines` | `false` | |
+| `lineNumbers` | `true` | View > Line Numbers |
+| `showWhitespace` | `false` | View > White Space |
+| `tabWidth` | `8` | |
+| `font` | the best fixed-width font the server has | an X font name, as in ttrcode; also `-fn` |
+| `colorScheme` | `Light` | a text color scheme, as in ttrcode; `Dark` gives deep tones for the changes |
+| `renderer`, `textRendering`, `uiTheme`, `uiScale` | | as in ttrcode |
+| `dirMethod` | `content` | directories: `quick` (size and date), `content` or `text` |
+| `exclude` | `.git .svn CVS build build-* *.o *.obj` | directories: names to leave out, shell patterns separated by spaces |
+| `followLinks` | `false` | directories: compare what symbolic links point to |
+| `sortIgnoreCase` | `false` | directories: sort names ignoring case |
+| `showIdentical`, `showDifferent`, `showLeftOnly`, `showRightOnly` | `true` | directories: which rows are shown |
+
+#### Three files
+
+`ttrm LEFT BASE RIGHT [-o OUTPUT]` merges two files that were both
+changed from a common base. The window has three panes, Left | Merged |
+Right; the merged text is saved to OUTPUT, or over BASE when there is no
+`-o`.
+
+- The merged text starts as the base with every change that does not
+  conflict already in it: what only one side changed, and what both
+  changed the same way. Options > Merge Non-Conflicting Changes turns
+  that off (the merged text is then the base, and every change has to be
+  taken by hand); it takes effect at once, starting the merge over.
+- A conflict, where the two sides changed the same lines differently, is
+  orange in all three panes and keeps the base's lines in the merged
+  text until it is resolved. Changes are grouped as diff3 and git group
+  them: changes on lines next to each other are one conflict.
+- Resolve a conflict with the strips' arrows or the keys: Alt+Right
+  takes the left's lines, Alt+Left the right's, Alt+] the left's and
+  then the right's, Alt+[ the right's and then the left's (also in the
+  Merge menu; Shift with a click on an arrow takes both, that side
+  first). The same takes any other difference too. Or edit the merged
+  text by hand: once it no longer holds the base's lines there, the
+  conflict counts as resolved.
+- Only the merged pane can be edited; it has undo and redo (Ctrl+Z,
+  Ctrl+Y) as in a file comparison, and the differences follow every
+  edit at once. Left and right are compared with the merged text, so a
+  side's changed lines are light blue and the parts that differ inside
+  them are in a stronger tone; lines a side has that the merged text
+  lacks are green.
+- View > Base shows the base as a fourth pane on the right, read-only.
+- The status line says how many conflicts are left and how many
+  differences there are. Alt+Page Down and Alt+Page Up (or Ctrl+Alt+Down
+  and Ctrl+Alt+Up) go to the next and previous conflict; Alt+Down,
+  Alt+Up, Alt+Home and Alt+End go through all differences.
+- Ctrl+S saves the merged text. With conflicts left, it asks, and writes
+  them between markers in git's diff3 style (`<<<<<<<`, `|||||||` with
+  the base's lines, `=======`, `>>>>>>>`), the same text `git merge-file
+  --diff3` writes. F5 (File > Merge Again) reads the three files again
+  and starts the merge over. Quitting asks whether to save the merged
+  text if it has not been saved.
+- Files of 200,000 lines merge in under a second, and typing in the
+  merged text is compared again in under a millisecond.
+
+**As git's mergetool.** `ttrm --merge LOCAL BASE REMOTE -o MERGED` exits
+with 0 only when MERGED was saved with no conflicts left, and with 1
+otherwise, so git keeps the file unresolved:
+
+```sh
+git config --global mergetool.ttrm.cmd 'ttrm --merge "$LOCAL" "$BASE" "$REMOTE" -o "$MERGED"'
+git config --global mergetool.ttrm.trustExitCode true
+git config --global merge.tool ttrm
+git mergetool
+```
+
+The two settings of the merge window:
+
+| Setting | Default | |
+|---|---|---|
+| `autoMerge` | `true` | Options > Merge Non-Conflicting Changes |
+| `showBase` | `false` | View > Base |
+
+#### Two directories
+
+`ttrm DIR1 DIR2` shows one tree of the names found on either side:
+
+```
+ Name              Left size  Left date         Right size  Right date        Status
+ - src/                                                                       differs
+   + core/                                                                    same
+     app.cpp          41,210  2026-12-09 11:02      41,388  2026-12-10 09:15  differs
+     notes.txt                                         120  2026-12-10 10:36  right only
+```
+
+- Folders come first, then files, each in name order. Rows are coloured
+  as in the file view: different light blue, left only red, right only
+  green. A folder says "differs" if anything under it does.
+- The tree fills while the directories are read, and files are compared
+  in worker threads (one per core, up to 8; 2 on IRIX). Files not
+  compared yet say "comparing...", and the ones on screen are compared
+  first. The status line counts the files that differ, are on one side
+  only, or could not be read, and says how long it took. On a current PC
+  two trees of 100,000 files are compared in about 0.4 s (by contents,
+  warm cache).
+- A file on one side and a folder (or a link) on the other says so
+  ("file, folder"). Symbolic links are compared by where they point,
+  unless Options > Follow Symbolic Links is on. Devices and FIFOs are
+  listed but never read. A folder or file that cannot be read shows the
+  error.
+- Enter or a double click on a file opens the pair in a file window of
+  its own, where it can be edited; when a side is saved there, its row
+  is compared again. On a folder, Enter opens or closes it.
+- Edit > Copy to Right (Alt+Right) and Copy to Left (Alt+Left) copy the
+  selected file or folder across, after asking. Files on the other side
+  are replaced, and folders the other side lacks are made. Edit > Delete
+  Left and Delete Right delete it on one side, after asking; it is
+  deleted, not moved to a trash. Copies keep the files' times and
+  permissions. A dialog shows how far a long copy is, and Stop ends it.
+- View > Differences Only (Ctrl+D) hides identical rows; Show
+  Identical, Different, Left Only and Right Only choose each kind.
+- Options > Compare Size and Date, Compare Contents (the default) or
+  Compare as Text: by contents, files of different sizes differ and
+  the others are compared byte by byte; as text, they are compared line
+  by line with the white space, case and blank line options of the
+  Options menu (as in the file view), and line ends do not matter
+  while trailing white space is ignored.
+- Options > Exclude... sets the names to leave out (shell patterns,
+  separated by spaces).
+
+Keys of the directory window:
+
+| Key | |
+|---|---|
+| Up, Down, Page Up/Down, Home, End | move |
+| Right, Left (or +, -) | open and close a folder; Left on a file goes to its folder |
+| `*` | open every folder |
+| Enter, double click | open a file pair, or a folder |
+| Alt+Down, Alt+Up | next and previous difference (opening folders on the way) |
+| Alt+Right, Alt+Left | copy the selected file or folder to the right or left |
+| Ctrl+D | differences only, or everything again |
+| F5 | compare again (open folders stay open) |
+| Esc | stop comparing |
+| Ctrl+Q | quit (asking about unsaved changes in the file windows) |
+
+Closing a file window opened from the directory window closes only that
+window.
 
 ### The agent (ttra)
 

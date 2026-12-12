@@ -1,24 +1,25 @@
 /*
- * ttrcode's debugger windows (td/DESIGN.md section 8.2): rows in columns
- * on a TwGrid, the editor's character grid, as Visual C++ 6 drew Watch,
+ * tg/celllist.h - rows in columns on a TwGrid (tg/DESIGN.md), made for
+ * ttrcode's debugger windows (td/DESIGN.md section 8.2) and used by
+ * ttrm's directory view. Rows in columns on a TwGrid, the editor's character grid, as Visual C++ 6 drew Watch,
  * Variables and the rest. A header row names the columns (drag its
  * separators to resize them); rows can be a tree (+ and - open and close
  * them) with a mark left of them (Call Stack's arrows); a cell's text can
  * have its own colour (values that changed, in red); and a cell can be
  * edited in place (Watch's expressions).
  */
-#ifndef TTRCODE_CELLLIST_H
-#define TTRCODE_CELLLIST_H
+#ifndef TG_CELLLIST_H
+#define TG_CELLLIST_H
 
 #include "core/str.h"
 #include "core/vector.h"
 
-#include "../../tw/grid_widget.h"
-#include "../../tw/tw.h"
+#include "../tw/grid_widget.h"
+#include "../tw/tw.h"
 
 #include <Xm/Xm.h>
 
-namespace ttrcode {
+namespace tg {
 
 struct ListColors {
     uint32_t text, background;
@@ -183,6 +184,6 @@ private:
     CellList& operator=(const CellList&);
 };
 
-} /* namespace ttrcode */
+} /* namespace tg */
 
 #endif

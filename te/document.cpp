@@ -52,9 +52,9 @@ bool same(char a, char b, bool match_case)
 } /* namespace */
 
 Document::Document()
-    : lines_(0), n_(0), cap_(0), crlf_(false), undo_(0), undo_n_(0), undo_cap_(0), redo_(0),
+    : lines_(0), n_(0), cap_(0), buf_(0), crlf_(false), encoding_(UTF8), undo_(0), undo_n_(0), undo_cap_(0), redo_(0),
       redo_n_(0), redo_cap_(0), group_(0), group_depth_(0), merge_ok_(false), next_group_(1),
-      saved_(0), version_(0), changed_from_(0)
+      saved_(0), version_(0), changed_from_(0), edit_first_(-1), edit_tail_(0)
 {
     set_text("", 0);
 }
@@ -62,8 +62,9 @@ Document::Document()
 Document::~Document()
 {
     for (long i = 0; i < n_; i++)
-        free(lines_[i].s);
+        free_line(lines_[i]);
     free(lines_);
+    free(buf_);
     clear_ops(undo_, &undo_n_);
     clear_ops(redo_, &redo_n_);
     free(undo_);
@@ -93,39 +94,72 @@ void Document::reserve_lines(long n)
 
 void Document::set_text(const char* data, size_t n)
 {
+    char* copy = (char*)malloc(n + 1);
+    if (!copy)
+        n = 0;
+    else
+        memcpy(copy, data, n);
+    adopt_text(copy, n);
+}
+
+void Document::adopt_text(char* data, size_t n)
+{
     for (long i = 0; i < n_; i++)
-        free(lines_[i].s);
+        free_line(lines_[i]);
     n_ = 0;
-    /* CRLF only if every line end has the CR. */
-    size_t lf = 0, crlf = 0;
-    for (size_t i = 0; i < n; i++)
-        if (data[i] == '\n') {
-            lf++;
-            if (i > 0 && data[i - 1] == '\r')
-                crlf++;
-        }
-    crlf_ = lf > 0 && crlf == lf;
-    size_t start = 0;
-    for (size_t i = 0; i <= n; i++) {
-        if (i == n || data[i] == '\n') {
-            size_t len = i - start;
-            if (crlf_ && i < n && len > 0)
-                len--;
-            reserve_lines(n_ + 1);
-            Line& l = lines_[n_++];
-            l.cap = len + 16;
-            l.s = (char*)malloc(l.cap);
-            memcpy(l.s, data + start, len);
-            l.len = len;
-            start = i + 1;
-        }
-    }
+    free(buf_);
+    buf_ = data;
+    lines_from(data, data ? n : 0);
     clear_ops(undo_, &undo_n_);
     clear_ops(redo_, &redo_n_);
     saved_ = state();
     merge_ok_ = false;
     version_++;
     changed_from_ = 0;
+    edit_first_ = -1;
+}
+
+void Document::lines_from(char* data, size_t n)
+{
+    /* CRLF only if every line end has the CR. */
+    size_t lf = 0, crlf = 0, i;
+    const char* p = data;
+    const char* e = data + n;
+    while (p < e && (p = (const char*)memchr(p, '\n', (size_t)(e - p))) != 0) {
+        lf++;
+        if (p > data && p[-1] == '\r')
+            crlf++;
+        p++;
+    }
+    crlf_ = lf > 0 && crlf == lf;
+    reserve_lines((long)lf + 1);
+    size_t start = 0;
+    for (i = 0; i <= n; i++) {
+        const char* nl = i < n ? (const char*)memchr(data + i, '\n', n - i) : 0;
+        i = nl ? (size_t)(nl - data) : n;
+        size_t len = i - start;
+        if (crlf_ && i < n && len > 0)
+            len--;
+        reserve_lines(n_ + 1);
+        Line& l = lines_[n_++];
+        l.s = data ? data + start : (char*)"";
+        l.len = len;
+        l.cap = 0;
+        start = i + 1;
+    }
+}
+
+void Document::own(Line& l)
+{
+    if (l.cap)
+        return;
+    size_t nc = l.len + 16;
+    char* s = (char*)malloc(nc);
+    if (!s)
+        return;
+    memcpy(s, l.s, l.len);
+    l.s = s;
+    l.cap = nc;
 }
 
 char* Document::text(size_t* n) const
@@ -172,6 +206,9 @@ Pos Document::end() const
 void Document::line_insert(long i, size_t at, const char* s, size_t n)
 {
     Line& l = lines_[i];
+    own(l);
+    if (!l.cap)
+        return;
     if (l.len + n > l.cap) {
         size_t nc = (l.len + n) * 2 + 16;
         char* ns = (char*)realloc(l.s, nc);
@@ -216,6 +253,7 @@ void Document::raw_insert(Pos at, const char* s, size_t n, Pos* end_pos)
     if (end_pos)
         *end_pos = Pos(line, end_col);
     touch(at.line);
+    edited(at.line, line);
 }
 
 void Document::raw_erase(Pos a, Pos b)
@@ -234,11 +272,12 @@ void Document::raw_erase(Pos a, Pos b)
     long gone = b.line - a.line;
     if (gone > 0) {
         for (long l = a.line + 1; l <= b.line; l++)
-            free(lines_[l].s);
+            free_line(lines_[l]);
         memmove(lines_ + a.line + 1, lines_ + b.line + 1, (size_t)(n_ - b.line - 1) * sizeof(Line));
         n_ -= gone;
     }
     touch(a.line);
+    edited(a.line, a.line);
 }
 
 void Document::touch(long line)
@@ -246,6 +285,32 @@ void Document::touch(long line)
     version_++;
     if (changed_from_ < 0 || line < changed_from_)
         changed_from_ = line;
+}
+
+void Document::edited(long first, long last)
+{
+    long tail = n_ - 1 - last;
+    if (tail < 0)
+        tail = 0;
+    if (edit_first_ < 0) {
+        edit_first_ = first;
+        edit_tail_ = tail;
+        return;
+    }
+    if (first < edit_first_)
+        edit_first_ = first;
+    if (tail < edit_tail_)
+        edit_tail_ = tail;
+}
+
+bool Document::take_edits(long* first, long* tail)
+{
+    if (edit_first_ < 0)
+        return false;
+    *first = edit_first_;
+    *tail = edit_tail_;
+    edit_first_ = -1;
+    return true;
 }
 
 long Document::take_changed()

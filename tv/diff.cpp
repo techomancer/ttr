@@ -6,9 +6,15 @@
  * "middle snake": a search from the start and one from the end, a step
  * each in turn, until they meet). The two halves on either side of it
  * are parts of their own. Memory: the two searches' furthest points, one
- * per diagonal, and a flag per element; time O((N+M)D). A part whose
- * search goes past the cost limit is given as all taken out and all
- * added, which is correct, only longer.
+ * per diagonal, and a flag per element; time O((N+M)D).
+ *
+ * Before the search, elements that occur only on one side are set
+ * aside: they are changes whatever the search finds, and no shortest
+ * script is lost without them (GNU diff does the same). A text with many
+ * changed lines then leaves little for the search. A part whose search
+ * still goes past the cost limit is split where the search got furthest,
+ * and both halves are compared on: correct, each change still its own
+ * hunk, only perhaps not the shortest.
  *
  * Then the hunks: an added or taken-out run that could sit a line up or
  * down (the same line before it as at its end) is moved down as far as
@@ -38,9 +44,10 @@ struct Search {
 };
 
 /* Where a shortest path through a[xoff..xlim) and b[yoff..ylim) crosses
- * its middle; false if that costs more than max_cost steps. The ends
- * must differ (compare_part() takes equal ones off), which keeps the
- * point away from both corners. */
+ * its middle. Past max_cost steps, a point where a good path crosses
+ * instead (and s.exact is cleared); false only if there is none but a
+ * corner. The ends must differ (compare_part() takes equal ones off),
+ * which keeps the point away from both corners. */
 bool middle(Search& s, long xoff, long xlim, long yoff, long ylim, long* xm, long* ym)
 {
     const long* a = s.a;
@@ -104,8 +111,45 @@ bool middle(Search& s, long xoff, long xlim, long yoff, long ylim, long* xm, lon
             }
         }
         if (s.max_cost > 0 && cost >= s.max_cost)
-            return false;
+            break;
     }
+    /* Too costly: split where one of the searches got furthest from its
+     * corner (x + y), as GNU diff does. */
+    long fbest = -1, fx = 0, bbest = LONG_MAX, bx = 0;
+    for (d = fmax; d >= fmin; d -= 2) {
+        long x = fd[d] < xlim ? fd[d] : xlim;
+        long y = x - d;
+        if (y > ylim) {
+            x = ylim + d;
+            y = ylim;
+        }
+        if (x + y > fbest) {
+            fbest = x + y;
+            fx = x;
+        }
+    }
+    for (d = bmax; d >= bmin; d -= 2) {
+        long x = bd[d] > xoff ? bd[d] : xoff;
+        long y = x - d;
+        if (y < yoff) {
+            x = yoff + d;
+            y = yoff;
+        }
+        if (x + y < bbest) {
+            bbest = x + y;
+            bx = x;
+        }
+    }
+    if ((xlim + ylim) - bbest < fbest - (xoff + yoff)) {
+        *xm = fx;
+        *ym = fbest - fx;
+    } else {
+        *xm = bx;
+        *ym = bbest - bx;
+    }
+    s.exact = false;
+    /* A corner would split nothing. */
+    return !((*xm == xoff && *ym == yoff) || (*xm == xlim && *ym == ylim));
 }
 
 void compare_part(Search& s, long xoff, long xlim, long yoff, long ylim)
@@ -135,6 +179,128 @@ void compare_part(Search& s, long xoff, long xlim, long yoff, long ylim)
         xoff = xm;
         yoff = ym;
     }
+}
+
+/* Histogram diff, as git's xhistogram: in each region, the run of equal
+ * elements around the rarest element both sides have (on a's side; at
+ * most k_max_chain times) is kept, and the regions before and after it
+ * are compared the same way. A region whose common elements are all too
+ * frequent is left to Myers; one with none in common is all changed.
+ * Ids lie in [lo, lo + range). Regions wait on a stack, not in
+ * recursion: the depth can be the number of elements. If the work grows
+ * out of proportion (a region peeled one element at a time), the rest is
+ * left to Myers. */
+const long k_max_chain = 64;
+
+struct Region {
+    long x0, x1, y0, y1;
+};
+
+void histogram(Search& s, long n, long m, long lo, size_t range)
+{
+    const long* a = s.a;
+    const long* b = s.b;
+    long* cnt = (long*)calloc(range, sizeof(long));
+    long* head = (long*)malloc(sizeof(long) * range);
+    long* next = (long*)malloc(sizeof(long) * (size_t)(n + 1));
+    long cap = 64, top = 0;
+    Region* st = (Region*)malloc(sizeof(Region) * (size_t)cap);
+    long work = 0, budget = 40 * (n + m) + 1000000;
+    long i, j;
+    st[top].x0 = 0;
+    st[top].x1 = n;
+    st[top].y0 = 0;
+    st[top].y1 = m;
+    top++;
+    while (top > 0) {
+        Region r = st[--top];
+        while (r.x0 < r.x1 && r.y0 < r.y1 && a[r.x0] == b[r.y0]) {
+            r.x0++;
+            r.y0++;
+        }
+        while (r.x0 < r.x1 && r.y0 < r.y1 && a[r.x1 - 1] == b[r.y1 - 1]) {
+            r.x1--;
+            r.y1--;
+        }
+        if (r.x0 == r.x1 || r.y0 == r.y1 || work > budget) {
+            compare_part(s, r.x0, r.x1, r.y0, r.y1);
+            continue;
+        }
+        work += (r.x1 - r.x0) + (r.y1 - r.y0);
+        for (i = r.x1 - 1; i >= r.x0; i--) {
+            long id = a[i] - lo;
+            next[i] = cnt[id] ? head[id] : -1;
+            head[id] = i;
+            cnt[id]++;
+        }
+        long bx = 0, by = 0, blen = 0, bcnt = k_max_chain + 1;
+        bool common = false;
+        for (j = r.y0; j < r.y1;) {
+            long c = cnt[b[j] - lo];
+            long next_j = j + 1;
+            if (c)
+                common = true;
+            if (c && c <= k_max_chain) {
+                for (i = head[b[j] - lo]; i >= 0; i = next[i]) {
+                    long as = i, bs = j, ae = i + 1, be = j + 1, rc = c;
+                    while (as > r.x0 && bs > r.y0 && a[as - 1] == b[bs - 1]) {
+                        as--;
+                        bs--;
+                        if (cnt[a[as] - lo] < rc)
+                            rc = cnt[a[as] - lo];
+                    }
+                    while (ae < r.x1 && be < r.y1 && a[ae] == b[be]) {
+                        if (cnt[a[ae] - lo] < rc)
+                            rc = cnt[a[ae] - lo];
+                        ae++;
+                        be++;
+                    }
+                    work += ae - as;
+                    if (be > next_j)
+                        next_j = be;
+                    if (ae - as > blen || rc < bcnt) {
+                        bx = as;
+                        by = bs;
+                        blen = ae - as;
+                        bcnt = rc;
+                    }
+                }
+            }
+            j = next_j;
+        }
+        for (i = r.x0; i < r.x1; i++)
+            cnt[a[i] - lo] = 0;
+        if (!blen) {
+            if (common) {
+                compare_part(s, r.x0, r.x1, r.y0, r.y1);
+            } else {
+                for (i = r.x0; i < r.x1; i++)
+                    s.del[i] = true;
+                for (i = r.y0; i < r.y1; i++)
+                    s.ins[i] = true;
+            }
+            continue;
+        }
+        if (top + 2 > cap) {
+            cap *= 2;
+            st = (Region*)realloc(st, sizeof(Region) * (size_t)cap);
+        }
+        /* After the run, then before it (taken first). */
+        st[top].x0 = bx + blen;
+        st[top].x1 = r.x1;
+        st[top].y0 = by + blen;
+        st[top].y1 = r.y1;
+        top++;
+        st[top].x0 = r.x0;
+        st[top].x1 = bx;
+        st[top].y0 = r.y0;
+        st[top].y1 = by;
+        top++;
+    }
+    free(st);
+    free(next);
+    free(head);
+    free(cnt);
 }
 
 /* Move a pure run (added, or taken out) of hunk k along its sequence s
@@ -171,11 +337,16 @@ void slide(Hunk* h, long count, long k, const long* s, long len, const bool* bla
 
 } /* namespace */
 
-Diff::Diff() : hunks_(0), count_(0), cap_(0), max_cost_(4096), exact_(true) {}
+Diff::Diff()
+    : hunks_(0), ignored_(0), filter_(0), filter_ctx_(0), count_(0), cap_(0), max_cost_(-1),
+      algorithm_(MYERS), exact_(true)
+{
+}
 
 Diff::~Diff()
 {
     free(hunks_);
+    free(ignored_);
 }
 
 Hunk* Diff::take(long* count)
@@ -188,6 +359,8 @@ Hunk* Diff::take(long* count)
     }
     hunks_ = 0;
     count_ = cap_ = 0;
+    free(ignored_);
+    ignored_ = 0;
     return h;
 }
 
@@ -229,6 +402,20 @@ void Diff::compare_lines(const Line* a, long n, const Line* b, long m, unsigned 
         bb[i] = Interner::blank(b[i].s, b[i].n);
     }
     compare(ia, n, ib, m, ba, bb);
+    if (count_ && ((flags & IGNORE_BLANK_LINES) || filter_)) {
+        bool blanks = (flags & IGNORE_BLANK_LINES) != 0;
+        long k;
+        ignored_ = (unsigned char*)malloc((size_t)count_);
+        for (k = 0; k < count_; k++) {
+            const Hunk& h = hunks_[k];
+            bool ign = true;
+            for (i = h.a; ign && i < h.a + h.an; i++)
+                ign = (blanks && ba[i]) || (filter_ && filter_(a[i].s, a[i].n, filter_ctx_));
+            for (i = h.b; ign && i < h.b + h.bn; i++)
+                ign = (blanks && bb[i]) || (filter_ && filter_(b[i].s, b[i].n, filter_ctx_));
+            ignored_[k] = ign;
+        }
+    }
     free(ia);
     free(ib);
     free(ba);
@@ -240,28 +427,117 @@ void Diff::compare(const long* a, long n, const long* b, long m, const bool* bla
 {
     count_ = 0;
     exact_ = true;
+    free(ignored_);
+    ignored_ = 0;
+    long i;
+    bool* del = (bool*)calloc((size_t)n + 1, sizeof(bool));
+    bool* ins = (bool*)calloc((size_t)m + 1, sizeof(bool));
+
+    /* Set aside the elements the other side does not have; ra, rb (and
+     * where they came from, xa, xb) are the rest. */
+    long *ra = 0, *rb = 0, *xa = 0, *xb = 0;
+    long rn = n, rm = m;
+    const long* sa = a;
+    const long* sb = b;
+    long lo = LONG_MAX, hi = LONG_MIN;
+    size_t range = 0;       /* ids are close together: lo .. lo + range - 1 */
+    for (i = 0; i < n; i++) {
+        if (a[i] < lo) lo = a[i];
+        if (a[i] > hi) hi = a[i];
+    }
+    for (i = 0; i < m; i++) {
+        if (b[i] < lo) lo = b[i];
+        if (b[i] > hi) hi = b[i];
+    }
+    /* Ids the caller spread far apart are not counted (lines' ids are
+     * 0 up). */
+    if (n && m && (unsigned long)hi - (unsigned long)lo < (unsigned long)(2 * (n + m) + 1024)) {
+        range = (size_t)((unsigned long)hi - (unsigned long)lo) + 1;
+        unsigned char* in = (unsigned char*)calloc(range, 1); /* 1: in a, 2: in b */
+        for (i = 0; i < n; i++)
+            in[a[i] - lo] |= 1;
+        for (i = 0; i < m; i++)
+            in[b[i] - lo] |= 2;
+        rn = rm = 0;
+        for (i = 0; i < n; i++)
+            if (in[a[i] - lo] == 3)
+                rn++;
+        for (i = 0; i < m; i++)
+            if (in[b[i] - lo] == 3)
+                rm++;
+        if (rn < n || rm < m) {
+            ra = (long*)malloc(sizeof(long) * (size_t)(rn + 1));
+            xa = (long*)malloc(sizeof(long) * (size_t)(rn + 1));
+            rb = (long*)malloc(sizeof(long) * (size_t)(rm + 1));
+            xb = (long*)malloc(sizeof(long) * (size_t)(rm + 1));
+            rn = rm = 0;
+            for (i = 0; i < n; i++) {
+                if (in[a[i] - lo] == 3) {
+                    ra[rn] = a[i];
+                    xa[rn++] = i;
+                } else {
+                    del[i] = true;
+                }
+            }
+            for (i = 0; i < m; i++) {
+                if (in[b[i] - lo] == 3) {
+                    rb[rm] = b[i];
+                    xb[rm++] = i;
+                } else {
+                    ins[i] = true;
+                }
+            }
+            sa = ra;
+            sb = rb;
+        }
+        free(in);
+    }
+
     Search s;
-    s.a = a;
-    s.b = b;
+    s.a = sa;
+    s.b = sb;
     s.max_cost = max_cost_;
+    if (max_cost_ < 0) {
+        long r = 1;
+        while (r * r < rn + rm + 3)
+            r++;
+        s.max_cost = r < 256 ? 256 : r;
+    }
     s.exact = true;
-    s.del = (bool*)calloc((size_t)n + 1, sizeof(bool));
-    s.ins = (bool*)calloc((size_t)m + 1, sizeof(bool));
-    /* Diagonals -m-1 .. n+1. */
-    long* fd = (long*)malloc(sizeof(long) * (size_t)(n + m + 3));
-    long* bd = (long*)malloc(sizeof(long) * (size_t)(n + m + 3));
-    s.fd = fd + m + 1;
-    s.bd = bd + m + 1;
-    compare_part(s, 0, n, 0, m);
+    s.del = xa ? (bool*)calloc((size_t)rn + 1, sizeof(bool)) : del;
+    s.ins = xb ? (bool*)calloc((size_t)rm + 1, sizeof(bool)) : ins;
+    /* Diagonals -rm-1 .. rn+1. */
+    long* fd = (long*)malloc(sizeof(long) * (size_t)(rn + rm + 3));
+    long* bd = (long*)malloc(sizeof(long) * (size_t)(rn + rm + 3));
+    s.fd = fd + rm + 1;
+    s.bd = bd + rm + 1;
+    if (algorithm_ == HISTOGRAM && range)
+        histogram(s, rn, rm, lo, range);
+    else
+        compare_part(s, 0, rn, 0, rm);
     exact_ = s.exact;
     free(fd);
     free(bd);
+    if (xa) {
+        for (i = 0; i < rn; i++)
+            if (s.del[i])
+                del[xa[i]] = true;
+        for (i = 0; i < rm; i++)
+            if (s.ins[i])
+                ins[xb[i]] = true;
+        free(s.del);
+        free(s.ins);
+        free(ra);
+        free(rb);
+        free(xa);
+        free(xb);
+    }
 
     /* The kept elements pair up in order; what lies between two pairs is
      * a hunk. */
     long x = 0, y = 0;
     while (x < n || y < m) {
-        if (x < n && y < m && !s.del[x] && !s.ins[y]) {
+        if (x < n && y < m && !del[x] && !ins[y]) {
             x++;
             y++;
             continue;
@@ -269,9 +545,9 @@ void Diff::compare(const long* a, long n, const long* b, long m, const bool* bla
         Hunk k;
         k.a = x;
         k.b = y;
-        while (x < n && s.del[x])
+        while (x < n && del[x])
             x++;
-        while (y < m && s.ins[y])
+        while (y < m && ins[y])
             y++;
         k.an = x - k.a;
         k.bn = y - k.b;
@@ -281,9 +557,9 @@ void Diff::compare(const long* a, long n, const long* b, long m, const bool* bla
         }
         hunks_[count_++] = k;
     }
-    free(s.del);
-    free(s.ins);
-    for (long i = 0; i < count_; i++) {
+    free(del);
+    free(ins);
+    for (i = 0; i < count_; i++) {
         if (hunks_[i].an == 0)
             slide(hunks_, count_, i, b, m, blank_b);
         else if (hunks_[i].bn == 0)

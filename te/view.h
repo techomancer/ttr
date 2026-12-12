@@ -120,6 +120,8 @@ public:
     long top() const { return top_; }
     int left() const { return left_; }
     void scroll(long lines);
+    /* The first column shown (panes that scroll together, ttrm). */
+    void set_left(int col);
     /* Bring the cursor into view (call after commands). */
     void follow();
     /* After the view got wider: scroll back left as far as the cursor
@@ -131,6 +133,10 @@ public:
     Pos pos_at(long line, int col) const;
     /* Screen row y of the view as cols() cells; false past the end. */
     bool row(int y, Cell* out) const;
+    /* Document line 'line' as cols() cells, from column left(); false
+     * past the end. For hosts that place lines on rows themselves
+     * (ttrm's panes, with filler rows between them). */
+    bool line_cells(long line, Cell* out) const;
     /* Where the cursor is on screen; false if scrolled out of sight. */
     bool screen_cursor(int* x, int* y) const;
 

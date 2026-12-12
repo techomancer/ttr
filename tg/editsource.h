@@ -1,18 +1,20 @@
 /*
- * ttrcode: a te::View seen as a tw::Source (ttrcode/DESIGN.md section 2).
+ * tg/editsource.h - a te::View seen as a tw::Source (tg/DESIGN.md,
+ * ttrcode/DESIGN.md section 2): ttrcode's editor, and ttrm's panes.
  * Each frame lays out the visible rows (line number gutter, then the
  * view's cells), compares them with the last frame row by row, and turns
  * a change of the top line into a scroll record, so that typing redraws
  * a row and scrolling copies the window and draws only the new rows.
  */
-#ifndef TTRCODE_EDITSOURCE_H
-#define TTRCODE_EDITSOURCE_H
+#ifndef TG_EDITSOURCE_H
+#define TG_EDITSOURCE_H
 
-#include "../../te/syntax.h"
-#include "../../te/view.h"
-#include "../../tw/tw.h"
+#include "../te/syntax.h"
+#include "../te/view.h"
+#include "../tv/diff.h"
+#include "../tw/tw.h"
 
-namespace ttrcode {
+namespace tg {
 
 struct EditColors {
     uint32_t text, background;
@@ -46,6 +48,47 @@ public:
     virtual int line_marks(const te::View* v, long line) const = 0;
 };
 
+/* Rows that are not the document's lines one for one: ttrm's panes,
+ * where a row is a line of this side, or a filler opposite lines only
+ * the other side has (ttrm/DESIGN.md section 5.1). */
+enum RowKind {
+    ROW_PLAIN = 0,      /* the same on both sides */
+    ROW_CHANGED,        /* a line paired with a different one */
+    ROW_ADDED,          /* a line only this side has, in green */
+    ROW_REMOVED,        /* a line only this side has, in red (the old side) */
+    ROW_FILLER,         /* no line: the other side has one here */
+    ROW_IGNORED,        /* a change that does not count (filters): dimmed */
+    ROW_CONFLICT,       /* in a conflict of a three-way merge, in orange */
+    ROW_NONE            /* past the end */
+};
+
+struct RowInfo {
+    long line;              /* the document's line; -1: none (a filler) */
+    int kind;               /* RowKind */
+    bool current;           /* in the current difference: a bar in the gutter */
+    long nspans;            /* ROW_CHANGED: the changed bytes of the line */
+    const tv::Span* spans;
+};
+
+class RowSource {
+public:
+    virtual ~RowSource() {}
+    virtual long rows() const = 0;
+    /* Row r (0 .. rows()-1). The spans stay valid until the next call. */
+    virtual void row(long r, RowInfo* out) const = 0;
+    /* The row of a document line; -1 when it has none. */
+    virtual long row_of(long line) const = 0;
+};
+
+struct DiffColors {
+    uint32_t changed, changed_text;     /* background of a changed line, and of its changed bytes */
+    uint32_t added, removed;            /* background of a line only one side has */
+    uint32_t filler;
+    uint32_t ignored_text;
+    uint32_t conflict;                  /* background of a line in a conflict */
+    uint32_t current;                   /* the gutter bar of the current difference */
+};
+
 struct EditLook {
     bool highlight_line;        /* the caret's line in current_line */
     int ruler;                  /* a line left of this column (from 0); <= 0: none */
@@ -69,6 +112,15 @@ public:
     /* 0: no marks. With marks there is a margin even without line
      * numbers. */
     void set_marks(const LineMarks* m);
+    /* 0: the view's lines, one per row, scrolled by the view. Otherwise
+     * rows come from rs and scroll by set_top(); the view still keeps
+     * the cursor, the selection and the first column. */
+    void set_rows(const RowSource* rs);
+    void set_top(long row);
+    long top() const;
+    void set_diff_colors(const DiffColors& c);
+    /* Show the caret (a pane without focus doesn't). */
+    void set_cursor_visible(bool on);
     /* The grid is cols x rows cells; the view gets what the gutter leaves. */
     void set_size(int cols, int rows);
     int gutter() const { return gutter_; }
@@ -97,6 +149,10 @@ private:
 
     te::View* v_;
     const LineMarks* marks_;
+    const RowSource* rs_;
+    long top_row_;
+    DiffColors diff_;
+    bool show_cursor_;
     EditColors colors_;
     EditLook look_;
     bool numbers_;
@@ -118,6 +174,6 @@ private:
     EditSource& operator=(const EditSource&);
 };
 
-} /* namespace ttrcode */
+} /* namespace tg */
 
 #endif

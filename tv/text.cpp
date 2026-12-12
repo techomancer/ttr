@@ -13,6 +13,10 @@ namespace tv {
 
 namespace {
 
+const unsigned k_space = IGNORE_TRAILING_SPACE | IGNORE_SPACE_CHANGE | IGNORE_ALL_SPACE;
+/* The flags that change what is the same text. */
+const unsigned k_text = k_space | IGNORE_CASE;
+
 bool is_blank(unsigned char c)
 {
     return c == ' ' || c == '\t' || c == '\r' || c == '\v' || c == '\f';
@@ -23,7 +27,7 @@ int next_char(const char* s, size_t n, size_t* i, unsigned flags)
 {
     while (*i < n) {
         unsigned char c = (unsigned char)s[*i];
-        if (flags && is_blank(c)) {
+        if ((flags & k_space) && is_blank(c)) {
             size_t j = *i;
             while (j < n && is_blank((unsigned char)s[j]))
                 j++;
@@ -41,6 +45,8 @@ int next_char(const char* s, size_t n, size_t* i, unsigned flags)
             }
         }
         (*i)++;
+        if ((flags & IGNORE_CASE) && c >= 'A' && c <= 'Z')
+            c = (unsigned char)(c - 'A' + 'a');
         return c;
     }
     return -1;
@@ -51,6 +57,13 @@ unsigned long hash_text(const char* s, size_t n, unsigned flags)
     unsigned long h = 5381;
     size_t i = 0;
     int c;
+    flags &= k_text;
+    /* Trailing blanks only (ttrm's default): the bytes before them. */
+    if (flags == IGNORE_TRAILING_SPACE) {
+        while (n > 0 && is_blank((unsigned char)s[n - 1]))
+            n--;
+        flags = 0;
+    }
     if (!flags) {
         for (i = 0; i < n; i++)
             h = h * 33 + (unsigned char)s[i];
@@ -63,6 +76,14 @@ unsigned long hash_text(const char* s, size_t n, unsigned flags)
 
 bool same_text(const char* a, size_t an, const char* b, size_t bn, unsigned flags)
 {
+    flags &= k_text;
+    if (flags == IGNORE_TRAILING_SPACE) {
+        while (an > 0 && is_blank((unsigned char)a[an - 1]))
+            an--;
+        while (bn > 0 && is_blank((unsigned char)b[bn - 1]))
+            bn--;
+        flags = 0;
+    }
     if (!flags)
         return an == bn && memcmp(a, b, an) == 0;
     size_t i = 0, j = 0;

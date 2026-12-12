@@ -82,7 +82,7 @@ output does.
   selection and its scroll position. Switching tabs means pointing the
   grid at another document's view and drawing one frame. No widgets are
   created or destroyed.
-- **EditSource** (`src/ttrcode/editsource.*`) is the `tw::Source` over
+- **EditSource** (`tg/editsource.*`, shared with ttrm) is the `tw::Source` over
   a `te::View`. On each frame it:
   - lays out the visible rows (a gutter with line numbers, then the
     cells from `View::row()`);

@@ -126,7 +126,7 @@ CORE_H = $(TH_H) src/core/port.h src/core/vector.h src/core/str.h src/core/geom.
 	src/core/theme.h \
 	src/core/audio.h src/core/net.h src/core/storage.h src/core/notify.h
 
-all: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv $(B)/ttrp
+all: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv $(B)/ttrp $(B)/ttrm
 
 $(B)/ttr: $(OBJS) $(B)/libth.a $(B)/libti.a $(B)/libtx.a
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(B)/libth.a $(B)/libti.a $(B)/libtx.a $(TI_LIBS) \
@@ -343,8 +343,10 @@ $(B)/tu_test_tu.o: $(B)/.dir tu/test/test_tu.cpp $(TU_H) $(TL_TERMINAL_H)
 # tv, the differences between versions of a text (tv/DESIGN.md):
 # libtv.a and its tests. "make tv-test" runs them.
 TV_OBJS = $(B)/tv_diff.o \
+	$(B)/tv_inline.o \
+	$(B)/tv_merge.o \
 	$(B)/tv_text.o
-TV_H = tv/diff.h
+TV_H = tv/diff.h tv/merge.h
 
 $(B)/libtv.a: $(TV_OBJS)
 	rm -f $@
@@ -352,6 +354,10 @@ $(B)/libtv.a: $(TV_OBJS)
 
 $(B)/tv_diff.o: $(B)/.dir tv/diff.cpp $(TV_H)
 	$(COMPILE) -c tv/diff.cpp -o $@
+$(B)/tv_inline.o: $(B)/.dir tv/inline.cpp $(TV_H)
+	$(COMPILE) -c tv/inline.cpp -o $@
+$(B)/tv_merge.o: $(B)/.dir tv/merge.cpp $(TV_H)
+	$(COMPILE) -c tv/merge.cpp -o $@
 $(B)/tv_text.o: $(B)/.dir tv/text.cpp $(TV_H)
 	$(COMPILE) -c tv/text.cpp -o $@
 
@@ -363,6 +369,16 @@ tv-test: $(B)/tv_test
 
 $(B)/tv_test_tv.o: $(B)/.dir tv/test/test_tv.cpp $(TV_H)
 	$(COMPILE) -c tv/test/test_tv.cpp -o $@
+
+# "make tv-bench": tv on big texts (ttrm/DESIGN.md section 4.4).
+$(B)/tv_bench: $(B)/tv_bench_tv.o $(B)/libtv.a
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/tv_bench_tv.o $(B)/libtv.a
+
+tv-bench: $(B)/tv_bench
+	$(B)/tv_bench
+
+$(B)/tv_bench_tv.o: $(B)/.dir tv/test/bench_tv.cpp $(TV_H)
+	$(COMPILE) -c tv/test/bench_tv.cpp -o $@
 
 # te, the text editing core shared by ttrc's editor and ttrcode
 # (te/DESIGN.md): libte.a and its tests. "make te-test" runs them.
@@ -447,6 +463,10 @@ $(B)/icon_ttrt.h: $(B)/.dir data/icons/ttrt.svg
 $(B)/icon_ttrcode.h: $(B)/.dir data/icons/ttrcode.svg
 	{ echo 'static const char k_icon_ttrcode[] ='; \
 	  sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/' data/icons/ttrcode.svg; \
+	  echo ';'; } > $@
+$(B)/icon_ttrm.h: $(B)/.dir data/icons/ttrm.svg
+	{ echo 'static const char k_icon_ttrm[] ='; \
+	  sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/' data/icons/ttrm.svg; \
 	  echo ';'; } > $@
 $(B)/icon_ttrv.h: $(B)/.dir data/icons/ttrv.svg
 	{ echo 'static const char k_icon_ttrv[] ='; \
@@ -1308,6 +1328,90 @@ $(B)/ttrp_uiicons.o: $(B)/.dir src/ttrp/uiicons.cpp src/ttrp/uiicons.h
 $(B)/ttrp_xcolors.o: $(B)/.dir src/ttrp/xcolors.cpp $(TTRP_H)
 	$(COMPILE) -c src/ttrp/xcolors.cpp -o $@
 
+# libtg.a: grid views on tw for ttrcode and ttrm (tg/DESIGN.md). Its
+# users link core_str.o too.
+TG_OBJS = $(B)/tg_celllist.o \
+	$(B)/tg_editsource.o
+TG_H = tg/celllist.h tg/editsource.h $(TE_H) $(TW_H) src/core/str.h src/core/vector.h
+
+$(B)/libtg.a: $(TG_OBJS)
+	rm -f $@
+	$(AR) rc $@ $(TG_OBJS)
+
+$(B)/tg_celllist.o: $(B)/.dir tg/celllist.cpp $(TG_H)
+	$(COMPILE) -c tg/celllist.cpp -o $@
+$(B)/tg_editsource.o: $(B)/.dir tg/editsource.cpp $(TG_H)
+	$(COMPILE) -c tg/editsource.cpp -o $@
+
+# ttrm, the compare tool (ttrm/DESIGN.md): tv + te + tg in Motif, the
+# comparing in a worker thread. "make ttrm-test" tests its row map.
+TTRM_OBJS = $(B)/ttrm_main.o \
+	$(B)/ttrm_app.o \
+	$(B)/ttrm_compare.o \
+	$(B)/ttrm_rowmap.o \
+	$(B)/ttrm_map3.o \
+	$(B)/ttrm_merge.o \
+	$(B)/ttrm_rediff.o \
+	$(B)/ttrm_dirscan.o \
+	$(B)/ttrm_ui.o \
+	$(B)/ttrm_dirwin.o \
+	$(B)/x11_svg.o \
+	$(B)/core_scale.o \
+	$(B)/core_settings.o \
+	$(B)/core_str.o
+TTRM_H = src/ttrm/app.h src/ttrm/compare.h src/ttrm/rowmap.h src/ttrm/rediff.h \
+	src/ttrm/map3.h src/ttrm/merge.h \
+	src/ttrm/dirscan.h src/ttrm/dirwin.h src/ttrm/ui.h $(TG_H) $(TE_H) $(TV_H) $(TW_H) \
+	$(TH_H) $(TX_H) src/core/settings.h src/core/str.h
+
+ttrm: $(B)/ttrm
+
+$(B)/ttrm: $(TTRM_OBJS) $(B)/libtg.a $(B)/libtt.a $(B)/libte.a $(B)/libtw.a $(B)/libtl.a \
+		$(B)/libtp.a $(B)/libth.a $(B)/libti.a $(B)/libtx.a $(B)/libtv.a $(B)/libtf.a
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(TTRM_OBJS) $(B)/libtg.a $(B)/libtt.a $(B)/libte.a \
+		$(B)/libtw.a $(B)/libtl.a $(B)/libtp.a $(B)/libth.a $(B)/libti.a $(B)/libtx.a \
+		$(B)/libtv.a $(B)/libtf.a $(TI_LIBS) $(TW_LIBS) $(LIBS) $(THREAD_LIBS)
+
+$(B)/ttrm_main.o: $(B)/.dir src/ttrm/main.cpp $(TTRM_H) $(B)/icon_ttrm.h
+	$(COMPILE) -I$(B) -DTTR_DATADIR=\"$(DATADIR)\" -c src/ttrm/main.cpp -o $@
+$(B)/ttrm_app.o: $(B)/.dir src/ttrm/app.cpp $(TTRM_H)
+	$(COMPILE) -c src/ttrm/app.cpp -o $@
+$(B)/ttrm_compare.o: $(B)/.dir src/ttrm/compare.cpp $(TTRM_H)
+	$(COMPILE) -c src/ttrm/compare.cpp -o $@
+$(B)/ttrm_rowmap.o: $(B)/.dir src/ttrm/rowmap.cpp src/ttrm/rowmap.h $(TV_H)
+	$(COMPILE) -c src/ttrm/rowmap.cpp -o $@
+$(B)/ttrm_map3.o: $(B)/.dir src/ttrm/map3.cpp src/ttrm/map3.h src/ttrm/rowmap.h $(TV_H)
+	$(COMPILE) -c src/ttrm/map3.cpp -o $@
+$(B)/ttrm_merge.o: $(B)/.dir src/ttrm/merge.cpp $(TTRM_H)
+	$(COMPILE) -c src/ttrm/merge.cpp -o $@
+$(B)/ttrm_rediff.o: $(B)/.dir src/ttrm/rediff.cpp src/ttrm/rediff.h src/ttrm/rowmap.h \
+		src/ttrm/compare.h $(TV_H) $(TE_H)
+	$(COMPILE) -c src/ttrm/rediff.cpp -o $@
+
+$(B)/ttrm_test_rowmap: $(B)/ttrm_test_rowmap.o $(B)/ttrm_rowmap.o $(B)/ttrm_rediff.o \
+		$(B)/ttrm_map3.o $(B)/libtv.a
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/ttrm_test_rowmap.o $(B)/ttrm_rowmap.o \
+		$(B)/ttrm_rediff.o $(B)/ttrm_map3.o $(B)/libtv.a
+$(B)/ttrm_test_rowmap.o: $(B)/.dir src/ttrm/test/test_rowmap.cpp src/ttrm/rowmap.h \
+		src/ttrm/rediff.h src/ttrm/map3.h $(TV_H)
+	$(COMPILE) -c src/ttrm/test/test_rowmap.cpp -o $@
+
+$(B)/ttrm_dirwin.o: $(B)/.dir src/ttrm/dirwin.cpp $(TTRM_H) $(TF_H) $(B)/icon_ttrm.h
+	$(COMPILE) -I$(B) -c src/ttrm/dirwin.cpp -o $@
+$(B)/ttrm_ui.o: $(B)/.dir src/ttrm/ui.cpp $(TTRM_H)
+	$(COMPILE) -c src/ttrm/ui.cpp -o $@
+$(B)/ttrm_dirscan.o: $(B)/.dir src/ttrm/dirscan.cpp src/ttrm/dirscan.h $(TV_H) src/core/str.h
+	$(COMPILE) -c src/ttrm/dirscan.cpp -o $@
+$(B)/ttrm_test_dirscan: $(B)/ttrm_test_dirscan.o $(B)/ttrm_dirscan.o $(B)/core_str.o $(B)/libtv.a
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(B)/ttrm_test_dirscan.o $(B)/ttrm_dirscan.o \
+		$(B)/core_str.o $(B)/libtv.a $(THREAD_LIBS)
+$(B)/ttrm_test_dirscan.o: $(B)/.dir src/ttrm/test/test_dirscan.cpp src/ttrm/dirscan.h $(TV_H)
+	$(COMPILE) -c src/ttrm/test/test_dirscan.cpp -o $@
+
+ttrm-test: $(B)/ttrm_test_rowmap $(B)/ttrm_test_dirscan
+	$(B)/ttrm_test_rowmap
+	$(B)/ttrm_test_dirscan
+
 # ttrcode, the code editor (ttrcode/DESIGN.md): te + tw + tt in Motif.
 TTRCODE_OBJS = $(B)/ttrcode_main.o \
 	$(B)/ttrcode_about.o \
@@ -1316,13 +1420,11 @@ TTRCODE_OBJS = $(B)/ttrcode_main.o \
 	$(B)/ttrcode_app.o \
 	$(B)/ttrcode_attach.o \
 	$(B)/ttrcode_breakpoints.o \
-	$(B)/ttrcode_celllist.o \
 	$(B)/ttrcode_datatip.o \
 	$(B)/ttrcode_disassembly.o \
 	$(B)/ttrcode_debug.o \
 	$(B)/ttrcode_debugpanes.o \
 	$(B)/ttrcode_debugtool.o \
-	$(B)/ttrcode_editsource.o \
 	$(B)/ttrcode_findfiles.o \
 	$(B)/ttrcode_settings.o \
 	$(B)/ttrcode_valuetree.o \
@@ -1330,17 +1432,17 @@ TTRCODE_OBJS = $(B)/ttrcode_main.o \
 	$(B)/core_scale.o \
 	$(B)/core_settings.o \
 	$(B)/core_str.o
-TTRCODE_H = src/ttrcode/app.h src/ttrcode/celllist.h \
-	src/ttrcode/editsource.h src/ttrcode/valuetree.h $(TE_H) $(TT_H) $(TW_H) \
+TTRCODE_H = src/ttrcode/app.h src/ttrcode/tgnames.h \
+	src/ttrcode/valuetree.h $(TG_H) $(TE_H) $(TT_H) $(TW_H) \
 	$(TH_H) $(TX_H) $(TD_H) \
 	src/core/settings.h src/core/str.h src/core/vector.h $(TA_H)
 
 ttrcode: $(B)/ttrcode
 
-$(B)/ttrcode: $(TTRCODE_OBJS) $(B)/libtt.a $(B)/libte.a $(B)/libtw.a $(B)/libtl.a \
+$(B)/ttrcode: $(TTRCODE_OBJS) $(B)/libtg.a $(B)/libtt.a $(B)/libte.a $(B)/libtw.a $(B)/libtl.a \
 		$(B)/libtp.a $(B)/libth.a $(B)/libti.a $(B)/libtx.a $(B)/libtd.a $(B)/libdwarf.a \
 		$(B)/libta.a $(B)/libtv.a $(B)/ttra
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(TTRCODE_OBJS) $(B)/libtt.a $(B)/libte.a \
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(TTRCODE_OBJS) $(B)/libtg.a $(B)/libtt.a $(B)/libte.a \
 		$(B)/libtw.a $(B)/libtl.a $(B)/libtp.a $(B)/libth.a $(B)/libti.a $(B)/libtx.a \
 		$(B)/libtd.a $(B)/libdwarf.a $(B)/libta.a $(B)/libtv.a $(TI_LIBS) $(TW_LIBS) $(LIBS)
 
@@ -1368,17 +1470,12 @@ $(B)/ttrcode_agent.o: $(B)/.dir src/ttrcode/agent.cpp $(TTRCODE_H)
 	$(COMPILE) -c src/ttrcode/agent.cpp -o $@
 $(B)/ttrcode_disassembly.o: $(B)/.dir src/ttrcode/disassembly.cpp $(TTRCODE_H)
 	$(COMPILE) -c src/ttrcode/disassembly.cpp -o $@
-$(B)/ttrcode_celllist.o: $(B)/.dir src/ttrcode/celllist.cpp $(TTRCODE_H)
-	$(COMPILE) -c src/ttrcode/celllist.cpp -o $@
 $(B)/ttrcode_valuetree.o: $(B)/.dir src/ttrcode/valuetree.cpp $(TTRCODE_H)
 	$(COMPILE) -c src/ttrcode/valuetree.cpp -o $@
 $(B)/ttrcode_findfiles.o: $(B)/.dir src/ttrcode/findfiles.cpp $(TTRCODE_H)
 	$(COMPILE) -c src/ttrcode/findfiles.cpp -o $@
 $(B)/ttrcode_settings.o: $(B)/.dir src/ttrcode/settings.cpp $(TTRCODE_H)
 	$(COMPILE) -c src/ttrcode/settings.cpp -o $@
-$(B)/ttrcode_editsource.o: $(B)/.dir src/ttrcode/editsource.cpp src/ttrcode/editsource.h \
-		$(TE_H) tw/tw.h
-	$(COMPILE) -c src/ttrcode/editsource.cpp -o $@
 
 $(B)/tl_charset.o: $(B)/.dir tl/charset.cpp tl/charset.h tl/port.h
 	$(COMPILE) -c tl/charset.cpp -o $@
@@ -1587,7 +1684,7 @@ asan:
 # A running ttr cannot be overwritten ("Text file busy"), but it can be
 # renamed: the old one becomes ttr.old and keeps running, and Restart ttr
 # starts the new one.
-install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttra $(B)/ttrv $(B)/ttrp
+install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttra $(B)/ttrv $(B)/ttrp $(B)/ttrm
 	mkdir -p $(DESTDIR)$(BINDIR) $(DESTDIR)$(XSESSIONDIR)
 	if [ -f $(DESTDIR)$(BINDIR)/ttr ]; then \
 		mv -f $(DESTDIR)$(BINDIR)/ttr $(DESTDIR)$(BINDIR)/ttr.old; fi
@@ -1608,6 +1705,9 @@ install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttra $(B)/ttrv
 	rm -f $(DESTDIR)$(BINDIR)/ttrcode
 	cp $(B)/ttrcode $(DESTDIR)$(BINDIR)/ttrcode
 	chmod 755 $(DESTDIR)$(BINDIR)/ttrcode
+	rm -f $(DESTDIR)$(BINDIR)/ttrm
+	cp $(B)/ttrm $(DESTDIR)$(BINDIR)/ttrm
+	chmod 755 $(DESTDIR)$(BINDIR)/ttrm
 	rm -f $(DESTDIR)$(BINDIR)/ttra
 	cp $(B)/ttra $(DESTDIR)$(BINDIR)/ttra
 	chmod 755 $(DESTDIR)$(BINDIR)/ttra
@@ -1647,10 +1747,10 @@ install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttra $(B)/ttrv
 		$(DESTDIR)$(DATADIR)/schemes/irix/* $(DESTDIR)$(DATADIR)/schemes/text/*
 	mkdir -p $(DESTDIR)$(ICONDIR) $(DESTDIR)$(APPDIR)
 	cp data/icons/ttr.svg data/icons/ttrt.svg data/icons/ttrcode.svg data/icons/ttrv.svg \
-		data/icons/ttrp.svg $(DESTDIR)$(ICONDIR)
+		data/icons/ttrp.svg data/icons/ttrm.svg $(DESTDIR)$(ICONDIR)
 	chmod 644 $(DESTDIR)$(ICONDIR)/ttr.svg $(DESTDIR)$(ICONDIR)/ttrt.svg \
 		$(DESTDIR)$(ICONDIR)/ttrcode.svg $(DESTDIR)$(ICONDIR)/ttrv.svg \
-		$(DESTDIR)$(ICONDIR)/ttrp.svg
+		$(DESTDIR)$(ICONDIR)/ttrp.svg $(DESTDIR)$(ICONDIR)/ttrm.svg
 	cp dist/applications/ttrt.desktop dist/applications/ttrcode.desktop \
 		dist/applications/ttrv.desktop dist/applications/ttrp.desktop $(DESTDIR)$(APPDIR)
 	chmod 644 $(DESTDIR)$(APPDIR)/ttrt.desktop $(DESTDIR)$(APPDIR)/ttrcode.desktop \
@@ -1660,7 +1760,7 @@ uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/ttr $(DESTDIR)$(BINDIR)/ttr.old \
 		$(DESTDIR)$(BINDIR)/ttrt $(DESTDIR)$(BINDIR)/ttr-session \
 		$(DESTDIR)$(BINDIR)/ttrc $(DESTDIR)$(BINDIR)/ttrcode $(DESTDIR)$(BINDIR)/ttra $(DESTDIR)$(BINDIR)/ttrv $(DESTDIR)$(BINDIR)/ttre \
-		$(DESTDIR)$(BINDIR)/ttrp \
+		$(DESTDIR)$(BINDIR)/ttrp $(DESTDIR)$(BINDIR)/ttrm \
 		$(DESTDIR)$(TERMINFO_DIR)/t/ttrt $(DESTDIR)$(TERMINFO_DIR)/x/xterm-ttrt \
 		$(DESTDIR)/usr/share/terminfo/t/ttrt $(DESTDIR)/usr/share/terminfo/x/xterm-ttrt \
 		$(DESTDIR)/usr/share/lib/terminfo/t/ttrt \
@@ -1668,7 +1768,7 @@ uninstall:
 		$(DESTDIR)$(XSESSIONDIR)/ttr.desktop \
 		$(DESTDIR)$(ICONDIR)/ttr.svg $(DESTDIR)$(ICONDIR)/ttrt.svg \
 		$(DESTDIR)$(ICONDIR)/ttrcode.svg $(DESTDIR)$(ICONDIR)/ttrv.svg \
-		$(DESTDIR)$(ICONDIR)/ttrp.svg \
+		$(DESTDIR)$(ICONDIR)/ttrp.svg $(DESTDIR)$(ICONDIR)/ttrm.svg \
 		$(DESTDIR)$(APPDIR)/ttrt.desktop $(DESTDIR)$(APPDIR)/ttrcode.desktop \
 		$(DESTDIR)$(APPDIR)/ttrv.desktop $(DESTDIR)$(APPDIR)/ttrp.desktop
 	rm -rf $(DESTDIR)$(DATADIR) $(DESTDIR)$(TTRC_DATADIR)

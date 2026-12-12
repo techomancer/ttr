@@ -14,6 +14,7 @@
 #include "../tl/port.h"
 
 #include <stddef.h>
+#include <stdlib.h>
 
 namespace te {
 
@@ -42,10 +43,19 @@ public:
      * when every line has it (the file is then saved that way again).
      * Clears undo and the modified flag. */
     void set_text(const char* data, size_t n);
+    /* The same, but the document takes the malloc'd buffer itself and
+     * its lines point into it until they are edited: no copy per line,
+     * for big files. */
+    void adopt_text(char* data, size_t n);
     /* The whole text with its line ends; malloc'd, *n bytes. */
     char* text(size_t* n) const;
     bool crlf() const { return crlf_; }
     void set_crlf(bool on) { crlf_ = on; }
+    /* How the file is written (te/file.h): the text itself is always
+     * UTF-8 (or bytes). Kept across set_text(). */
+    enum Encoding { UTF8, UTF8_BOM, UTF16LE, UTF16BE };
+    Encoding encoding() const { return encoding_; }
+    void set_encoding(Encoding e) { encoding_ = e; }
 
     long lines() const { return n_; }
     const char* line(long i) const { return lines_[i].s; }
@@ -85,6 +95,14 @@ public:
     /* The first line changed since the last call, or -1 (for one
      * consumer: the document's syntax colouring). */
     long take_changed();
+    /* The lines edited since the last take_edits() (for ttrm, which
+     * compares them again): every change lies in lines first ..
+     * lines()-tail-1, and the last tail lines were not touched. False
+     * when nothing changed. A new text (set_text) counts as no edit. */
+    bool take_edits(long* first, long* tail);
+    /* The undo step the text is at (0: none); hosts that share one undo
+     * order among several documents track it (ttrm). */
+    unsigned long undo_step() const { return state(); }
 
     /* Search, within lines (patterns do not cross line ends). Forward
      * searches start at 'from', backward ones end just before it. False
@@ -96,10 +114,19 @@ public:
     int replace_all(const char* from, const char* to, bool match_case, bool whole_word = false);
 
 private:
+    /* cap 0: the line's bytes are in buf_, not its own (own() copies
+     * them before they change). */
     struct Line {
         char* s;
         size_t len, cap;
     };
+    void own(Line& l);
+    static void free_line(Line& l)
+    {
+        if (l.cap)
+            free(l.s);
+    }
+    void lines_from(char* data, size_t n);
     struct Op {
         bool insert;        /* the change inserted text (undo erases it) */
         Pos at;
@@ -115,13 +142,16 @@ private:
     void record(bool insert, Pos at, const char* s, size_t n);
     void clear_ops(Op* ops, long* count);
     void touch(long line);
+    void edited(long first, long last);
     void push_op(Op** ops, long* count, long* cap, const Op& op);
     /* The group id of the last undo step: identifies the text's state. */
     unsigned long state() const { return undo_n_ ? undo_[undo_n_ - 1].group : 0; }
 
     Line* lines_;
     long n_, cap_;
+    char* buf_;         /* the loaded text, which unedited lines point into */
     bool crlf_;
+    Encoding encoding_;
     Op* undo_;
     long undo_n_, undo_cap_;
     Op* redo_;
@@ -133,6 +163,7 @@ private:
     unsigned long saved_;       /* state() when saved */
     unsigned long version_;
     long changed_from_;
+    long edit_first_, edit_tail_;  /* take_edits(); edit_first_ -1: none */
 
     Document(const Document&);
     Document& operator=(const Document&);

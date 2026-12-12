@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ttrm: a window with two panes of text and the bands of their
+     differences between them. Drawn on a 48 pixel grid so it stays sharp
+     at 16, 32 and 48 pixels. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <!-- The window and its title bar -->
+  <rect x="2" y="4" width="44" height="40" fill="#1c1c1c"/>
+  <rect x="3" y="5" width="42" height="38" fill="#c0c0c0"/>
+  <rect x="3" y="5" width="42" height="5" fill="#4a6ea8"/>
+  <!-- The two panes -->
+  <rect x="5" y="12" width="17" height="29" fill="#808080"/>
+  <rect x="6" y="13" width="16" height="28" fill="#ffffff"/>
+  <rect x="26" y="12" width="17" height="29" fill="#808080"/>
+  <rect x="27" y="13" width="16" height="28" fill="#ffffff"/>
+  <!-- A changed line on both sides -->
+  <rect x="6" y="18" width="16" height="4" fill="#a8c4f0"/>
+  <rect x="27" y="18" width="16" height="4" fill="#a8c4f0"/>
+  <polygon points="22,18 27,18 27,22 22,22" fill="#5a86cc"/>
+  <!-- Lines only the right side has, a filler on the left -->
+  <rect x="6" y="27" width="16" height="6" fill="#e2e2e2"/>
+  <rect x="27" y="27" width="16" height="6" fill="#bfe8b4"/>
+  <polygon points="22,27 27,27 27,33 22,27" fill="#4ca64c"/>
+  <!-- Text -->
+  <g fill="#404040">
+    <rect x="8" y="15" width="10" height="1"/>
+    <rect x="8" y="19" width="12" height="1"/>
+    <rect x="8" y="24" width="8" height="1"/>
+    <rect x="8" y="36" width="11" height="1"/>
+    <rect x="29" y="15" width="10" height="1"/>
+    <rect x="29" y="19" width="9" height="1"/>
+    <rect x="29" y="24" width="8" height="1"/>
+    <rect x="29" y="28" width="12" height="1"/>
+    <rect x="29" y="31" width="7" height="1"/>
+    <rect x="29" y="36" width="11" height="1"/>
+  </g>
+</svg>

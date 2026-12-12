@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-namespace ttrcode {
+namespace tg {
 
 namespace {
 
@@ -26,7 +26,7 @@ bool same(const tw::CellData& a, const tw::CellData& b)
 } /* namespace */
 
 EditSource::EditSource()
-    : v_(0), marks_(0), numbers_(true), cols_(0), rows_(0), gutter_(0), cur_(0), prev_(0), line_(0), lo_(0),
+    : v_(0), marks_(0), rs_(0), top_row_(0), show_cursor_(true), numbers_(true), cols_(0), rows_(0), gutter_(0), cur_(0), prev_(0), line_(0), lo_(0),
       hi_(0), full_(true), scroll_(0), prev_valid_(false), prev_top_(0), prev_left_(0),
       prev_gutter_(0), prev_cx_(-1), prev_cy_(-1)
 {
@@ -44,6 +44,14 @@ EditSource::EditSource()
     colors_.current_line = 0xf2f2f2;
     colors_.ruler = 0xd0d0d0;
     colors_.whitespace = 0xb0b0b0;
+    diff_.changed = 0xdde8f8;
+    diff_.changed_text = 0xa8c4f0;
+    diff_.added = 0xd4f2cc;
+    diff_.removed = 0xf6d4d4;
+    diff_.filler = 0xe2e2e2;
+    diff_.ignored_text = 0xa0a0a0;
+    diff_.conflict = 0xffd8a8;
+    diff_.current = 0xe08000;
 }
 
 EditSource::~EditSource()
@@ -73,6 +81,35 @@ void EditSource::set_look(const EditLook& l)
 {
     look_ = l;
     full_ = true;
+}
+
+void EditSource::set_rows(const RowSource* rs)
+{
+    rs_ = rs;
+    full_ = true;
+}
+
+void EditSource::set_top(long row)
+{
+    top_row_ = row < 0 ? 0 : row;
+}
+
+long EditSource::top() const
+{
+    if (rs_)
+        return top_row_;
+    return v_ ? v_->top() : 0;
+}
+
+void EditSource::set_diff_colors(const DiffColors& c)
+{
+    diff_ = c;
+    full_ = true;
+}
+
+void EditSource::set_cursor_visible(bool on)
+{
+    show_cursor_ = on;
 }
 
 void EditSource::set_line_numbers(bool on)
@@ -136,14 +173,42 @@ void EditSource::layout()
     int tcols = cols_ - gutter_;
     long caret_row = v_ && look_.highlight_line ? v_->cursor().line - v_->top() : -1;
     int ruler_x = look_.ruler > 0 && v_ ? look_.ruler - v_->left() : -1;
+    long caret_line = v_ && look_.highlight_line ? v_->cursor().line : -1;
     for (int y = 0; y < rows_; y++) {
         tw::CellData* row = cur_ + (size_t)y * (size_t)cols_;
-        bool have = v_ && v_->row(y, line_);
-        int marks = have && marks_ ? marks_->line_marks(v_, v_->top() + y) : 0;
+        RowInfo ri;
+        ri.line = -1;
+        ri.kind = ROW_PLAIN;
+        ri.current = false;
+        ri.nspans = 0;
+        ri.spans = 0;
+        bool have;
+        if (rs_) {
+            long r = top_row_ + y;
+            if (v_ && r < rs_->rows())
+                rs_->row(r, &ri);
+            else
+                ri.kind = ROW_NONE;
+            have = ri.line >= 0 && v_->line_cells(ri.line, line_);
+        } else {
+            have = v_ && v_->row(y, line_);
+            ri.line = have ? v_->top() + y : -1;
+        }
+        int marks = have && marks_ ? marks_->line_marks(v_, ri.line) : 0;
         /* The caret's line, unless a selection covers it. */
         tw::CellStyle base = text;
-        if (have && y == caret_row && !v_->has_selection())
+        if (have && (rs_ ? ri.line == caret_line : y == caret_row) && !v_->has_selection())
             base.bg = colors_.current_line;
+        /* What the row is in a comparison. */
+        switch (ri.kind) {
+        case ROW_CHANGED: base.bg = diff_.changed; break;
+        case ROW_ADDED: base.bg = diff_.added; break;
+        case ROW_REMOVED: base.bg = diff_.removed; break;
+        case ROW_FILLER: base.bg = diff_.filler; break;
+        case ROW_CONFLICT: base.bg = diff_.conflict; break;
+        case ROW_IGNORED: base.fg = diff_.ignored_text; base.deco = base.fg; break;
+        default: break;
+        }
         /* Where the program stopped: VC6's yellow. */
         if (marks & MARK_CURRENT) {
             base.bg = 0xffff80;
@@ -153,7 +218,7 @@ void EditSource::layout()
         char num[24];
         num[0] = 0;
         if (have && gutter_ > 0)
-            sprintf(num, "%ld", v_->top() + y + 1);
+            sprintf(num, "%ld", ri.line + 1);
         int nl = (int)strlen(num);
         for (int x = 0; x < gutter_; x++) {
             int k = x - (gutter_ - 1 - nl);
@@ -176,6 +241,11 @@ void EditSource::layout()
                 m.style.fg = 0xd00000;
             }
         }
+        /* The current difference: a bar in the gutter's last cell. */
+        if (ri.current && gutter_ > 1) {
+            row[gutter_ - 1].cp = ' ';
+            row[gutter_ - 1].style.bg = diff_.current;
+        }
         /* The agent's changes: a bar in the gutter's last cell. */
         if ((marks & (MARK_ADDED | MARK_CHANGED | MARK_DELETED)) && gutter_ > 1) {
             tw::CellData& m = row[gutter_ - 1];
@@ -189,6 +259,8 @@ void EditSource::layout()
                 c.cp = ' ';
                 c.width = 1;
                 c.style = text;
+                if (ri.kind == ROW_FILLER)
+                    c.style.bg = diff_.filler;
                 if (x == ruler_x) {
                     c.style.flags |= tw::S_LEFT_LINE;
                     c.style.deco = colors_.ruler;
@@ -225,6 +297,27 @@ void EditSource::layout()
                 c.style.deco = colors_.ruler;
             }
         }
+        /* The changed bytes of a changed line, in the stronger tone. */
+        if (have && ri.kind == ROW_CHANGED && ri.nspans > 0) {
+            int left = v_->left();
+            size_t len = v_->document().length(ri.line);
+            for (long k = 0; k < ri.nspans; k++) {
+                const tv::Span& sp = ri.spans[k];
+                size_t a = sp.at < len ? sp.at : len;
+                size_t b = sp.at + sp.n < len ? sp.at + sp.n : len;
+                int x0 = v_->column_of(te::Pos(ri.line, a)) - left;
+                int x1 = b > a ? v_->column_of(te::Pos(ri.line, b)) - left : x0 + 1;
+                if (x0 < 0)
+                    x0 = 0;
+                if (x1 > tcols)
+                    x1 = tcols;
+                for (int x = x0; x < x1; x++) {
+                    tw::CellData& c = row[gutter_ + x];
+                    if (c.style.bg == base.bg)
+                        c.style.bg = diff_.changed_text;
+                }
+            }
+        }
     }
 }
 
@@ -244,7 +337,7 @@ void EditSource::frame_begin()
         full_ = true;
     if (full_)
         return;
-    long d = v_->top() - prev_top_;
+    long d = top() - prev_top_;
     if (d != 0 && d > -rows_ && d < rows_) {
         scroll_ = (int)d;
     } else if (d != 0) {
@@ -312,7 +405,18 @@ tw::Cursor EditSource::cursor() const
     c.wide = false;
     c.shape = look_.cursor;
     int x, y;
-    if (v_ && v_->screen_cursor(&x, &y) && x + gutter_ < cols_) {
+    if (!show_cursor_ || !v_)
+        return c;
+    bool on;
+    if (rs_) {
+        long r = rs_->row_of(v_->cursor().line);
+        x = v_->column_of(v_->cursor()) - v_->left();
+        y = (int)(r - top_row_);
+        on = r >= 0 && r >= top_row_ && r - top_row_ < rows_ && x >= 0 && x < cols_ - gutter_;
+    } else {
+        on = v_->screen_cursor(&x, &y);
+    }
+    if (on && x + gutter_ < cols_) {
         c.x = x + gutter_;
         c.y = y;
         c.visible = true;
@@ -329,7 +433,7 @@ void EditSource::frame_done()
     full_ = false;
     scroll_ = 0;
     if (v_) {
-        prev_top_ = v_->top();
+        prev_top_ = top();
         prev_left_ = v_->left();
     }
     prev_gutter_ = gutter_;
@@ -338,4 +442,4 @@ void EditSource::frame_done()
     prev_cy_ = c.visible ? c.y : -1;
 }
 
-} /* namespace ttrcode */
+} /* namespace tg */

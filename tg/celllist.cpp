@@ -6,7 +6,7 @@
 #include <Xm/Form.h>
 #include <Xm/ScrollBar.h>
 
-namespace ttrcode {
+namespace tg {
 
 namespace {
 
@@ -735,4 +735,4 @@ void CellList::cells(int y, int lo, int hi, tw::CellData* out) const
     free(line);
 }
 
-} /* namespace ttrcode */
+} /* namespace tg */

@@ -6,8 +6,7 @@
 #ifndef TTRCODE_APP_H
 #define TTRCODE_APP_H
 
-#include "celllist.h"
-#include "editsource.h"
+#include "tgnames.h"
 #include "valuetree.h"
 
 #include "../../ta/client.h"

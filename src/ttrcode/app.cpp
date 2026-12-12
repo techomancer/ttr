@@ -1258,10 +1258,13 @@ void App::update_ui()
                      build_note_.c_str());
             lead = b2;
         }
-        snprintf(st, sizeof(st), "%s%sLn %ld, Col %d     %s     %s     %s", lead.c_str(),
+        /* The encoding only when it is not plain UTF-8. */
+        static const char* const enc[] = {"", "     UTF-8 BOM", "     UTF-16 LE",
+                                          "     UTF-16 BE"};
+        snprintf(st, sizeof(st), "%s%sLn %ld, Col %d     %s     %s%s     %s", lead.c_str(),
                  lead.empty() ? "" : "     ", c.line + 1, d->view.column_of(c) + 1,
                  te::language_name(d->syntax.language()), d->text.crlf() ? "CRLF" : "LF",
-                 d->path.empty() ? d->name.c_str() : d->path.c_str());
+                 enc[d->text.encoding()], d->path.empty() ? d->name.c_str() : d->path.c_str());
         if (d->shown_modified != d->text.modified())
             update_tab(d);
     } else {

@@ -2,12 +2,15 @@
  * editing commands, layout). */
 #include "../diff.h"
 #include "../document.h"
+#include "../file.h"
 #include "../syntax.h"
 #include "../view.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static int g_checks, g_failures;
 
@@ -49,6 +52,100 @@ static void check_pos(te::Pos p, long l, size_t c, const char* file, int line)
 static void load(te::Document& d, const char* s)
 {
     d.set_text(s, strlen(s));
+}
+
+/* Lines that point into the loaded text are copied before they change;
+ * undo brings back the text as loaded. */
+static void test_borrowed()
+{
+    te::Document d;
+    const char* text = "alpha\nbeta\ngamma\ndelta";
+    char* buf = (char*)malloc(strlen(text) + 1);
+    strcpy(buf, text);
+    d.adopt_text(buf, strlen(text));
+    CHECK(d.lines() == 4 && d.length(1) == 4);
+    d.insert(te::Pos(1, 2), "XY", 2);
+    CHECK_TEXT(d, "alpha\nbeXYta\ngamma\ndelta");
+    CHECK(strcmp(buf, text) == 0);      /* the loaded text is not written */
+    d.erase(te::Pos(0, 3), te::Pos(2, 1));
+    CHECK_TEXT(d, "alpamma\ndelta");
+    d.insert(te::Pos(1, 5), "\nnew", 4);
+    CHECK_TEXT(d, "alpamma\ndelta\nnew");
+    te::Pos c;
+    while (d.undo(&c))
+        ;
+    CHECK_TEXT(d, text);
+    CHECK(!d.modified());
+    CHECK(strcmp(buf, text) == 0);
+    /* CRLF lines leave out their CR. */
+    const char* crlf = "a\r\nbc\r\n";
+    buf = (char*)malloc(strlen(crlf) + 1);
+    strcpy(buf, crlf);
+    d.adopt_text(buf, strlen(crlf));
+    CHECK(d.crlf() && d.lines() == 3 && d.length(0) == 1 && d.length(1) == 2);
+    d.insert(te::Pos(0, 1), "z", 1);
+    CHECK_TEXT(d, "az\r\nbc\r\n");
+}
+
+static bool write_raw(const char* path, const char* s, size_t n)
+{
+    FILE* f = fopen(path, "wb");
+    if (!f)
+        return false;
+    bool ok = fwrite(s, 1, n, f) == n;
+    return fclose(f) == 0 && ok;
+}
+
+static bool file_is(const char* path, const char* want, size_t n)
+{
+    char* got;
+    size_t gn;
+    if (te::read_file(path, &got, &gn, 0) != 0)
+        return false;
+    bool ok = gn == n && memcmp(got, want, n) == 0;
+    free(got);
+    return ok;
+}
+
+/* Files: byte order marks and UTF-16 come back as they were. */
+static void test_files()
+{
+    char path[64];
+    sprintf(path, "/tmp/te_test_%ld", (long)getpid());
+    te::Document d;
+    time_t t;
+
+    static const char bom8[] = "\xef\xbb\xbfh\xc3\xa9\n";
+    CHECK(write_raw(path, bom8, 7));
+    CHECK(te::load_file(d, path, &t) == 0 && t != 0);
+    CHECK(d.encoding() == te::Document::UTF8_BOM);
+    CHECK_TEXT(d, "h\xc3\xa9\n");
+    CHECK(te::save_file(d, path, 0) == 0 && file_is(path, bom8, 7));
+
+    /* "a", U+00E9, U+1F600 (a surrogate pair), "\n" */
+    static const char le[] = "\xff\xfe" "a\0" "\xe9\0" "\x3d\xd8\x00\xde" "\n\0";
+    static const char be[] = "\xfe\xff" "\0a" "\0\xe9" "\xd8\x3d\xde\x00" "\0\n";
+    static const char utf8[] = "a\xc3\xa9\xf0\x9f\x98\x80\n";
+    CHECK(write_raw(path, le, 12));
+    CHECK(te::load_file(d, path, 0) == 0 && d.encoding() == te::Document::UTF16LE);
+    CHECK_TEXT(d, utf8);
+    CHECK(te::save_file(d, path, 0) == 0 && file_is(path, le, 12));
+    CHECK(write_raw(path, be, 12));
+    CHECK(te::load_file(d, path, 0) == 0 && d.encoding() == te::Document::UTF16BE);
+    CHECK_TEXT(d, utf8);
+    d.insert(te::Pos(0, 0), "b", 1);
+    static const char be2[] = "\xfe\xff" "\0b" "\0a" "\0\xe9" "\xd8\x3d\xde\x00" "\0\n";
+    CHECK(te::save_file(d, path, 0) == 0 && file_is(path, be2, 14));
+
+    /* Plain UTF-8 stays without a mark; a missing file is empty. */
+    CHECK(write_raw(path, "x\n", 2));
+    CHECK(te::load_file(d, path, 0) == 0 && d.encoding() == te::Document::UTF8);
+    unlink(path);
+    CHECK(te::load_file(d, path, 0) == ENOENT && d.lines() == 1 && d.length(0) == 0);
+
+    CHECK(te::looks_binary("ab\0c", 4));
+    CHECK(!te::looks_binary("abc", 3));
+    CHECK(!te::looks_binary(le, 12));
 }
 
 static void test_document()
@@ -741,9 +838,61 @@ static void test_diff()
     CHECK(unordered == 0);
 }
 
+/* take_edits(): the lines outside first .. lines()-tail-1 are the old
+ * text's first and last lines, after any mix of edits, undo and redo. */
+static void test_edits()
+{
+    te::Document d;
+    d.set_text("a\nb\nc\nd\ne\nf\ng\nh", 15);
+    long first = -1, tail = -1;
+    CHECK(!d.take_edits(&first, &tail));
+    d.insert(te::Pos(2, 1), "x\ny", 3);
+    CHECK(d.take_edits(&first, &tail));
+    CHECK(first == 2 && tail == 5);
+    CHECK(!d.take_edits(&first, &tail));
+    srand(7);
+    for (int round = 0; round < 300; round++) {
+        size_t n;
+        char* before = d.text(&n);
+        te::Document old;
+        old.set_text(before, n);
+        free(before);
+        d.take_edits(&first, &tail);
+        int edits = 1 + rand() % 3;
+        for (int e = 0; e < edits; e++) {
+            long l = rand() % d.lines();
+            te::Pos p(l, (size_t)(rand() % (d.length(l) + 1)));
+            int what = rand() % 4;
+            if (what == 0)
+                d.insert(p, "q\nr", 3);
+            else if (what == 1)
+                d.insert(p, "z", 1);
+            else if (what == 2) {
+                long l2 = l + rand() % 3;
+                d.erase(p, d.clamp(te::Pos(l2, (size_t)(rand() % 3))));
+            } else if (d.can_undo())
+                d.undo(0);
+        }
+        if (!d.take_edits(&first, &tail))
+            continue;
+        bool ok = first >= 0 && tail >= 0 && first + tail <= d.lines() &&
+                  first + tail <= old.lines();
+        for (long i = 0; ok && i < first; i++)
+            ok = d.length(i) == old.length(i) && memcmp(d.line(i), old.line(i), d.length(i)) == 0;
+        for (long i = 1; ok && i <= tail; i++) {
+            long a = d.lines() - i, b = old.lines() - i;
+            ok = d.length(a) == old.length(b) && memcmp(d.line(a), old.line(b), d.length(a)) == 0;
+        }
+        CHECK(ok);
+    }
+}
+
 int main()
 {
+    test_edits();
     test_document();
+    test_borrowed();
+    test_files();
     test_typing_merge();
     test_find();
     test_moves();

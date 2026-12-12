@@ -658,6 +658,11 @@ void View::follow()
         left_ = 0;
 }
 
+void View::set_left(int col)
+{
+    left_ = col > 0 ? col : 0;
+}
+
 void View::refit()
 {
     int c = column_of(doc_.clamp(cur_));
@@ -704,6 +709,11 @@ Pos View::pos_at(long line, int want) const
 
 bool View::row(int y, Cell* out) const
 {
+    return line_cells(top_ + y, out);
+}
+
+bool View::line_cells(long line, Cell* out) const
+{
     for (int x = 0; x < cols_; x++) {
         out[x].cp = ' ';
         out[x].width = 1;
@@ -711,7 +721,6 @@ bool View::row(int y, Cell* out) const
         out[x].syn = 0;
         out[x].ws = 0;
     }
-    long line = top_ + y;
     if (line < 0 || line >= doc_.lines())
         return false;
     Pos a, b;

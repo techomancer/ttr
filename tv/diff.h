@@ -37,7 +37,22 @@ struct Line {
 enum {
     IGNORE_TRAILING_SPACE = 1,  /* blanks (and a CR) at the end of a line */
     IGNORE_SPACE_CHANGE = 2,    /* runs of blanks are one blank; and the above */
-    IGNORE_ALL_SPACE = 4        /* blanks anywhere */
+    IGNORE_ALL_SPACE = 4,       /* blanks anywhere */
+    IGNORE_CASE = 8,            /* A-Z as a-z */
+    IGNORE_BLANK_LINES = 16     /* compare_lines(): a hunk of blank lines only
+                                 * is ignored() (diff -B) */
+};
+
+/* A line the caller wants a change of ignored (Diff::set_filter): a
+ * pattern it matches, say. */
+typedef bool (*LineFilter)(const char* s, size_t n, void* ctx);
+
+/* How to find the changes (Diff::set_algorithm). */
+enum {
+    MYERS = 0,      /* the shortest diff (or near it, past the cost limit) */
+    HISTOGRAM = 1   /* git's: anchored on the rarest common lines, so code
+                     * lines up by its functions rather than by braces;
+                     * not always the shortest */
 };
 
 class Diff {
@@ -45,10 +60,21 @@ public:
     Diff();
     ~Diff();
 
+    /* MYERS (the default) or HISTOGRAM. */
+    void set_algorithm(int a) { algorithm_ = a; }
+    /* compare_lines(): a hunk whose lines all pass the filter (or are
+     * blank, with IGNORE_BLANK_LINES) is ignored(); null: none. */
+    void set_filter(LineFilter f, void* ctx)
+    {
+        filter_ = f;
+        filter_ctx_ = ctx;
+    }
+
     /* How hard to look before settling for a diff that is correct but
      * not the shortest: the number of steps (edits) the search of one
-     * part may take; 0 is no limit. The default, 4096, keeps texts that
-     * have little in common from taking long. */
+     * part may take; 0 is no limit. The default, -1, is the square root
+     * of the input's length, at least 256 (as git's): texts that have
+     * little in common don't take long, even on an Indy. */
     void set_max_cost(long c) { max_cost_ = c; }
 
     /* Compare n ids with m ids. The result replaces the last one. */
@@ -67,16 +93,25 @@ public:
     /* The hunks as a malloc'd array (null when there are none), now the
      * caller's; the Diff is empty after. */
     Hunk* take(long* count);
-    /* Every part was searched to the end: the diff is the shortest. */
+    /* Every part was searched to the end: the diff is the shortest
+     * (with HISTOGRAM: no part went past the cost limit). */
     bool exact() const { return exact_; }
+    /* Hunk i is only blank or filtered lines (compare_lines() with
+     * IGNORE_BLANK_LINES or a filter): a viewer shows it dimmed and
+     * does not count it. */
+    bool ignored(long i) const { return ignored_ && ignored_[i]; }
     /* Elements taken out and added, over all the hunks. */
     long deleted() const;
     long inserted() const;
 
 private:
     Hunk* hunks_;
+    unsigned char* ignored_;    /* per hunk; null: none is */
+    LineFilter filter_;
+    void* filter_ctx_;
     long count_, cap_;
     long max_cost_;
+    int algorithm_;
     bool exact_;
 
     Diff(const Diff&);
@@ -120,6 +155,50 @@ private:
  * last line had its line end (true for an empty text). The array is
  * malloc'd and points into the text. */
 Line* split_lines(const char* text, size_t n, long* count, bool* final_eol);
+
+/* ---- inside changed lines (tv/inline.cpp) ---- */
+
+/* Which old line of a changed block became which new one: for each of
+ * the bn new lines, the old line it pairs with (0 .. an-1), or -1 when it
+ * is new. Pairs keep their order (a later new line pairs with a later
+ * old line), and only lines alike enough pair: by the character pairs
+ * they share, ignoring blanks at the ends. Blocks over 300 x 300 lines
+ * pair by position. malloc'd; null when bn is 0. */
+long* pair_lines(const Line* a, long an, const Line* b, long bn);
+
+/* Bytes [at, at + n) of a line. */
+struct Span {
+    size_t at, n;
+};
+
+/* What changed inside a pair of lines: spans of each, in order. The
+ * lines are compared by words (letters, digits and '_', and bytes of
+ * multibyte characters), runs of blanks, and single other characters;
+ * each change is then narrowed to the bytes that differ, and changes
+ * only a byte or two apart, with the bytes between, become one. When
+ * more than half of a line changed, whole() is true and the spans are
+ * the whole lines. flags: IGNORE_* (blanks they ignore are not marked). */
+class LineDiff {
+public:
+    LineDiff();
+    ~LineDiff();
+    void compare(const char* a, size_t an, const char* b, size_t bn, unsigned flags = 0);
+    long count_a() const { return na_; }
+    long count_b() const { return nb_; }
+    const Span& a(long i) const { return sa_[i]; }
+    const Span& b(long i) const { return sb_[i]; }
+    bool whole() const { return whole_; }
+
+private:
+    Span* sa_;
+    Span* sb_;
+    long na_, nb_, cap_a_, cap_b_;
+    bool whole_;
+    void add(bool side_b, size_t at, size_t n);
+
+    LineDiff(const LineDiff&);
+    LineDiff& operator=(const LineDiff&);
+};
 
 struct UnifiedOptions {
     const char* old_name;   /* "--- old_name" and "+++ new_name" first; null: none */
