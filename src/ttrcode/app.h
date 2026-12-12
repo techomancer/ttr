@@ -11,6 +11,7 @@
 #include "valuetree.h"
 
 #include "../../ta/client.h"
+#include "../../ta/render.h"
 #include "../../td/session.h"
 
 #include "../../te/diff.h"
@@ -93,6 +94,9 @@ struct Options {
     const char* agent_endpoint;
     const char* agent_model;
     const char* agent_mode;     /* ask, auto, read */
+    const char* build_command;  /* F7 (build.cpp) */
+    const char* build_dir;      /* empty: the workspace */
+    bool build_save;            /* save the open files first */
     bool agent_follow;          /* the editor goes where the agent reads and writes */
 };
 
@@ -178,6 +182,30 @@ struct AgentTerm {
     AgentTerm() : pane(0), exited(false), released(false), code(0), byte_limit(0) {}
 };
 
+/* A line of the build's output (build.cpp); one that names a place in a
+ * file has its path (absolute) and line (from 1). */
+enum { BUILD_TEXT, BUILD_NOTE, BUILD_WARNING, BUILD_ERROR };
+class App;
+
+/* The Agent pane's renderer writes into its terminal through this. */
+class AgentSink : public ta::RenderSink {
+public:
+    App* app;
+    AgentSink() : app(0) {}
+    virtual void write(const char* s, size_t n);
+};
+
+struct BuildLine {
+    ttr::Str text;              /* as shown: Latin-1 */
+    ttr::Str path;
+    long line;
+    int col;                    /* from 1; 0: none */
+    int severity;               /* BUILD_* */
+    ttr::Str message;           /* what it says about the place */
+
+    BuildLine() : line(0), col(0), severity(BUILD_TEXT) {}
+};
+
 /* A match of Find in Files. */
 struct Result {
     char* path;
@@ -197,6 +225,8 @@ enum Command {
     CMD_VIEW_AGENT, CMD_VIEW_AGENT_COMMANDS, CMD_AGENT_NEW, CMD_AGENT_CANCEL,
     CMD_AGENT_NEXT_CHANGE, CMD_AGENT_PREV_CHANGE, CMD_AGENT_ACCEPT, CMD_AGENT_REVERT,
     CMD_AGENT_ACCEPT_ALL, CMD_AGENT_REVERT_ALL,
+    /* Build (build.cpp). */
+    CMD_BUILD, CMD_BUILD_STOP, CMD_VIEW_BUILD,
     /* Debug (debug.cpp). */
     CMD_DEBUG_GO, CMD_DEBUG_STOP, CMD_DEBUG_RESTART, CMD_DEBUG_BREAK, CMD_DEBUG_STEP_INTO,
     CMD_DEBUG_STEP_OVER, CMD_DEBUG_STEP_OUT, CMD_DEBUG_RUN_TO_CURSOR, CMD_DEBUG_TOGGLE_BP,
@@ -208,6 +238,11 @@ enum Command {
     /* View > Debug Windows: one per pane in k_debug_panes (app.cpp). */
     CMD_VIEW_DEBUG
 };
+
+/* Text for the Motif widgets (iso8859-1 fonts, no locale): what Latin-1
+ * has stays, typographic punctuation becomes ASCII, the rest '?'
+ * (agent.cpp). */
+void latin1_text(const char* utf8, size_t n, ta::Buf* out);
 
 /* The agent's changes in a document (agent.cpp): brought up to date
  * with the text, and the MARK_ADDED, MARK_CHANGED or MARK_DELETED of a
@@ -313,7 +348,10 @@ public:
     void terminal_wait(long token, const char* id);
     void terminal_kill(const char* id);
     void terminal_release(const char* id);
+    bool host_tool(long token, const char* name, const ta::json::Value* args,
+                   const char* call_id);
     /* The agent pane's widgets' callbacks. */
+    void agent_feed(const char* s, size_t n);
     void agent_readable();
     void agent_send();
     void agent_mode_chosen(int i);
@@ -321,6 +359,11 @@ public:
     void agent_new();
     void agent_cancel();
     void review_button(int cmd);
+    /* The build's callbacks (build.cpp). */
+    void build_readable();
+    void build_reap(bool from_timer);
+    void build_kill_late();
+    void goto_build_line(int i);
 
 private:
     void build_menus();
@@ -329,6 +372,7 @@ private:
     /* The debugger (debug.cpp). */
     void debug_command(int cmd);
     bool debug_start();
+    void debug_layout_apply();
     void debug_end();
     void debug_stopped(const td::Stop& s);
     void debug_show_frame(int i, bool focus_editor);
@@ -395,11 +439,8 @@ private:
     void drop_agent_commands();
     bool agent_start(ta::Buf* err);
     void agent_stop();
-    void agent_show(const char* utf8, size_t n);
-    void agent_show_latin1(const char* s, size_t n);
-    void agent_newline(int blank);
     void agent_status();
-    void agent_show_diff(const ta::ToolCallInfo& call);
+    tt::PaneOptions agent_view_options();
     void agent_ask_show(long token);
     void agent_ask_clear();
     AgentTerm* agent_term(const char* id);
@@ -462,6 +503,30 @@ private:
     /* Find in Files and the results pane (findfiles.cpp). */
     Widget build_results(Widget parent);
     void show_results();
+    /* Build (build.cpp). */
+    Widget build_build_pane(Widget parent);
+    void drop_build_pane();
+    bool build_start(ttr::Str* why);
+    void build_stop();
+    void build_finished(int status);
+    void build_add(const char* s, size_t n);
+    void build_show_lines(int from);
+    void build_next(bool forward);
+    bool build_save_all(ttr::Str* why);
+    void build_summary(ttr::Str* out) const;
+    void build_tool_done();
+    /* The agent's debugger tools (debugtool.cpp). */
+    void add_debug_tools();
+    bool debug_tool(long token, const char* name, const ta::json::Value* args);
+    ttr::Str debug_tool_spec(const char* spec) const;
+    void debug_tool_add_bps();
+    void debug_tool_report(ta::Buf* out);
+    bool debug_tool_eval(const char* expr, long frame, ta::Buf* out);
+    void debug_tool_cancel();
+public:
+    void debug_tool_run();
+    void debug_tool_timeout();
+private:
     void show_find_in_files(bool replace);
     int find_in_files(const char* what, const char* dir, const char* types, bool match_case,
                       bool whole, int* files);
@@ -482,12 +547,13 @@ private:
     Pane* pane_terminal_;
     Pane* pane_results_;
     Pane* pane_program_;        /* the debugged program's terminal */
+    Pane* pane_build_;          /* the build's output */
     Pane* pane_agent_;          /* the conversation with the agent */
     Pane* pane_agent_cmds_;     /* the commands it runs */
     ttr::Vector<Pane*> debug_panes_;
-    Widget cascades_[8];
+    Widget cascades_[9];
     int ncascades_;
-    char mnemonics_[8];
+    char mnemonics_[9];
     tt::TermPane* term_;
     tt::TermPane* prog_term_;   /* no program of its own (PaneOptions::no_program) */
     Options opt_;
@@ -626,15 +692,49 @@ private:
     int scanned_, result_files_;
     ttr::Str fif_what_text_;
     bool fif_case_on_, fif_word_on_;
+    /* Build (build.cpp). */
+    Widget build_list_;         /* 0 while its pane is closed */
+    ttr::Vector<BuildLine*> build_lines_;
+    int build_pid_, build_fd_;
+    XtInputId build_input_;
+    XtIntervalId build_timer_;
+    ta::Buf build_partial_;     /* a line not yet ended */
+    ttr::Vector<ttr::Str> build_dirs_;  /* make's "Entering directory" */
+    int build_errors_, build_warnings_;
+    int cur_build_;             /* the line F4 went to; -1: none */
+    int build_pending_msg_;     /* a MIPSpro place whose words come next; -1 */
+    bool build_stopping_;
+    bool build_ran_;
+    int build_status_;          /* how it ended (wait status), once it has */
+    double build_started_, build_seconds_;
+    ttr::Str build_command_, build_dir_, build_note_;
+    bool build_save_;
+    bool f4_build_;             /* F4 walks the build's errors, not Find Results */
+    long build_tool_token_;     /* the agent's build tool waits for this build; 0 */
+    bool build_tool_again_;     /* ... after the running one: start another */
+    long dbg_tool_token_;       /* the agent's debug tool waits for this run; 0 */
+    int dbg_tool_action_;
+    int dbg_tool_seconds_;      /* a run longer than this is interrupted */
+    bool dbg_tool_running_, dbg_tool_timed_out_, dbg_tool_cancelled_;
+    ttr::Vector<ttr::Str> dbg_tool_bps_;    /* to add to the session */
+    ttr::Vector<ttr::Str> dbg_tool_notes_;  /* breakpoints that could not be set */
+    ttr::Str dbg_start_err_;    /* why debug_start failed */
+    uint64_t dbg_out_mark_;     /* the Program pane's row where the run began */
+    Widget opt_build_cmd_, opt_build_dir_, opt_build_save_;
     /* The agent (agent.cpp): ttra, through ta::Client. */
     ta::Client* agent_;
     XtInputId agent_input_;
     ttr::Str agent_program_, agent_endpoint_, agent_model_, agent_mode_;
     /* Its pane's widgets (0 while closed). */
-    Widget ag_form_, ag_log_, ag_input_, ag_mode_w_, ag_status_, ag_ask_, ag_ask_label_,
+    Widget ag_form_, ag_input_, ag_mode_w_, ag_status_, ag_ask_, ag_ask_label_,
         ag_stop_;
     ttr::Vector<Widget> ag_ask_buttons_;
-    ta::Buf ag_text_;           /* the conversation as shown, Latin-1 */
+    /* The conversation: a terminal with no program (made with the pane,
+     * kept when it closes), and what draws into it. */
+    tt::TermPane* ag_view_;
+    AgentSink ag_sink_;
+    ta::Renderer* ag_render_;
+    ta::Buf ag_text_;           /* for the terminal, before it is made */
     ta::Buf ag_draft_;          /* the input while the pane is closed */
     ta::Buf ag_pending_;        /* a prompt waiting for the agent to start, UTF-8 */
     ttr::Str ag_pending_file_;
@@ -649,11 +749,9 @@ private:
     long ag_used_, ag_size_;
     int ag_mode_;               /* 0 ask, 1 auto, 2 read */
     bool ag_thinking_;
-    bool ag_after_tool_;        /* the last thing shown was about a tool call */
     long ag_ask_token_;         /* -1: nothing asked */
     ttr::Vector<ttr::Str> ag_ask_ids_, ag_ask_names_;
     ta::Buf ag_ask_text_;
-    ttr::Str ag_diff_shown_;    /* the call whose diff is on screen */
     ttr::Str ag_call_id_, ag_call_title_;  /* the last call announced */
     /* Agent Commands. */
     Widget ag_term_box_;

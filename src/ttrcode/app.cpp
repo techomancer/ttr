@@ -10,6 +10,7 @@
 #include "../../tw/surface.h"
 #include "core/settings.h"
 
+#include <signal.h>
 #include <dirent.h>
 #include <errno.h>
 #include <stdarg.h>
@@ -35,6 +36,7 @@
 #include <Xm/ScrollBar.h>
 #include <Xm/SelectioB.h>
 #include <Xm/Separator.h>
+#include <Xm/Text.h>
 #include <Xm/TextF.h>
 #include <Xm/ToggleB.h>
 
@@ -316,13 +318,44 @@ App::App(Widget top, const Options& o)
       quick_list_(0), dbg_dlg_(0), dbg_prog_(0), dbg_args_w_(0), dbg_dir_w_(0), bp_dlg_(0),
       bp_at_w_(0), bp_expr_w_(0), bp_list_w_(0), bp_note_w_(0), attach_dlg_(0), about_dlg_(0), results_(0), searched_(false), cur_result_(-1),
       scanned_(0), result_files_(0), fif_case_on_(false), fif_word_on_(false),
-      agent_(0), agent_input_(0), ag_form_(0), ag_log_(0), ag_input_(0), ag_mode_w_(0),
+      agent_(0), agent_input_(0), ag_form_(0), ag_input_(0), ag_mode_w_(0),
       ag_status_(0), ag_ask_(0), ag_ask_label_(0), ag_stop_(0), ag_used_(0), ag_size_(0),
-      ag_mode_(0), ag_thinking_(false), ag_after_tool_(false), ag_ask_token_(-1), ag_term_box_(0), ag_shown_(0),
+      ag_mode_(0), ag_thinking_(false), ag_ask_token_(-1), ag_term_box_(0), ag_shown_(0),
       ag_making_(0), ag_term_serial_(0), opt_ag_program_(0), opt_ag_endpoint_(0),
       opt_ag_model_(0), opt_ag_mode_(0), opt_ag_follow_(0)
 {
     agent_follow_ = o.agent_follow;
+    ag_view_ = 0;
+    ag_sink_.app = this;
+    {
+        ta::RenderOptions ro;
+        ro.crlf = true;         /* no tty between it and the terminal */
+        ag_render_ = new ta::Renderer(&ag_sink_, ro);
+    }
+    pane_build_ = 0;
+    build_list_ = 0;
+    build_pid_ = 0;
+    build_tool_token_ = 0;
+    build_tool_again_ = false;
+    dbg_tool_token_ = 0;
+    dbg_tool_action_ = 0;
+    dbg_tool_seconds_ = 20;
+    dbg_tool_running_ = dbg_tool_timed_out_ = dbg_tool_cancelled_ = false;
+    dbg_out_mark_ = 0;
+    build_fd_ = -1;
+    build_input_ = 0;
+    build_timer_ = 0;
+    build_errors_ = build_warnings_ = 0;
+    cur_build_ = -1;
+    build_pending_msg_ = -1;
+    build_stopping_ = build_ran_ = false;
+    build_status_ = 0;
+    build_started_ = build_seconds_ = 0;
+    build_command_ = o.build_command && *o.build_command ? o.build_command : "make";
+    build_dir_ = o.build_dir ? o.build_dir : "";
+    build_save_ = o.build_save;
+    f4_build_ = false;
+    opt_build_cmd_ = opt_build_dir_ = opt_build_save_ = 0;
     ag_review_ = ag_next_w_ = ag_accept_w_ = ag_revert_w_ = 0;
     ag_review_n_ = -1;
     ag_review_files_ = -1;
@@ -460,13 +493,19 @@ App::App(Widget top, const Options& o)
 
 App::~App()
 {
+    if (build_pid_ > 0)
+        kill(-build_pid_, SIGKILL);
     agent_stop();
     delete agent_;
+    delete ag_view_;
+    delete ag_render_;
     while (ag_terms_.size() > 0)
         agent_term_delete(ag_terms_[0]);
     delete term_;
     for (int i = 0; i < docs_.size(); i++)
         delete docs_[i];
+    for (int i = 0; i < build_lines_.size(); i++)
+        delete build_lines_[i];
     for (int i = 0; i < rows_.size(); i++) {
         free(rows_[i]->path);
         free(rows_[i]->name);
@@ -505,19 +544,20 @@ void App::build_menus()
     static const Title titles[] = {
         { "fileMenu", "File", 'F' }, { "editMenu", "Edit", 'E' },
         { "searchMenu", "Search", 'S' }, { "viewMenu", "View", 'V' },
-        { "toolsMenu", "Tools", 'T' }, { "debugMenu", "Debug", 'D' },
-        { "windowMenu", "Window", 'W' }, { "helpMenu", "Help", 'H' }
+        { "toolsMenu", "Tools", 'T' }, { "buildMenu", "Build", 'B' },
+        { "debugMenu", "Debug", 'D' }, { "windowMenu", "Window", 'W' },
+        { "helpMenu", "Help", 'H' }
     };
-    Widget menus[8];
-    for (int i = 0; i < 8; i++) {
+    Widget menus[9];
+    for (int i = 0; i < 9; i++) {
         menus[i] = XmCreatePulldownMenu(bar_, (char*)titles[i].name, 0, 0);
         cascades_[i] = XtVaCreateManagedWidget(titles[i].label, xmCascadeButtonWidgetClass, bar_,
                                                XmNsubMenuId, menus[i], XmNmnemonic,
                                                titles[i].mnemonic, (char*)0);
         mnemonics_[i] = titles[i].mnemonic;
     }
-    ncascades_ = 8;
-    XtVaSetValues(bar_, XmNmenuHelpWidget, cascades_[7], (char*)0);
+    ncascades_ = 9;
+    XtVaSetValues(bar_, XmNmenuHelpWidget, cascades_[8], (char*)0);
 
     Widget m = menus[0];
     menu_item(m, "New", 'N', "Ctrl+N", CMD_NEW);
@@ -590,7 +630,17 @@ void App::build_menus()
     menu_item(m, "Settings...", 'S', 0, CMD_SETTINGS);
 
     /* Debug (debug.cpp): VC6's keys. */
+    /* Build (build.cpp): VC6's keys. */
     m = menus[5];
+    menu_item(m, "Build", 'B', "F7", CMD_BUILD);
+    menu_item(m, "Stop Build", 'S', "Ctrl+Break", CMD_BUILD_STOP);
+    separator(m);
+    menu_item(m, "Next Error", 'N', "F4", CMD_NEXT_RESULT);
+    menu_item(m, "Previous Error", 'P', "Shift+F4", CMD_PREV_RESULT);
+    separator(m);
+    menu_item(m, "Build Output", 'O', 0, CMD_VIEW_BUILD);
+
+    m = menus[6];
     menu_item(m, "Go", 'G', "F5", CMD_DEBUG_GO);
     menu_item(m, "Restart", 'R', "Ctrl+Shift+F5", CMD_DEBUG_RESTART);
     menu_item(m, "Stop Debugging", 'S', "Shift+F5", CMD_DEBUG_STOP);
@@ -609,14 +659,14 @@ void App::build_menus()
     menu_item(m, "Open Core File...", 'F', 0, CMD_DEBUG_CORE);
     menu_item(m, "Settings...", 't', 0, CMD_DEBUG_SETTINGS);
 
-    m = menus[6];
+    m = menus[7];
     menu_item(m, "Next Document", 'N', "Ctrl+Tab", CMD_NEXT_DOC);
     menu_item(m, "Previous Document", 'P', "Ctrl+Shift+Tab", CMD_PREV_DOC);
     menu_item(m, "Terminal", 'T', "Ctrl+`", CMD_TERMINAL);
     separator(m);
     menu_item(m, "Close", 'C', "Ctrl+W", CMD_CLOSE);
 
-    m = menus[7];
+    m = menus[8];
     menu_item(m, "About ttrcode", 'A', 0, CMD_ABOUT);
     XtManageChild(bar_);
 }
@@ -698,12 +748,14 @@ void App::make_panes()
     pane_program_ = new Pane("program", "Program", SIDE_BOTTOM);
     pane_agent_ = new Pane("agent", "Agent", SIDE_RIGHT);
     pane_agent_cmds_ = new Pane("agentcommands", "Agent Commands", SIDE_BOTTOM);
+    pane_build_ = new Pane("build", "Build", SIDE_BOTTOM);
     docks_->add(pane_workspace_);
     docks_->add(pane_terminal_);
     docks_->add(pane_results_);
     docks_->add(pane_program_);
     docks_->add(pane_agent_);
     docks_->add(pane_agent_cmds_);
+    docks_->add(pane_build_);
     int i;
     for (i = 0; k_debug_panes[i].id; i++) {
         Pane* p = new Pane(k_debug_panes[i].id, k_debug_panes[i].title, k_debug_panes[i].home);
@@ -723,7 +775,7 @@ void App::make_panes()
 ttr::Str App::default_layout() const
 {
     char b[200];
-    snprintf(b, sizeof(b), "left:%d=workspace;bottom:%d=terminal,results;right:240=",
+    snprintf(b, sizeof(b), "left:%d=workspace;bottom:%d=terminal,build,results;right:240=",
              opt_.tree_width > 40 ? opt_.tree_width : 220,
              opt_.bottom_height > 40 ? opt_.bottom_height : 220);
     return ttr::Str(b);
@@ -755,6 +807,8 @@ Widget App::build_pane(Pane* p, Widget parent)
     }
     if (p == pane_results_)
         return build_results(parent);
+    if (p == pane_build_)
+        return build_build_pane(parent);        /* build.cpp */
     if (p == pane_agent_)
         return build_agent(parent);             /* agent.cpp */
     if (p == pane_agent_cmds_)
@@ -793,6 +847,10 @@ void App::drop_pane(Pane* p)
         if (results_)
             XtDestroyWidget(XtParent(results_));
         results_ = 0;
+    } else if (p == pane_build_) {
+        if (build_list_)
+            XtDestroyWidget(XtParent(build_list_));
+        drop_build_pane();
     } else if (p == pane_agent_) {
         drop_agent();
     } else if (p == pane_agent_cmds_) {
@@ -818,11 +876,13 @@ void App::show_pane(Pane* p)
         XmProcessTraversal(tree_, XmTRAVERSE_CURRENT);
     else if (p == pane_results_ && results_)
         XmProcessTraversal(results_, XmTRAVERSE_CURRENT);
+    else if (p == pane_build_ && build_list_)
+        XmProcessTraversal(build_list_, XmTRAVERSE_CURRENT);
     else if (p == pane_agent_ && ag_input_)
         XmProcessTraversal(ag_input_, XmTRAVERSE_CURRENT);
     else if (p == pane_agent_cmds_ && ag_shown_ && ag_shown_->pane)
         ag_shown_->pane->focus();
-    else if (p == pane_agent_ || p == pane_agent_cmds_)
+    else if (p == pane_agent_ || p == pane_agent_cmds_ || p == pane_build_)
         ;
     else {
         CellList* lists[7] = { stack_list_, regs_list_, threads_list_, watch_list_, vars_list_,
@@ -859,6 +919,23 @@ void App::layout()
     docks_->set_all_hidden(fullscreen_);
 }
 
+/* The terminal's look, as the Terminal pane's; a long scrollback. */
+tt::PaneOptions App::agent_view_options()
+{
+    tt::PaneOptions po;
+    po.font = term_font_ && *term_font_ ? term_font_ : opt_.font;
+    po.text_rendering = text_value(opt_.terminal_text_rendering);
+    po.fallback_fonts = opt_.fallback_fonts;
+    po.scrollback = 20000;
+    po.foreground = (uint32_t)scheme_.get(th::SC_FOREGROUND);
+    po.background = (uint32_t)scheme_.get(th::SC_BACKGROUND);
+    po.palette = palette_;
+    po.renderer = opt_.renderer;
+    po.bell = tt::BELL_OFF;
+    po.output_only = true;
+    return po;
+}
+
 void App::make_terminal(Widget parent)
 {
     term_opt_.font = term_font_ && *term_font_ ? term_font_ : opt_.font;
@@ -885,6 +962,8 @@ void App::realized()
     docks_->realized();
     if (term_)
         term_->start();
+    if (ag_view_)
+        ag_view_->start();
     XmProcessTraversal(grid_, XmTRAVERSE_CURRENT);
     update_ui();
 }
@@ -1171,8 +1250,15 @@ void App::update_ui()
     char st[800];
     if (d) {
         te::Pos c = d->view.cursor();
-        snprintf(st, sizeof(st), "%s%sLn %ld, Col %d     %s     %s     %s", dbg_msg_.c_str(),
-                 dbg_msg_.empty() ? "" : "     ", c.line + 1, d->view.column_of(c) + 1,
+        ttr::Str lead = dbg_msg_;
+        if (!build_note_.empty()) {
+            char b2[400];
+            snprintf(b2, sizeof(b2), "%s%s%s", lead.c_str(), lead.empty() ? "" : "     ",
+                     build_note_.c_str());
+            lead = b2;
+        }
+        snprintf(st, sizeof(st), "%s%sLn %ld, Col %d     %s     %s     %s", lead.c_str(),
+                 lead.empty() ? "" : "     ", c.line + 1, d->view.column_of(c) + 1,
                  te::language_name(d->syntax.language()), d->text.crlf() ? "CRLF" : "LF",
                  d->path.empty() ? d->name.c_str() : d->path.c_str());
         if (d->shown_modified != d->text.modified())
@@ -1783,6 +1869,21 @@ void App::command(int cmd)
     case CMD_AGENT_CANCEL:
         agent_cancel();
         break;
+    case CMD_BUILD: {
+        ttr::Str why;
+        if (!build_start(&why)) {             /* build.cpp */
+            build_note_ = why;
+            update_ui();
+            XBell(XtDisplay(top_), 0);
+        }
+        break;
+    }
+    case CMD_BUILD_STOP:
+        build_stop();
+        break;
+    case CMD_VIEW_BUILD:
+        show_pane(pane_build_);
+        break;
     case CMD_AGENT_NEXT_CHANGE:
     case CMD_AGENT_PREV_CHANGE:
         review_next(cmd == CMD_AGENT_NEXT_CHANGE);     /* agent.cpp */
@@ -1814,7 +1915,10 @@ void App::command(int cmd)
         break;
     case CMD_NEXT_RESULT:
     case CMD_PREV_RESULT:
-        if (results_list_.size() > 0) {
+        /* F4 goes through the list used last: the build's or Find's. */
+        if (f4_build_ && build_lines_.size() > 0) {
+            build_next(cmd == CMD_NEXT_RESULT);
+        } else if (results_list_.size() > 0) {
             int n = results_list_.size();
             int i = cmd == CMD_NEXT_RESULT ? cur_result_ + 1 : cur_result_ - 1;
             goto_result(i < 0 ? n - 1 : i >= n ? 0 : i);
@@ -1936,6 +2040,15 @@ void App::editor_key(TwGridCallbackStruct* cb)
     }
     if (ks == XK_F4 && !ctrl && !alt) {
         command(shift ? CMD_PREV_RESULT : CMD_NEXT_RESULT);
+        return;
+    }
+    /* Build (build.cpp). */
+    if (ks == XK_F7 && !ctrl && !alt && !shift) {
+        command(CMD_BUILD);
+        return;
+    }
+    if (ctrl && !alt && (ks == XK_Break || ks == XK_Pause || ks == XK_Cancel)) {
+        command(CMD_BUILD_STOP);
         return;
     }
     /* The agent's changes (agent.cpp). */
@@ -2388,6 +2501,26 @@ bool App::pane_key(tt::TermPane* p, TwGridCallbackStruct* cb)
 {
     if (global_key(cb->keysym, cb->state))
         return true;
+    if (p == ag_view_) {
+        /* The conversation takes no input: Esc stops the agent, typing
+         * goes to the prompt below it. */
+        if (cb->keysym == XK_Escape) {
+            agent_cancel();
+            return true;
+        }
+        if (!(cb->state & (ControlMask | Mod1Mask)) && ag_input_ &&
+            (cb->text_len > 0 || cb->keysym == XK_Return)) {
+            XmProcessTraversal(ag_input_, XmTRAVERSE_CURRENT);
+            if (cb->text_len == 1 && (unsigned char)cb->text[0] >= 0x20 &&
+                (unsigned char)cb->text[0] < 0x7f) {
+                char c[2] = { cb->text[0], 0 };
+                XmTextInsert(ag_input_, XmTextGetLastPosition(ag_input_), c);
+                XmTextSetInsertionPosition(ag_input_, XmTextGetLastPosition(ag_input_));
+            }
+            return true;
+        }
+        return false;
+    }
     if (p == term_ && !p->running() && (cb->keysym == XK_Return || cb->keysym == XK_KP_Enter)) {
         /* Not from inside the pane's own key callback: it would be
          * deleted under it. */
@@ -2499,6 +2632,12 @@ void App::save_settings()
     }
     f.set("agentMode", agent_mode_.c_str());
     f.set("agentFollow", agent_follow_ ? "true" : "false");
+    f.set("buildCommand", build_command_.c_str());
+    if (build_dir_.empty())
+        f.remove("buildDirectory");
+    else
+        f.set("buildDirectory", build_dir_.c_str());
+    f.set("buildSaveFiles", build_save_ ? "true" : "false");
     f.set("terminalTextRendering", term_text_.c_str());
     if (ui_scale_.empty())
         f.remove("uiScale");
@@ -2542,6 +2681,10 @@ void App::set_scheme(const char* name)
         term_->set_colors((uint32_t)c.text, (uint32_t)c.background);
         term_->set_cursor_color(true, (uint32_t)c.cursor);
         term_->set_palette(palette_);
+    }
+    if (ag_view_) {
+        ag_view_->set_colors((uint32_t)c.text, (uint32_t)c.background);
+        ag_view_->set_palette(palette_);
     }
     if (grid_)
         TwGridDamage(grid_);

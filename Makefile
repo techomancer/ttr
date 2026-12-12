@@ -677,7 +677,8 @@ $(B)/tf_test_tf.o: $(B)/.dir tf/test/test_tf.cpp $(TF_H)
 # ta, agents (ta/DESIGN.md), and ttra, the agent. Neither needs X.
 # "make ta-test" builds and runs the tests.
 TA_H = $(TV_H) ta/buf.h ta/json.h ta/http.h ta/message.h ta/provider.h ta/tools.h \
-	ta/session.h ta/agent.h ta/settings.h ta/rpc.h ta/acp.h ta/client.h
+	ta/session.h ta/agent.h ta/settings.h ta/rpc.h ta/acp.h ta/client.h \
+	ta/render.h
 TA_OBJS = $(B)/ta_buf.o \
 	$(B)/ta_json.o \
 	$(B)/ta_http.o \
@@ -689,7 +690,8 @@ TA_OBJS = $(B)/ta_buf.o \
 	$(B)/ta_settings.o \
 	$(B)/ta_rpc.o \
 	$(B)/ta_acp.o \
-	$(B)/ta_client.o
+	$(B)/ta_client.o \
+	$(B)/ta_render.o
 
 $(B)/libta.a: $(TA_OBJS)
 	rm -f $@
@@ -719,6 +721,8 @@ $(B)/ta_acp.o: $(B)/.dir ta/acp.cpp $(TA_H)
 	$(COMPILE) -c ta/acp.cpp -o $@
 $(B)/ta_client.o: $(B)/.dir ta/client.cpp $(TA_H)
 	$(COMPILE) -c ta/client.cpp -o $@
+$(B)/ta_render.o: $(B)/.dir ta/render.cpp $(TA_H)
+	$(COMPILE) -c ta/render.cpp -o $@
 $(B)/ta_test_ta.o: $(B)/.dir ta/test/test_ta.cpp $(TA_H)
 	$(COMPILE) -c ta/test/test_ta.cpp -o $@
 
@@ -1308,6 +1312,7 @@ $(B)/ttrp_xcolors.o: $(B)/.dir src/ttrp/xcolors.cpp $(TTRP_H)
 TTRCODE_OBJS = $(B)/ttrcode_main.o \
 	$(B)/ttrcode_about.o \
 	$(B)/ttrcode_agent.o \
+	$(B)/ttrcode_build.o \
 	$(B)/ttrcode_app.o \
 	$(B)/ttrcode_attach.o \
 	$(B)/ttrcode_breakpoints.o \
@@ -1316,6 +1321,7 @@ TTRCODE_OBJS = $(B)/ttrcode_main.o \
 	$(B)/ttrcode_disassembly.o \
 	$(B)/ttrcode_debug.o \
 	$(B)/ttrcode_debugpanes.o \
+	$(B)/ttrcode_debugtool.o \
 	$(B)/ttrcode_editsource.o \
 	$(B)/ttrcode_findfiles.o \
 	$(B)/ttrcode_settings.o \
@@ -1346,6 +1352,8 @@ $(B)/ttrcode_debug.o: $(B)/.dir src/ttrcode/debug.cpp $(TTRCODE_H)
 	$(COMPILE) -c src/ttrcode/debug.cpp -o $@
 $(B)/ttrcode_debugpanes.o: $(B)/.dir src/ttrcode/debugpanes.cpp $(TTRCODE_H)
 	$(COMPILE) -c src/ttrcode/debugpanes.cpp -o $@
+$(B)/ttrcode_debugtool.o: $(B)/.dir src/ttrcode/debugtool.cpp $(TTRCODE_H)
+	$(COMPILE) -c src/ttrcode/debugtool.cpp -o $@
 $(B)/ttrcode_attach.o: $(B)/.dir src/ttrcode/attach.cpp $(TTRCODE_H)
 	$(COMPILE) -c src/ttrcode/attach.cpp -o $@
 $(B)/ttrcode_breakpoints.o: $(B)/.dir src/ttrcode/breakpoints.cpp $(TTRCODE_H)
@@ -1354,6 +1362,8 @@ $(B)/ttrcode_datatip.o: $(B)/.dir src/ttrcode/datatip.cpp $(TTRCODE_H)
 	$(COMPILE) -c src/ttrcode/datatip.cpp -o $@
 $(B)/ttrcode_about.o: $(B)/.dir src/ttrcode/about.cpp $(TTRCODE_H)
 	$(COMPILE) -c src/ttrcode/about.cpp -o $@
+$(B)/ttrcode_build.o: $(B)/.dir src/ttrcode/build.cpp $(TTRCODE_H)
+	$(COMPILE) -c src/ttrcode/build.cpp -o $@
 $(B)/ttrcode_agent.o: $(B)/.dir src/ttrcode/agent.cpp $(TTRCODE_H)
 	$(COMPILE) -c src/ttrcode/agent.cpp -o $@
 $(B)/ttrcode_disassembly.o: $(B)/.dir src/ttrcode/disassembly.cpp $(TTRCODE_H)

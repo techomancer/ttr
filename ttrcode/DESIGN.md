@@ -222,6 +222,23 @@ agent changed (marked in the gutter, accepted or reverted a hunk at a
 time). They are described in ta/DESIGN.md section 7; the code is
 `src/ttrcode/agent.cpp`.
 
+### 4.4 The build
+
+F7 runs the build command (`make` by default; Settings > Build) in the
+workspace after saving the open files, as `/bin/sh -c` in a process
+group of its own: no terminal and no input, output and errors on one
+pipe that the event loop reads (`src/ttrcode/build.cpp`). The Build pane
+is a list, as Find Results is. Each line is checked for a place: GCC's
+and Clang's `file:line[:col]: severity: message` (any `path:line:`
+whose path is a file, so a linker's and grep's too), MIPSpro's `File =
+f, Line = n` with its words on the next line, and Python's `File "f",
+line n`; relative paths are taken from the directory make says it is
+in. F4 walks the errors and warnings of whichever list was used last
+(the build's or Find in Files'), and Ctrl+Break sends SIGTERM to the
+group, then SIGKILL after two seconds. The agent's `build` tool runs the
+same build, and its `debug` tool the same debugger (ta/DESIGN.md
+section 7).
+
 ## 5. Files
 
 - Files are read and written with stdio, as bytes. te keeps CRLF files
@@ -277,8 +294,8 @@ Colours come from th (`th/DESIGN.md`), shared by every ttr program:
      Markdown is still to come.
    - Matching braces (Ctrl+]).
    - Done: visible whitespace, the current line and a column marker.
-4. **Build.**
-   - F7 runs the build command (`make` by default) in an Output pane,
+4. **Build.** Done (section 4.4):
+   - F7 runs the build command (`make` by default) in the Build pane,
      not in the terminal.
    - `file:line:` messages become links. F4 and Shift+F4 go to the next
      and previous error, as in VS6.

@@ -967,7 +967,8 @@ are not shown in the tree.
 | Ctrl+F, F3, Shift+F3 | find, find next, find previous (Match case, Whole words) |
 | Ctrl+H | replace |
 | Ctrl+Shift+F, Ctrl+Shift+H | find, replace in all the workspace's files |
-| F4, Shift+F4 | the next, previous Find in Files result |
+| F7, Ctrl+Break | build, stop the build |
+| F4, Shift+F4 | the next, previous build error or warning, or Find in Files result (whichever list was used last) |
 | Ctrl+G | go to line |
 | Ctrl+N, Ctrl+O, Ctrl+S | new, open, save |
 | Ctrl+W, Ctrl+F4 | close the file (asks about unsaved changes) |
@@ -1118,6 +1119,19 @@ and asks first. Open files are changed in the editor, unsaved changes
 included, and Ctrl+Z takes it back. Other files are saved at once,
 through a new file that replaces the old one.
 
+**Building.** Build > Build (F7) saves the open files and runs the
+build command (`make` unless Settings > Build says otherwise) in the
+workspace, through `/bin/sh`, with its output in the Build pane. Lines
+that name a place in a file are links: GCC's and Clang's
+`file:line:col: error: ...`, MIPSpro's `File = file, Line = n`, a
+linker's `file:line:`, and Python's `File "file", line n`, with make's
+"Entering directory" followed for paths in other directories. F4 and
+Shift+F4 go to the next and previous error or warning (Enter or a double
+click on a line goes to that one), with the message in the status bar;
+the status bar also gives the result, such as "Build failed (exit status
+2): 1 error, 1 warning". Build > Stop Build (Ctrl+Break) stops the build
+and everything it started.
+
 **The agent.** View > Agent (Ctrl+Shift+A) opens a conversation with
 ttra (see "The agent (ttra)" below) in a pane on the right: type a
 request and press Enter (Shift+Enter starts a new line). The file in
@@ -1130,6 +1144,14 @@ conversation (this once, from now on, or no) unless the drop-down says
 Automatic; Read only lets it change nothing. Esc in the pane, the Stop
 button or Tools > Stop the Agent ends the turn, a running command
 included; New (or Tools > New Agent Conversation) starts over.
+
+The conversation is drawn as a terminal is, in the Terminal pane's font
+and colours, as ttra draws it in a terminal: the files it reads and the
+commands it runs on lines of their own (`*`, coloured by kind), an
+edit's lines in red and green, what fails in red, code in the answer in
+a colour of its own, `**bold**` in bold. Lines wrap at the pane's width
+and wrap again when it changes. Select with the mouse to copy, scroll
+with the wheel or Shift+PgUp; typing there goes to the request box.
 
 The agent sees the files as the editor has them: an open file's text,
 saved or not. An edit changes the file in the editor as one step, which
@@ -1155,11 +1177,30 @@ Commands run in the Agent Commands pane, a terminal of their own beside
 the Terminal pane: you see them as they run and can type into one that
 asks for input. Pagers are turned off there (`PAGER=cat`).
 
+The agent can also build: its `build` tool is your F7, in the Build
+pane, with the same command and settings, and it gets back the errors
+and warnings the Build pane finds. So it can change the code, build,
+read the errors and go on until the build is clean. In Ask mode it asks
+before each build until you answer "Always allow"; Stop stops the build
+as well.
+
+It can debug too. Its `debug` tool runs the program of Debug > Settings
+as your F5, F10, F11 and Shift+F11 do, in the same windows (the yellow
+arrow, Call Stack, Variables), and gets back why it stopped, the call
+stack, the variables of the frame shown and what the program printed.
+It can add breakpoints of its own (by file and line, or a function) for
+that run; they are not added to yours, which apply as well. If it names
+a program and arguments, they become Debug > Settings'. A run that has
+not stopped after 20 seconds (or the timeout it asks for) is
+interrupted, and Stop interrupts it too. Its `debug_eval` tool reads an
+expression at the stop, as QuickWatch does, and never asks. The Agent
+pane, if it is open, stays open in the debugging layout.
+
 ttrcode runs the `ttra` installed beside it (or the one in `PATH`), and
 tells it the model server and the model of Settings > Agent; left empty,
 ttra's own settings (`~/.config/ttra/settings`) apply.
 
-**Settings.** Tools > Settings... has four pages, as ttr's and ttrt's
+**Settings.** Tools > Settings... has five pages, as ttr's and ttrt's
 Settings:
 - Editor: the tab width, how far Tab indents, and whether it inserts
   spaces; whether Enter keeps the indentation of the line above; whether
@@ -1174,6 +1215,8 @@ Settings:
   renderer for the editor and the terminal pane (Automatic, Core X11,
   Software or OpenGL, as ttrt's; it takes effect at the next start).
 - Colors: the color scheme and the UI theme (see "Colors" above).
+- Build: the build command, the directory it runs in (empty: the
+  workspace), and whether F7 saves the open files first.
 - Agent: the ttra program, the model server and the model to give it,
   and the mode a conversation starts in; they apply from the next
   conversation. Follow the agent: the editor shows each file the agent
@@ -1208,6 +1251,9 @@ the file wins over them:
 | `debugBreakpoints`, `debugDataBreakpoints`, `debugWatch` | the breakpoints (`file:line` or a function), the data breakpoints' and Watch's expressions, each list separated by `;` | |
 | `renderer` | `auto`, `core`, `soft`, `gl`, as for ttrt (`-renderer`) | `auto` |
 | `terminalBackground` | an animated background for the terminal pane, as ttrt's (`-dynbg`) | none |
+| `buildCommand` | what F7 runs, through `/bin/sh` | `make` |
+| `buildDirectory` | where it runs; left out: the workspace | |
+| `buildSaveFiles` | F7 saves the open files first | `true` |
 | `agentProgram` | the agent's program; left out: the `ttra` beside ttrcode, else `ttra` in `PATH` | |
 | `agentEndpoint`, `agentModel` | the model server (`http://host:port/v1`) and the model ttra is given; left out: ttra's own settings | |
 | `agentMode` | `ask`, `auto`, `read`: the mode a conversation starts in | `ask` |
@@ -1790,6 +1836,11 @@ mode, reading too. A question is answered with `y` (this once), `a`
 starts with the same word and has no `;`, `|`, `$` and the like in it) or
 `n`. When there is nobody to ask (a single turn with its input
 redirected), what would ask is refused.
+
+On a terminal the conversation is in colour: tool calls coloured by
+kind, an edit's diff in red and green, failures in red, code in the
+answer in cyan. `NO_COLOR=1` (or output that is not a terminal) turns
+that off.
 
 In a conversation, Ctrl+C stops the turn, a command that is running
 included; Ctrl+D or `/quit` leaves. A line that ends in `\` goes on on

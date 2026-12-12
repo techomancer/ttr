@@ -54,6 +54,29 @@ bool mode_from(const char* s, Mode* m)
 }
 
 class Server;
+class Sess;
+
+/* A tool the host offered in initialize (clientCapabilities._meta
+ * "ttr/tools"); a call is a "_ttr/tool" request back to the host. */
+struct HostToolSpec {
+    Buf name, description, parameters;
+    ToolKind kind;
+};
+
+class HostTool : public Tool {
+public:
+    HostTool(Sess* s, const HostToolSpec* spec) : s_(s), spec_(spec) {}
+    virtual const char* name() const { return spec_->name.c_str(); }
+    virtual const char* description() const { return spec_->description.c_str(); }
+    virtual const char* parameters() const { return spec_->parameters.c_str(); }
+    virtual ToolKind kind() const { return spec_->kind; }
+    virtual void prepare(const json::Value* args, ToolCtx& c, Prepared* p);
+    virtual bool execute(const json::Value* args, ToolCtx& c, const Prepared& p, Buf* result);
+
+private:
+    Sess* s_;
+    const HostToolSpec* spec_;
+};
 
 /* One conversation: an agent, and both of the things an agent needs
  * from outside, each turned into messages to the host. */
@@ -125,6 +148,7 @@ public:
     bool fs_read, fs_write, terminal, notices;
     long context_size;      /* -1: not asked yet */
     Buf sessions_dir;
+    PtrArray host_tools;    /* HostToolSpec* */
 
 private:
     void sort();
@@ -133,6 +157,7 @@ private:
     Value* session_result(Sess* s);
 
     void on_initialize(const Value* id, const Value* p);
+    void take_host_tools(const Value* list);
     void on_new(const Value* id, const Value* p);
     void on_load(const Value* id, const Value* p);
     void on_prompt(const Value* id, const Value* p);
@@ -152,6 +177,11 @@ Sess::Sess(Server* s, const char* cwd) : srv(s), agent(0)
     ctx.command_timeout = srv->settings.command_timeout;
     local.interrupter = srv;
     add_standard_tools(&tools);
+    {
+        int i;
+        for (i = 0; i < srv->host_tools.size(); i++)
+            tools.add(new HostTool(this, (const HostToolSpec*)srv->host_tools.at(i)));
+    }
     agent = new Agent(&srv->provider, &tools, &ctx, this);
     agent->interrupter = srv;
     mode_from(srv->settings.mode.c_str(), &agent->mode);
@@ -494,6 +524,65 @@ void Sess::run(const char* command, const char* cwd, int timeout_s, RunResult* r
     delete srv->await(srv->rpc.request("terminal/release", q), 10000, false, &err);
 }
 
+/* ---- the host's own tools ------------------------------------------------ */
+
+void HostTool::prepare(const json::Value* args, ToolCtx&, Prepared* p)
+{
+    Buf a;
+    p->title.set(spec_->name.c_str());
+    if (json::count(args) > 0) {
+        args->write(&a);
+        if (a.size() > 80) {
+            a.truncate(77);
+            a.append("...");
+        }
+        p->title.appendf(" %s", a.c_str());
+    }
+    /* What "Always allow" remembers; not a shell command. */
+    if (spec_->kind == KIND_EXECUTE)
+        p->command.appendf("@%s", spec_->name.c_str());
+}
+
+bool HostTool::execute(const json::Value* args, ToolCtx&, const Prepared&, Buf* result)
+{
+    Server* srv = s_->srv;
+    Value* q = object();
+    Value* res;
+    Buf text, err;
+    const Value* content;
+    long rid;
+    bool ok;
+    int i;
+
+    q->put("sessionId", s_->id.c_str());
+    q->put("toolCallId", s_->running.c_str());
+    q->put("name", spec_->name.c_str());
+    args->write(&text);
+    q->put("arguments", json::parse(text.c_str(), text.size(), 0));
+    rid = srv->rpc.request("_ttr/tool", q);
+    res = srv->await(rid, -1, true, &err);
+    if (!res && srv->cancelled && !srv->rpc.closed()) {
+        /* The host was told of the cancel too: it stops the tool and
+         * answers. Give it a moment to. */
+        err.clear();
+        res = srv->await(rid, 10000, false, &err);
+    }
+    if (!res) {
+        result->set(err.c_str());
+        return false;
+    }
+    /* As MCP's tools/call result: content blocks, and isError. */
+    content = json::member(res, "content");
+    for (i = 0; i < json::count(content); i++) {
+        const Value* t = json::member(json::item(content, i), "text");
+        if (json::is_string(t))
+            result->append(t->string.c_str(), t->string.size());
+    }
+    ok = !json::truth(json::member(res, "isError"));
+    delete res;
+    return ok;
+}
+
 /* A loaded conversation, told to the host as it was. */
 void Sess::replay()
 {
@@ -560,6 +649,8 @@ Server::~Server()
         delete (Value*)requests_.at(i);
     for (i = 0; i < responses_.size(); i++)
         delete (Value*)responses_.at(i);
+    for (i = 0; i < host_tools.size(); i++)
+        delete (HostToolSpec*)host_tools.at(i);
 }
 
 void Server::sort()
@@ -650,6 +741,7 @@ void Server::on_initialize(const Value* id, const Value* p)
     fs_write = json::truth(json::member(json::member(caps, "fs"), "writeTextFile"));
     terminal = json::truth(json::member(caps, "terminal"));
     notices = json::member(json::member(caps, "session"), "notices") != 0;
+    take_host_tools(json::member(json::member(caps, "_meta"), "ttr/tools"));
     r->put("protocolVersion", 1L);
     ac->put("loadSession", true);
     pc->put("image", false);
@@ -663,6 +755,48 @@ void Server::on_initialize(const Value* id, const Value* p)
     r->put("agentInfo", info);
     r->put("authMethods", array());
     rpc.respond(id, r);
+}
+
+/* [{"name", "description", "inputSchema", "kind"}, ...]: the host's
+ * tools, for the sessions opened from here on. A name the agent has
+ * already is left out. */
+void Server::take_host_tools(const Value* list)
+{
+    Registry standard;
+    int i;
+    add_standard_tools(&standard);
+    for (i = 0; i < host_tools.size(); i++)
+        delete (HostToolSpec*)host_tools.at(i);
+    host_tools.truncate(0);
+    for (i = 0; i < json::count(list); i++) {
+        const Value* t = json::item(list, i);
+        const char* name = json::text(json::member(t, "name"));
+        const char* kind = json::text(json::member(t, "kind"));
+        const Value* schema = json::member(t, "inputSchema");
+        HostToolSpec* spec;
+        int k;
+        bool dup = standard.find(name) != 0;
+        for (k = 0; k < host_tools.size(); k++)
+            if (((HostToolSpec*)host_tools.at(k))->name.equals(name))
+                dup = true;
+        if (!*name || dup || strspn(name, "abcdefghijklmnopqrstuvwxyz0123456789_-") !=
+                                 strlen(name)) {
+            fprintf(stderr, "ttra: the host's tool \"%s\" is left out\n", name);
+            continue;
+        }
+        spec = new HostToolSpec;
+        spec->name.set(name);
+        spec->description.set(json::text(json::member(t, "description")));
+        if (schema && schema->type == Value::T_OBJECT)
+            schema->write(&spec->parameters);
+        else
+            spec->parameters.set("{\"type\":\"object\",\"properties\":{}}");
+        spec->kind = strcmp(kind, "read") == 0     ? KIND_READ
+                     : strcmp(kind, "search") == 0 ? KIND_SEARCH
+                     : strcmp(kind, "edit") == 0   ? KIND_EDIT
+                                                   : KIND_EXECUTE;
+        host_tools.add(spec);
+    }
 }
 
 /* {"sessionId":..., "modes":{...}} */

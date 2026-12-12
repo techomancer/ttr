@@ -462,6 +462,7 @@ int App::find_in_files(const char* what, const char* dir, const char* types, boo
 void App::fill_results()
 {
     searched_ = true;
+    f4_build_ = false;      /* F4 goes through these now */
     if (!results_)
         return;
     XmListDeleteAllItems(results_);
@@ -541,6 +542,7 @@ void App::goto_result(int i)
     if (i < 0 || i >= results_list_.size())
         return;
     cur_result_ = i;
+    f4_build_ = false;
     Result* r = results_list_[i];
     open_file(r->path);
     Doc* d = doc();

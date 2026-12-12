@@ -68,7 +68,13 @@ static const Step k_script[] = {
     /* G: a host that offers nothing: ttra's own files and processes. */
     { "", "write", "{\"path\":\"on-disk.txt\",\"content\":\"real\\n\"}", false },
     { "", "run", "{\"command\":\"cat on-disk.txt; echo ran-locally\"}", false },
-    { "Local.", 0, 0, false }
+    { "Local.", 0, 0, false },
+    /* H: the host's own tools. */
+    { "", "build", "{\"target\":\"all\"}", false },
+    { "", "build", "{}", false },
+    { "", "where", "{}", false },
+    { "Built.", 0, 0, false },
+    { "", "build", "{\"slow\":true}", false }
 };
 
 static void sse(Buf* out, const Step& s, int n)
@@ -195,10 +201,14 @@ public:
     long term_wait;         /* a wait owed an answer; 0: none */
     bool term_released;
     bool cancel_at_wait;
+    /* The host's tools: a call answered on the next turn of the loop. */
+    long tool_token;
+    bool tool_failed;
+    Buf tool_answer;
 
     Host() : client(0), ready(false), ended(false), used(-1), size(-1), answers(0), nanswers(0),
              next(0), cancel_at_permission(false), term_wait(0), term_released(false),
-             cancel_at_wait(false) {}
+             cancel_at_wait(false), tool_token(0), tool_failed(false) {}
 
     virtual void agent_ready(const char* id, const char* m)
     {
@@ -322,6 +332,40 @@ public:
         term_wait = 0;
     }
     virtual void terminal_release(const char*) { term_released = true; }
+    virtual bool host_tool(long token, const char* name, const json::Value* args,
+                           const char* call_id)
+    {
+        Buf a;
+        if (args)
+            args->write(&a);
+        log.appendf("tool:%s:%s:%s ", name, a.c_str(), call_id);
+        if (strcmp(name, "where") == 0) {
+            client->tool_result(token, false, "here", 4);
+        } else if (strcmp(name, "build") == 0) {
+            if (json::truth(json::member(args, "slow"))) {
+                /* A long one, which the user stops: the host ends it
+                 * and answers. */
+                client->cancel();
+                client->tool_result(token, true, "Build stopped.", 14);
+                return true;
+            }
+            tool_token = token;
+            tool_failed = json::count(args) == 0;
+            tool_answer.set(tool_failed ? "main.c:3:1: error: oops" : "Built all.");
+        } else {
+            return false;
+        }
+        return true;
+    }
+    /* What the host does when its loop comes round again. */
+    void idle()
+    {
+        if (tool_token) {
+            long t = tool_token;
+            tool_token = 0;
+            client->tool_result(t, tool_failed, tool_answer.c_str(), tool_answer.size());
+        }
+    }
 
     void fresh()
     {
@@ -333,12 +377,16 @@ public:
     }
 };
 
+static Host* g_idle_host = 0;
+
 /* The host's event loop, until *flag or the time is up. */
 static bool run_until(Client& c, const bool* flag, int seconds)
 {
     time_t deadline = time(0) + seconds;
     while (!*flag && time(0) < deadline) {
         struct pollfd p;
+        if (g_idle_host)
+            g_idle_host->idle();
         p.fd = c.fd();
         p.events = POLLIN;
         p.revents = 0;
@@ -577,11 +625,55 @@ int main(int argc, char** argv)
             CHECK(strcmp(tmp, "real\n") == 0);
         }
         CHECK(request_has(14, "real\\nran-locally"));
+    }
+
+    /* H: a host with tools of its own. */
+    {
+        static const char* const always[] = { "allow_always" };
+        Host h;
+        Client c(&h);
+        h.client = &c;
+        h.answers = always;
+        h.nanswers = 1;
+        g_idle_host = &h;
+        c.add_tool("build", "Builds the project; returns the errors.",
+                   "{\"type\":\"object\",\"properties\":{\"target\":{\"type\":\"string\"}}}",
+                   "execute");
+        c.add_tool("where", "Says where the user is.", 0, "read");
+        c.add_tool("read", "Not this one: ttra has a read.", 0, "read");
+        c.add_tool("Bad Name", "Nor this.", 0, "read");
+        CHECK(c.start(ttra, g_tmp.c_str(), 0, env, 0, &err));
+        CHECK(run_until(c, &h.ready, 20));
+        CHECK(turn(c, h, "Build it."));
+        CHECK(h.stop.equals("end_turn") && h.said.equals("Built."));
+        CHECK(h.log.equals(
+            "call:execute:pending:[build {\"target\":\"all\"}] "
+            "ask:call15:allow_once,allow_always,reject_once "
+            "update::in_progress tool:build:{\"target\":\"all\"}:call15 update::completed "
+            /* allowed always: not asked again; a failure is the tool's */
+            "call:execute:in_progress:[build] tool:build:{}:call16 update::failed "
+            "call:read:in_progress:[where] tool:where:{}:call17 update::completed ") ||
+              (fprintf(stderr, "log: %s\n", h.log.c_str()), false));
+        /* The model is offered them as its own, with their schemas. */
+        CHECK(request_has(15, "\"name\":\"build\""));
+        CHECK(request_has(15, "Builds the project; returns the errors."));
+        CHECK(request_has(15, "\"target\":{\"type\":\"string\"}"));
+        CHECK(request_has(15, "\"name\":\"where\""));
+        CHECK(!request_has(15, "Not this one") && !request_has(15, "Nor this"));
+        CHECK(request_has(16, "Built all."));
+        CHECK(request_has(17, "main.c:3:1: error: oops"));
+        CHECK(request_has(18, "here"));
+
+        /* Stopped while it runs: the host's answer still comes back. */
+        CHECK(turn(c, h, "Build slowly."));
+        CHECK(h.stop.equals("cancelled"));
+        CHECK(strstr(h.log.c_str(), "tool:build:{\"slow\":true}:call19 update::failed ") != 0);
 
         /* The script is used up: the server's error ends the turn as
          * one. */
         CHECK(turn(c, h, "Once more."));
         CHECK(h.stop.empty() && strstr(h.error.c_str(), "the script ran out") != 0);
+        g_idle_host = 0;
     }
 
     /* The first conversation again, as it was. */

@@ -85,7 +85,7 @@ In ACP's words the host is the *client* and `ttra` the *agent*.
 
 | Method | Notes |
 |---|---|
-| `initialize` | version 1. The host says what it can do: `fs.readTextFile`, `fs.writeTextFile`, `terminal` |
+| `initialize` | version 1. The host says what it can do: `fs.readTextFile`, `fs.writeTextFile`, `terminal`, and its own tools in `clientCapabilities._meta["ttr/tools"]` (section 4) |
 | `session/new` | `cwd`; `mcpServers` is accepted and must be empty |
 | `session/load` | a saved session again; ttra replays it as updates |
 | `session/prompt` | text, `resource_link` and `resource` blocks (a file pointed at; text sent along, such as a selection, its URI `file:///path#L3-L9`); answered when the turn ends, with `end_turn`, `max_tokens`, `max_turn_requests`, `refusal` or `cancelled` |
@@ -100,6 +100,7 @@ In ACP's words the host is the *client* and `ttra` the *agent*.
 | `session/request_permission` | before a tool that needs asking (section 6) |
 | `fs/read_text_file`, `fs/write_text_file` | only if the host offered them |
 | `terminal/create`, `output`, `wait_for_exit`, `kill`, `release` | only if the host offered them |
+| `_ttr/tool` | a call of one of the host's tools: `sessionId`, `toolCallId`, `name`, `arguments`; answered as MCP's `tools/call` is, `content` (text blocks) and `isError` |
 
 Tool calls carry ACP's `kind` (`read`, `edit`, `search`, `execute`, …),
 `status`, `locations` (path and line, so the host can follow along) and
@@ -129,8 +130,9 @@ How it is done:
 
 Left out: authentication (no methods offered), MCP servers, images and
 audio, plans, slash commands, subagents. A message or a field ta does not
-know is ignored, as the protocol asks. Anything of our own would get the
-`_` prefix the protocol reserves; nothing needs one yet.
+know is ignored, as the protocol asks. What is our own (the host's tools)
+uses the room the protocol leaves for it: a `_meta` field and a method
+with the `_` prefix. Another ACP host never sees either.
 
 ## 4. The tools
 
@@ -167,10 +169,19 @@ do the rest with those.
   that replaces a file.
 - **A tool is registered, not wired in** (`ta::Tool`: name, description,
   parameters, kind, a function), as in ddsh. The schema the model gets is
-  built from the registrations. A host with more to offer (ttrcode's
-  build and its debugger, later) gets it into the list through the
-  protocol, not by linking into `ttra`; how is decided when the first
-  such tool exists.
+  built from the registrations.
+- **A host's own tools** (ttrcode's build, its debugger) come through
+  the protocol, not by linking into `ttra`. The host lists them in
+  `initialize`, each with a name, a description, an `inputSchema` and a
+  kind (`ta::Client::add_tool`); every session opened after that offers
+  them to the model next to the six, which win a clash of names. A call
+  is a `_ttr/tool` request to the host, which answers when the tool is
+  done, as late as it likes (`ClientHandler::host_tool`,
+  `Client::tool_result`). The kind decides the asking as for the six: a
+  `read` one never asks, an `execute` one asks unless the mode is
+  `auto`, and "Always allow" covers that tool for the session. A cancel
+  reaches the host as `session/cancel`; it stops the tool and answers,
+  and ttra waits ten seconds for that answer before it gives up on it.
 - Paths are absolute in the protocol. A relative path from the model is
   taken from the session's `cwd`.
 
@@ -228,9 +239,11 @@ call and let the call through when the grading failed.)
 ## 7. In ttrcode
 
 - **An Agent pane** in the dock areas like any other (ttrcode/DESIGN.md
-  section 4.1): the mode, Stop and New at the top, the conversation in a
-  read-only XmText, a question's buttons when there is one, and a few
-  lines of input below. Enter sends, Shift+Enter is a new line, Esc
+  section 4.1): the mode, Stop and New at the top, the conversation, a
+  question's buttons when there is one, and a few lines of input below.
+  The conversation is a `tt::TermPane` with no pty (`output_only`) that
+  `ta::Renderer` writes into (section 8): the controls are Motif, the
+  transcript is text in cells. Enter sends, Shift+Enter is a new line, Esc
   cancels the turn. The pane starts `ttra` when it is first used.
 - **Reading** (`fs/read_text_file`) answers from the open `te::Document`
   if there is one, so the model sees what the user sees, saved or not.
@@ -262,9 +275,35 @@ call and let the call through when the grading failed.)
   released stays until the next. `terminal/kill` and Stop hang them up.
   Pagers are off (`PAGER=cat`, `GIT_PAGER=cat`). The user's own terminal
   and its shell are never typed into.
-- **Text.** ttrcode's Motif widgets draw iso8859-1 fonts with no locale
-  set, so the conversation is shown in Latin-1: what Latin-1 has stays,
-  typographic punctuation becomes ASCII, the rest `?`.
+- **The build** is a tool of ttrcode's (section 4, `build`, kind
+  `execute`): the agent's build is the user's F7, in the Build pane,
+  with the same command, directory and saving. Its answer, when the
+  build ends, is how it ended, the command, and the errors and warnings
+  the Build pane found as `path:line:column: message` (60 at most); if
+  it failed with none, the last 30 lines of output. A build already
+  running is waited for and then started again; Stop stops the build
+  too.
+- **The debugger** is two tools of ttrcode's (`src/ttrcode/debugtool.cpp`).
+  `debug` (kind `execute`) takes an action, `start`, `continue`,
+  `step`, `step_into`, `step_out` or `stop`, that is the user's F5,
+  Ctrl+Shift+F5, F10, F11, Shift+F11 or Shift+F5, run in the same
+  windows; breakpoints of its own (`file:line`, relative to the
+  workspace, or a function) go into td's session only, beside the
+  user's; a program and arguments replace Debug > Settings'. Its answer
+  is the status line's words (the breakpoint, the signal, the exit
+  code), the call stack (16 frames), the variables of the frame shown
+  (40) and the Program pane's text since the run began (its last 40
+  lines). td runs the program inside an event loop of its own, so the
+  run starts from a timeout after the request, not inside the read
+  callback. One that has not stopped after `timeout` seconds (20) is
+  interrupted, as Debug > Break does, and so is one the user stops.
+  `debug_eval` (kind `read`) is QuickWatch: an expression in a frame,
+  its value and type, and 32 members or elements.
+- **Text.** The conversation is UTF-8 in tl's cells, drawn by TwGrid
+  with its fallback fonts. ttrcode's Motif widgets draw iso8859-1 fonts
+  with no locale set, so what they show (the question, the buttons, the
+  request box) is Latin-1: what Latin-1 has stays, typographic
+  punctuation becomes ASCII, the rest `?`.
 - **Following.** A tool call's `locations` move the editor to the file
   and line being read or changed (opening it if needed; directories and
   searches are not followed), and after a write to the first hunk; a
@@ -277,15 +316,34 @@ call and let the call through when the grading failed.)
   endpoint and the model, passed as `TTRA_ENDPOINT` and `TTRA_MODEL`,
   and the starting mode); ttra's settings file is left alone.
 
-Later, on what ttrcode has that other editors lack: build errors as a
-tool once F7 exists (ttrcode/DESIGN.md milestone 4), and the debugger
-(td) as tools: breakpoints, the stack, variables.
+What ttrcode has that other editors lack, the build and the debugger,
+the model gets as the tools above.
 
 ## 8. In a terminal, and in ttrc and ttre
 
-- `ttra` started on a terminal is its own host: it reads prompts from
-  the terminal, prints the stream, asks its permission questions there,
-  and uses its own tools. `ttra --acp` is the protocol.
+- **One renderer** (`ta::Renderer`, `ta/render.h`) turns the
+  conversation into text for a terminal: the user's words, the answer as
+  it streams, tool calls, diffs, questions, notices. It takes the
+  events `ta::ClientHandler` gets (`ToolCallInfo` and all), writes UTF-8
+  with ANSI colours (16 of them, so the terminal's palette decides) or
+  plain text, and knows no width: the terminal wraps and, in tl,
+  reflows. Of Markdown it does what reads well in a terminal while the
+  text streams: a ```` ``` ```` line is dim and what follows it is code
+  until the next; `#` lines are bold; `**bold**` and `` `code` `` lose
+  their marks and keep their meaning. A tool call is a line, `* title`,
+  its star coloured by kind; an edit's diff follows it once (tv's
+  unified diff, two lines of context, 40 changed lines at most); a
+  failure is a red `!` line. No full-screen interface: the terminal's
+  own scrollback, selection and logging keep working, and so does a
+  telnet session to IRIX.
+- **Where it is used.** In ttrcode, the protocol's events go to it
+  through `ta::Client` (section 7). `ttra` on a terminal is its own
+  host and needs no protocol for that: the agent loop in the same
+  process (`ta::AgentHost`) makes the same events, a `ToolCallInfo`
+  from each call and its `Prepared`, and hands them to the renderer;
+  no JSON, no second process, no thread. It reads prompts from the
+  terminal, asks its permission questions there, and uses its own
+  tools. `ttra --acp` is the protocol.
 - ttrc and ttre draw with tu and have one loop over file descriptors;
   `ta::Client` gives them the descriptor and the same calls ttrcode
   gets. What each does with an agent is its own design.
@@ -302,6 +360,7 @@ tool once F7 exists (ttrcode/DESIGN.md milestone 4), and the debugger
 | `ta/agent.h` | the loop: prompt, stream, tool calls, results, again |
 | `ta/rpc.h` | JSON-RPC lines both ways: requests, answers, notifications |
 | `ta/client.h` | the host's side: spawn, descriptor, callbacks |
+| `ta/render.h` | the conversation as terminal text (section 8) |
 
 Each has tests under `ta/test/`. The provider's tests run against a
 recorded stream, so they need no server; `ttra`'s run it against a small
@@ -356,7 +415,10 @@ an Agent page.
 5. **Review.** Done: marked hunks with accept and revert (`te/diff.h`
    and `src/ttrcode/agent.cpp`), following, the selection sent with the
    prompt. Tried against LM Studio in Xephyr.
-6. **More tools.** Build errors, the debugger.
+6. **More tools.** Host tools through the protocol and ttrcode's
+   `build`: done (sections 4 and 7). Tried against LM Studio in Xephyr:
+   build, fix, build again until clean. The debugger's `debug` and
+   `debug_eval`: done (section 7).
 
 ## 12. Open
 
@@ -367,4 +429,3 @@ an Agent page.
 - Whether `write` through the host should replace only the changed lines
   (a diff in ttrcode) or ttra should send edits as ranges. ACP's
   `fs/write_text_file` carries the whole text, so the first is assumed.
-- How a host adds tools of its own (section 4).

@@ -225,7 +225,7 @@ TermPane::TermPane(Widget parent, const char* name, const PaneOptions& o, PaneHo
       env_(dup_list(o.env)), cwd_(dup_str(o.cwd)), login_(o.login), font_(0),
       name_(dup_str(name)), fallback_(dup_str(o.fallback_fonts)), renderer_(dup_str(o.renderer)),
       dynbg_(dup_str(o.dynamic_background)), text_(0), want_scroll_(o.scroll_bar),
-      external_(o.no_program), hold_fd_(-1),
+      external_(o.no_program), output_only_(o.output_only), hold_fd_(-1),
       started_(false), running_(false), in_scroll_update_(false), outq_off_(0), in_id_(0),
       out_id_(0), bell_id_(0), bell_(o.bell), selecting_(false), sel_moved_(false),
       click_count_(0), last_click_(0), last_col_(-1), last_row_(-1), drag_col_(0), drag_row_(0),
@@ -403,6 +403,8 @@ void TermPane::spawn(int cols, int rows)
     int cw, ch;
     TwGridGetCellSize(grid_, &cw, &ch);
     term_.set_cell_pixels(cw, ch);
+    if (output_only_)
+        return;
     tp::WinSize ws;
     ws.cols = cols;
     ws.rows = rows;
@@ -495,6 +497,17 @@ void TermPane::focus()
 }
 
 /* ---- the pty ---- */
+
+void TermPane::show(const char* s, size_t n)
+{
+    if (!n)
+        return;
+    term_.feed((const uint8_t*)s, n);
+    if (grid_) {
+        TwGridDamage(grid_);
+        update_scrollbar();
+    }
+}
 
 void TermPane::read_pty()
 {

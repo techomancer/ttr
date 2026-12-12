@@ -105,6 +105,17 @@ public:
     virtual void terminal_wait(long /*token*/, const char* /*id*/) {}
     virtual void terminal_kill(const char* /*id*/) {}
     virtual void terminal_release(const char* /*id*/) {}
+
+    /* One of the host's own tools (Client::add_tool) is called. args is
+     * the JSON object the model gave, call_id the tool call it is
+     * shown as. Answer now or later with Client::tool_result(token,
+     * ...); a cancel of the turn should end it soon and answer too.
+     * False: no such tool (the client answers that). */
+    virtual bool host_tool(long /*token*/, const char* /*name*/, const json::Value* /*args*/,
+                           const char* /*call_id*/)
+    {
+        return false;
+    }
 };
 
 /* Text sent along with a prompt (the selection): where it is from, as a
@@ -133,6 +144,13 @@ public:
      * False: it could not be started. */
     bool start(const char* program, const char* cwd, unsigned caps, const char* const* env,
                const char* session_id, Buf* err);
+    /* A tool of the host's for the model, offered to ttra at start():
+     * a name (lower case, digits, _ and -), what it does, its
+     * parameters as a JSON schema (an object; null: none), and its
+     * kind: read, search, edit or execute, which decides when the user
+     * is asked first. Calls come to ClientHandler::host_tool(). */
+    void add_tool(const char* name, const char* description, const char* input_schema,
+                  const char* kind);
     /* Close the pipes and end the process. */
     void stop();
     bool running() const { return pid_ > 0; }
@@ -156,6 +174,9 @@ public:
      * cancelled). */
     void answer_permission(long token, const char* option_id);
     void terminal_exited(long token, const TerminalStatus& st);
+    /* The answer to host_tool(): the text the model gets, and whether
+     * the tool failed. */
+    void tool_result(long token, bool failed, const char* text, size_t n);
 
 private:
     void handle(const json::Value* m);
@@ -174,6 +195,7 @@ private:
     Buf cwd_, session_, load_id_;
     long init_id_, session_req_id_, prompt_id_;
     PtrArray owed_ids_;     /* json::Value*, by token; null once answered */
+    json::Value* tools_;    /* the host's tools, an array; null if none */
     bool told_gone_;
 
     Client(const Client&);

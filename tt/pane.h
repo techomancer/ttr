@@ -68,13 +68,16 @@ struct PaneOptions {
      * started elsewhere, such as a debugger's. It stays open between
      * them. */
     bool no_program;
+    /* No pty at all: a screen that shows what show() is given, such as
+     * ttrcode's conversation with the agent. Keys go to the host. */
+    bool output_only;
 
     PaneOptions()
         : font(0), fallback_fonts(0), foreground(0xe5e5e5), background(0), palette(0),
           have_cursor_color(false), cursor_color(0), scrollback(1000), bold_is_bright(true),
           backspace_is_del(true), bell(BELL_AUDIBLE), scroll_bar(true), renderer(0),
           dynamic_background(0), text_rendering(0), argv(0), login(false),
-          cwd(0), env(0), no_program(false)
+          cwd(0), env(0), no_program(false), output_only(false)
     {
     }
 };
@@ -106,6 +109,9 @@ public:
     /* The program itself is in the foreground (for a shell: at its
      * prompt, not running a command). */
     bool at_prompt() const;
+    /* Bytes for the screen, as if the program had written them (an
+     * output_only pane's only input). */
+    void show(const char* s, size_t n);
     /* Bytes to the program, as if typed. */
     void send(const char* s, size_t n) { write_pty((const uint8_t*)s, n); }
     /* SIGHUP to the program's process group, waiting up to ms for it. */
@@ -210,6 +216,7 @@ private:
     const char* text_;              /* a static string (TwGrid compares it) */
     bool want_scroll_;
     bool external_;                 /* PaneOptions::no_program */
+    bool output_only_;
     int hold_fd_;                   /* its own slave, so the pty outlives programs */
     bool started_, running_;
     bool in_scroll_update_;

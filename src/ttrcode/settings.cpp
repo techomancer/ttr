@@ -23,7 +23,7 @@ namespace ttrcode {
 
 namespace {
 
-enum { PAGE_EDITOR, PAGE_APPEARANCE, PAGE_COLORS, PAGE_AGENT, PAGE_COUNT };
+enum { PAGE_EDITOR, PAGE_APPEARANCE, PAGE_COLORS, PAGE_BUILD, PAGE_AGENT, PAGE_COUNT };
 
 const char* const k_agent_modes[3] = { "ask", "auto", "read" };
 const char* const k_agent_mode_labels[3] = { "Ask first", "Automatic", "Read only" };
@@ -142,6 +142,8 @@ void App::set_font(const char* xlfd)
     /* The terminal follows unless it has a font of its own. */
     if (term_ && !(term_font_ && *term_font_))
         term_->set_font(f);
+    if (ag_view_ && !(term_font_ && *term_font_))
+        ag_view_->set_font(f);
     free(font_);
     font_ = copy;
     opt_.font = f;
@@ -159,6 +161,8 @@ void App::set_terminal_font(const char* xlfd)
     opt_.terminal_font = term_font_;
     if (term_)
         term_->set_font(*term_font_ ? term_font_ : opt_.font);
+    if (ag_view_)
+        ag_view_->set_font(*term_font_ ? term_font_ : opt_.font);
 }
 
 void App::set_text_rendering(const char* editor, const char* terminal)
@@ -171,6 +175,8 @@ void App::set_text_rendering(const char* editor, const char* terminal)
         XtVaSetValues(grid_, TwNtextRendering, text_value(editor), (char*)0);
     if (term_)
         term_->set_text_rendering(text_value(terminal));
+    if (ag_view_)
+        ag_view_->set_text_rendering(text_value(terminal));
 }
 
 /* Made anew each time, from the current values. */
@@ -182,7 +188,8 @@ void App::show_settings()
     settings_.destroy();
     delete opt_font_;
     delete opt_term_font_;
-    static const char* const pages[PAGE_COUNT] = { "Editor", "Appearance", "Colors", "Agent" };
+    static const char* const pages[PAGE_COUNT] = { "Editor", "Appearance", "Colors", "Build",
+                                                    "Agent" };
     settings_.create(top_, "settingsDialog", "Settings", pages, PAGE_COUNT);
     int i;
 
@@ -260,6 +267,17 @@ void App::show_settings()
         note(r, "menus, panes and dialogs");
         delete [] names;
     }
+    /* Build */
+    pg = settings_.page(PAGE_BUILD);
+    f = frame(pg, "Build (F7)");
+    r = row(f, "Command:");
+    opt_build_cmd_ = field(r, 28);
+    note(r, "run by /bin/sh; empty: make");
+    r = row(f, "Directory:");
+    opt_build_dir_ = field(r, 28);
+    note(r, "empty: the workspace");
+    opt_build_save_ = toggle(row(f, ""), "Save the open files first");
+
     /* Agent */
     pg = settings_.page(PAGE_AGENT);
     f = frame(pg, "The agent (ttra)");
@@ -315,6 +333,9 @@ void App::show_settings()
     for (i = 0; !theme_name_.empty() && i < themes_.count(); i++)
         if (th::compare_names(themes_[i].name, theme_name_.c_str()) == 0)
             tx::choose(opt_theme_, i + 1);
+    XmTextFieldSetString(opt_build_cmd_, (char*)build_command_.c_str());
+    XmTextFieldSetString(opt_build_dir_, (char*)build_dir_.c_str());
+    XmToggleButtonSetState(opt_build_save_, build_save_, False);
     XmTextFieldSetString(opt_ag_program_, (char*)agent_program_.c_str());
     XmTextFieldSetString(opt_ag_endpoint_, (char*)agent_endpoint_.c_str());
     XmTextFieldSetString(opt_ag_model_, (char*)agent_model_.c_str());
@@ -370,9 +391,11 @@ void App::settings_button(int which)
     if (strcmp(theme.c_str(), theme_name_.c_str()) != 0)
         set_theme(theme.c_str());
     {
-        Widget fs[3] = { opt_ag_program_, opt_ag_endpoint_, opt_ag_model_ };
-        ttr::Str* vs[3] = { &agent_program_, &agent_endpoint_, &agent_model_ };
-        for (int i = 0; i < 3; i++) {
+        Widget fs[5] = { opt_ag_program_, opt_ag_endpoint_, opt_ag_model_, opt_build_cmd_,
+                         opt_build_dir_ };
+        ttr::Str* vs[5] = { &agent_program_, &agent_endpoint_, &agent_model_, &build_command_,
+                            &build_dir_ };
+        for (int i = 0; i < 5; i++) {
             char* v = XmTextFieldGetString(fs[i]);
             /* Without blanks at the ends. */
             char* a = v ? v : (char*)"";
@@ -386,6 +409,9 @@ void App::settings_button(int which)
         }
         agent_mode_ = k_agent_modes[chosen_in(opt_ag_mode_, 3)];
         agent_follow_ = XmToggleButtonGetState(opt_ag_follow_) != False;
+        build_save_ = XmToggleButtonGetState(opt_build_save_) != False;
+        if (build_command_.empty())
+            build_command_ = "make";
     }
     apply_look();
     save_settings();

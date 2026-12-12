@@ -49,6 +49,8 @@ struct Resources {
     String ui_scale;
     String agent_program, agent_endpoint, agent_model, agent_mode;
     Boolean agent_follow;
+    String build_command, build_dir;
+    Boolean build_save;
 };
 
 #define ROFF(f) XtOffsetOf(Resources, f)
@@ -102,7 +104,11 @@ XtResource k_resources[] = {
     RSTR("agentModel", "AgentModel", agent_model, ""),
     RSTR("agentMode", "AgentMode", agent_mode, "ask"),
     { (String)"agentFollow", (String)"AgentFollow", (String)XtRBoolean, sizeof(Boolean),
-      ROFF(agent_follow), (String)XtRString, (XtPointer)"false" }
+      ROFF(agent_follow), (String)XtRString, (XtPointer)"false" },
+    RSTR("buildCommand", "BuildCommand", build_command, "make"),
+    RSTR("buildDirectory", "BuildDirectory", build_dir, ""),
+    { (String)"buildSaveFiles", (String)"BuildSaveFiles", (String)XtRBoolean, sizeof(Boolean),
+      ROFF(build_save), (String)XtRString, (XtPointer)"true" }
 };
 #undef RSTR
 #undef ROFF
@@ -240,6 +246,9 @@ int main(int argc, char** argv)
     o.agent_model = res.agent_model ? res.agent_model : "";
     o.agent_mode = res.agent_mode ? res.agent_mode : "ask";
     o.agent_follow = res.agent_follow != False;
+    o.build_command = res.build_command ? res.build_command : "make";
+    o.build_dir = res.build_dir ? res.build_dir : "";
+    o.build_save = res.build_save != False;
     /* ttra from the same place as ttrcode (the build directory, or the
      * installed bin), else from PATH. */
     static char agent_default[2048];

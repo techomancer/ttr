@@ -19,6 +19,11 @@ A pane is assembled from three of ttr's libraries:
 - It starts the program when the grid first has a size on screen, so
   the pty starts with the real size. A host that realizes late calls
   `start()`.
+- Two panes have no program of their own. With `no_program` the pane
+  holds a pty for programs started elsewhere (the debugger's program in
+  ttrcode; `tty_name()`). With `output_only` there is no pty at all:
+  the host puts text in with `show()` and keys go to the host only
+  (ttrcode's conversation with the agent).
 - The program's I/O goes through Xt inputs:
   - Output from the program is read in bounded chunks, so X events
     still get through.

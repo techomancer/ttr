@@ -10,6 +10,7 @@
  */
 #include "../../ta/acp.h"
 #include "../../ta/agent.h"
+#include "../../ta/render.h"
 #include "../../ta/settings.h"
 
 #include <errno.h>
@@ -45,96 +46,108 @@ bool drain_interrupt()
     return any;
 }
 
+/* The conversation on standard output, through ta::Renderer: the
+ * agent's events go to it as they happen, in this process (a host gets
+ * the same ones through the protocol). */
+class StdoutSink : public ta::RenderSink {
+public:
+    virtual void write(const char* s, size_t n)
+    {
+        fwrite(s, 1, n, stdout);
+        fflush(stdout);
+    }
+};
+
+/* A call as ta::Client would report it. */
+void call_info(const ta::ToolCall& call, ta::ToolKind kind, const ta::Prepared& p,
+               const char* status, ta::ToolCallInfo* c)
+{
+    static const char* const kinds[] = { "read", "search", "edit", "execute" };
+    c->id = call.id;
+    c->title = p.title.empty() ? call.name : p.title;
+    c->kind.set(kinds[kind]);
+    c->status.set(status);
+    c->path = p.path;
+    c->line = p.line;
+    if (p.has_diff) {
+        c->has_diff = true;
+        c->diff_path = p.path;
+        c->diff_is_new = p.is_new;
+        c->old_text = p.old_text;
+        c->new_text = p.new_text;
+    }
+}
+
 class Terminal : public ta::AgentHost {
 public:
-    bool show_thinking;
+    ta::Renderer* r;
     bool can_ask;           /* there is a person to answer */
-    bool in_text, in_thinking;
-    bool started;           /* the running call's line is printed */
-    bool quiet;             /* ... and so is why it will not run */
+    ta::Buf shown;          /* the call whose line is shown */
+    bool quiet;             /* ... and why it will not run */
     long used, size;
-    const char* cwd;
 
-    Terminal() : show_thinking(false), can_ask(false), in_text(false), in_thinking(false),
-                 started(false), quiet(false), used(-1), size(0), cwd("") {}
+    Terminal() : r(0), can_ask(false), quiet(false), used(-1), size(0) {}
 
-    /* Whatever was streaming ends its line before anything else prints. */
-    void break_line()
+    virtual void text(const char* s, size_t n) { r->text(s, n); }
+    virtual void thinking(const char* s, size_t n) { r->thought(s, n); }
+    virtual void tool_started(const ta::ToolCall& call, ta::ToolKind kind, const ta::Prepared& p)
     {
-        if (in_text || in_thinking)
-            fputc('\n', stdout);
-        in_text = in_thinking = false;
-        fflush(stdout);
-    }
-    virtual void text(const char* s, size_t n)
-    {
-        if (in_thinking)
-            break_line();
-        fwrite(s, 1, n, stdout);
-        fflush(stdout);
-        in_text = n ? s[n - 1] != '\n' : in_text;
-    }
-    virtual void thinking(const char* s, size_t n)
-    {
-        if (!show_thinking)
-            return;
-        if (!in_thinking) {
-            break_line();
-            fputs("[thinking] ", stdout);
-        }
-        fwrite(s, 1, n, stdout);
-        fflush(stdout);
-        in_thinking = true;
-    }
-    virtual void tool_started(const ta::ToolCall&, ta::ToolKind, const ta::Prepared& p)
-    {
-        break_line();
-        printf("* %s\n", p.title.c_str());
-        fflush(stdout);
-        started = true;
+        ta::ToolCallInfo c;
+        bool asked = shown.equals(call.id.c_str());
+        call_info(call, kind, p, "in_progress", &c);
+        r->tool_call(c, asked);
+        shown = call.id;
     }
     virtual void tool_finished(const ta::ToolCall& call, const ta::Prepared& p, bool ok,
                                const ta::Buf& result)
     {
-        bool was_started = started;
+        bool was_shown = shown.equals(call.id.c_str());
         bool was_quiet = quiet;
-        started = quiet = false;
+        ta::ToolCallInfo c;
+        shown.clear();
+        quiet = false;
         if (ok || was_quiet)
             return;
         /* What went wrong, in a line; the model gets all of it. */
-        break_line();
-        if (!was_started)
-            printf("* %s\n", p.title.empty() ? call.name.c_str() : p.title.c_str());
-        printf("  ! %.*s\n", (int)strcspn(result.c_str(), "\n"), result.c_str());
-        fflush(stdout);
+        call_info(call, ta::KIND_READ, p, "failed", &c);
+        c.has_diff = false;
+        c.text = result;
+        if (!was_shown)
+            c.kind.set("");
+        r->tool_call(c, was_shown);
     }
-    virtual ta::Decision ask(const ta::ToolCall&, ta::ToolKind kind, const ta::Prepared& p)
+    virtual ta::Decision ask(const ta::ToolCall& call, ta::ToolKind kind, const ta::Prepared& p)
     {
         char line[256];
-        break_line();
+        ta::ToolCallInfo c;
         if (!can_ask) {
-            printf("* %s\n  ! nobody to ask (--mode auto allows it)\n", p.title.c_str());
+            call_info(call, kind, p, "failed", &c);
+            c.text.set("nobody to ask (--mode auto allows it)");
+            r->tool_call(c, false);
             quiet = true;
             return ta::REJECT;
         }
-        printf("\n%s%s\n", p.title.c_str(),
-               p.outside ? "   (outside the working directory)" : "");
-        if (!p.preview.empty() && kind != ta::KIND_EXECUTE)
-            fputs(p.preview.c_str(), stdout);
+        call_info(call, kind, p, "pending", &c);
+        r->tool_call(c, false);
+        shown = call.id;
+        if (p.outside)
+            r->question("(outside the working directory)");
         for (;;) {
             const char* a = line;
+            ta::Buf q;
             if (kind == ta::KIND_READ || kind == ta::KIND_SEARCH)
-                fputs("Allow? [y]es, [n]o: ", stdout);
+                q.set("Allow? [y]es, [n]o: ");
             else
-                printf("Allow? [y]es, [a]lways %s, [n]o: ",
-                       kind == ta::KIND_EDIT ? "for edits" : "for this command");
-            fflush(stdout);
+                q.appendf("Allow? [y]es, [a]lways %s, [n]o: ",
+                          kind == ta::KIND_EDIT ? "for edits" : "for this command");
+            r->raw(q.c_str(), q.size());
             if (!fgets(line, sizeof(line), stdin)) {
                 /* Ctrl+C or the end of input: the turn is over. */
                 clearerr(stdin);
-                fputc('\n', stdout);
+                r->raw("\n", 1);
                 return ta::CANCEL_TURN;
             }
+            r->at_line_start();
             while (*a == ' ')
                 a++;
             if (*a == 'y' || *a == 'Y')
@@ -145,12 +158,7 @@ public:
                 return ta::REJECT;
         }
     }
-    virtual void notice(const char* s)
-    {
-        break_line();
-        printf("[%s]\n", s);
-        fflush(stdout);
-    }
+    virtual void notice(const char* s) { r->notice(s); }
     virtual void usage(long u, long s)
     {
         used = u;
@@ -158,10 +166,19 @@ public:
     }
 };
 
-void command_output(void*, const char* s, size_t n)
+void command_output(void* arg, const char* s, size_t n)
 {
-    fwrite(s, 1, n, stdout);
-    fflush(stdout);
+    ((ta::Renderer*)arg)->output(s, n);
+}
+
+/* Colours on a terminal that has them, unless NO_COLOR says not to. */
+bool want_color()
+{
+    const char* t = getenv("TERM");
+    const char* nc = getenv("NO_COLOR");
+    if (!isatty(1) || (nc && *nc))
+        return false;
+    return t && *t && strcmp(t, "dumb") != 0;
 }
 
 int usage()
@@ -209,22 +226,26 @@ int turn(ta::Agent& agent, Terminal& term, const char* text)
     ta::StopReason r;
     drain_interrupt();
     r = agent.prompt(text, &err);
-    term.break_line();
     switch (r) {
     case ta::STOP_END_TURN:
+        term.r->turn_ended("end_turn", "");
         return 0;
     case ta::STOP_MAX_TOKENS:
-        puts("[The answer was cut at the model's token limit.]");
+        term.r->turn_ended("max_tokens", "");
         break;
-    case ta::STOP_MAX_REQUESTS:
-        printf("[Stopped after %d requests in one turn. Say \"go on\" to continue.]\n",
-               agent.max_requests);
+    case ta::STOP_MAX_REQUESTS: {
+        ta::Buf m;
+        m.appendf("Stopped after %d requests in one turn. Say \"go on\" to continue.",
+                  agent.max_requests);
+        term.r->notice(m.c_str());
+        term.r->turn_ended("", "");
         break;
+    }
     case ta::STOP_CANCELLED:
-        puts("[Cancelled.]");
+        term.r->turn_ended("cancelled", "");
         break;
     default:
-        printf("[Error: %s]\n", err.c_str());
+        term.r->turn_ended("", err.c_str());
         break;
     }
     drain_interrupt();
@@ -248,6 +269,7 @@ int main(int argc, char** argv)
     ta::Settings settings;
     ta::Mode mode;
     bool list_models = false, show_context = false, resume = false, acp = false;
+    bool show_thinking = false;
     ta::Buf prompt, err, cwd, sessions;
     ta::TcpTransport tcp;
     Terminal term;
@@ -265,7 +287,7 @@ int main(int argc, char** argv)
         else if (strcmp(a, "-c") == 0)
             resume = true;
         else if (strcmp(a, "-t") == 0)
-            term.show_thinking = true;
+            show_thinking = true;
         else if (strcmp(a, "--acp") == 0)
             acp = true;
         else if (strcmp(a, "--models") == 0)
@@ -341,7 +363,14 @@ int main(int argc, char** argv)
     ta::Registry tools;
     ta::Session session;
     env.interrupter = &interrupter;
+    StdoutSink sink;
+    ta::RenderOptions ro;
+    ro.color = want_color();
+    ro.thinking = show_thinking;
+    ta::Renderer renderer(&sink, ro);
+    term.r = &renderer;
     env.on_output = command_output;
+    env.on_output_arg = &renderer;
     ctx.env = &env;
     ctx.cwd = cwd;
     ctx.command_timeout = settings.command_timeout;
@@ -353,7 +382,6 @@ int main(int argc, char** argv)
     agent.context_size = settings.context_size > 0 ? settings.context_size
                                                    : provider.context_size();
     term.can_ask = isatty(0) && isatty(1);
-    term.cwd = cwd.c_str();
 
     ta::config_path("sessions", &sessions);
     {
@@ -399,8 +427,9 @@ int main(int argc, char** argv)
         char line[4096];
         ta::Buf text;
         bool more = true;
-        fputs("\n> ", stdout);
-        fflush(stdout);
+        /* What was printed since ended its lines. */
+        renderer.at_line_start();
+        renderer.raw("\n> ", 3);
         while (more) {
             size_t n;
             more = false;

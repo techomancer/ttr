@@ -6,6 +6,7 @@
 #include "../agent.h"
 #include "../json.h"
 #include "../provider.h"
+#include "../render.h"
 #include "../settings.h"
 
 #include <stdio.h>
@@ -1226,6 +1227,93 @@ static void test_agent()
     }
 }
 
+/* ---- the renderer -------------------------------------------------------- */
+
+class BufSink : public RenderSink {
+public:
+    Buf b;
+    virtual void write(const char* s, size_t n) { b.append(s, n); }
+};
+
+static void feed_text(Renderer& r, const char* s, size_t step)
+{
+    size_t n = strlen(s), i;
+    for (i = 0; i < n; i += step)
+        r.text(s + i, n - i < step ? n - i : step);
+}
+
+static void test_render()
+{
+    {
+        /* Plain text: what is shown, and where the blank lines are. The
+         * answer comes in pieces that cut the marks in two. */
+        BufSink out;
+        RenderOptions o;
+        ToolCallInfo read, edit, upd, run;
+        o.color = false;
+        Renderer r(&out, o);
+        r.user("Fix it", 6);
+        feed_text(r, "I will **read** `main.c`.\n", 3);
+        read.id.set("c1");
+        read.kind.set("read");
+        read.title.set("Read main.c");
+        read.status.set("in_progress");
+        r.tool_call(read, false);
+        edit.id.set("c2");
+        edit.kind.set("edit");
+        edit.title.set("Edit main.c");
+        edit.status.set("pending");
+        edit.has_diff = true;
+        edit.old_text.set("int a;\n");
+        edit.new_text.set("int b;\n");
+        r.tool_call(edit, false);
+        upd = edit;
+        upd.title.clear();
+        upd.status.set("completed");
+        r.tool_call(upd, true);         /* the diff is not shown twice */
+        run.id.set("c3");
+        run.kind.set("execute");
+        run.title.set("Run make");
+        run.status.set("failed");
+        run.text.set("Exit status 2.\nmore");
+        r.tool_call(run, false);
+        feed_text(r, "Done.\n# Title\n```c\nx **y**\n```\n* a *b\n", 1);
+        r.turn_ended("cancelled", "");
+        r.text("Again", 5);
+        r.end_line();
+        CHECK(out.b.equals("> Fix it\n\nI will read main.c.\n\n* Read main.c\n* Edit main.c\n"
+                           "  @@ -1 +1 @@\n  -int a;\n  +int b;\n"
+                           "* Run make\n  ! Exit status 2.\n\n"
+                           "Done.\n# Title\n```c\nx **y**\n```\n* a *b\n[Stopped.]\n\nAgain\n") ||
+              (fprintf(stderr, "render: [%s]\n", out.b.c_str()), false));
+    }
+    {
+        /* Colours: bold and code without their marks; a style ends with
+         * its line. */
+        BufSink out;
+        RenderOptions o;
+        Renderer r(&out, o);
+        feed_text(r, "a **b** `c`\n## H\n", 2);
+        CHECK(out.b.equals("a \033[0;1mb\033[0m \033[0;36mc\033[0m\n\033[0;1m## H\033[0m\n") ||
+              (fprintf(stderr, "render: [%s]\n", out.b.c_str()), false));
+    }
+    {
+        /* For a terminal without a tty: CR LF. Thinking only if asked. */
+        BufSink out;
+        RenderOptions o;
+        o.color = false;
+        o.crlf = true;
+        Renderer r(&out, o);
+        r.thought("hmm", 3);
+        r.text("x\ny\n", 4);
+        r.options().thinking = true;
+        r.thought("hmm", 3);
+        r.notice("Compacted.");
+        CHECK(out.b.equals("x\r\ny\r\nhmm\r\n[Compacted.]\r\n") ||
+              (fprintf(stderr, "render: [%s]\n", out.b.c_str()), false));
+    }
+}
+
 int main(int argc, char** argv)
 {
     const char* dir = "ta/test/data";
@@ -1249,6 +1337,7 @@ int main(int argc, char** argv)
         test_session();
         test_settings();
         test_agent();
+        test_render();
         cmd.appendf("rm -rf '%s'", g_tmp.c_str());
         if (system(cmd.c_str()) != 0)
             failures++;

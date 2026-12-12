@@ -123,6 +123,17 @@ void App::debug_status(const char* msg)
     update_ui();
 }
 
+/* From the editing layout to the debugging one. The Agent pane, if it
+ * was showing, stays: the agent may be the one debugging. */
+void App::debug_layout_apply()
+{
+    bool agent = pane_agent_->group != 0;
+    edit_layout_ = docks_->layout();
+    docks_->apply(debug_layout_.empty() ? k_debug_layout : debug_layout_.c_str());
+    if (agent && !pane_agent_->group)
+        docks_->show(pane_agent_);
+}
+
 bool App::debug_start()
 {
     if (dbg_program_.empty()) {
@@ -156,8 +167,7 @@ bool App::debug_start()
     argv[0] = prog;
     /* The debugging layout, with the Program pane in front: the program's
      * terminal, made with the pane. */
-    edit_layout_ = docks_->layout();
-    docks_->apply(debug_layout_.empty() ? k_debug_layout : debug_layout_.c_str());
+    debug_layout_apply();
     docks_->show(pane_program_);
     td::LaunchOptions lo;
     lo.cwd = dbg_dir_.empty() ? root_.c_str() : dbg_dir_.c_str();
@@ -170,6 +180,7 @@ bool App::debug_start()
         dbg_ = 0;
         debug_layout_ = docks_->layout();
         docks_->apply(edit_layout_.c_str());
+        dbg_start_err_ = err;
         error("Cannot debug: %s", err.c_str(), 0);
         debug_status("");
         return false;
@@ -177,6 +188,7 @@ bool App::debug_start()
     int i;
     for (i = 0; i < bps_.size(); i++)
         dbg_->add_breakpoint(breakpoint_spec(bps_[i]).c_str(), 0);
+    debug_tool_add_bps();       /* the agent's (debugtool.cpp) */
     set_data_breakpoints();
     dbg_kill_req_ = false;
     have_last_regs_ = false;
@@ -219,8 +231,7 @@ void App::debug_open_core()
         error("Cannot read the core file: %s", err.c_str(), 0);
         return;
     }
-    edit_layout_ = docks_->layout();
-    docks_->apply(debug_layout_.empty() ? k_debug_layout : debug_layout_.c_str());
+    debug_layout_apply();
     dbg_kill_req_ = false;
     have_last_regs_ = false;
     regs_stop_ = -1;

@@ -15,11 +15,30 @@ using json::Value;
 
 Client::Client(ClientHandler* h)
     : h_(h), rpc_(0), pid_(-1), to_(-1), from_(-1), init_id_(0), session_req_id_(0),
-      prompt_id_(0), told_gone_(false)
+      prompt_id_(0), tools_(0), told_gone_(false)
 {
 }
 
-Client::~Client() { stop(); }
+Client::~Client()
+{
+    stop();
+    delete tools_;
+}
+
+void Client::add_tool(const char* name, const char* description, const char* input_schema,
+                      const char* kind)
+{
+    Value* t;
+    Value* schema = input_schema ? json::parse(input_schema, strlen(input_schema), 0) : 0;
+    if (!tools_)
+        tools_ = new Value(Value::T_ARRAY);
+    t = tools_->add(new Value(Value::T_OBJECT));
+    t->put("name", name);
+    t->put("description", description);
+    if (schema)
+        t->put("inputSchema", schema);
+    t->put("kind", kind);
+}
 
 int Client::fd() const { return from_; }
 
@@ -117,6 +136,13 @@ bool Client::start(const char* program, const char* cwd, unsigned caps, const ch
     fs->put("readTextFile", (caps & CAP_FS_READ) != 0);
     fs->put("writeTextFile", (caps & CAP_FS_WRITE) != 0);
     cc->put("terminal", (caps & CAP_TERMINAL) != 0);
+    if (tools_) {
+        /* Our own, where the protocol leaves room for it. */
+        Buf text;
+        tools_->write(&text);
+        cc->put("_meta", new Value(Value::T_OBJECT))
+            ->put("ttr/tools", json::parse(text.c_str(), text.size(), 0));
+    }
     info = p->put("clientInfo", new Value(Value::T_OBJECT));
     info->put("name", "ttr");
     info->put("title", "ttr");
@@ -392,6 +418,18 @@ void Client::on_request(const Value* m)
     } else if (strcmp(method, "terminal/release") == 0) {
         h_->terminal_release(json::text(json::member(p, "terminalId")));
         rpc_->respond(id, 0);
+    } else if (strcmp(method, "_ttr/tool") == 0) {
+        long token = keep(id);
+        const char* name = json::text(json::member(p, "name"));
+        if (!h_->host_tool(token, name, json::member(p, "arguments"),
+                           json::text(json::member(p, "toolCallId")))) {
+            Value* owed_id = owed(token);
+            Buf why;
+            why.appendf("there is no tool \"%s\"", name);
+            if (owed_id)
+                rpc_->respond_error(owed_id, RPC_METHOD_NOT_FOUND, why.c_str());
+            delete owed_id;
+        }
     } else {
         rpc_->respond_error(id, RPC_METHOD_NOT_FOUND, method);
     }
@@ -493,6 +531,24 @@ void Client::terminal_exited(long token, const TerminalStatus& st)
         r->put("signal", new Value());
     else
         r->put("signal", st.signal.c_str());
+    rpc_->respond(id, r);
+    delete id;
+}
+
+void Client::tool_result(long token, bool failed, const char* text, size_t n)
+{
+    Value* id = owed(token);
+    Value* r;
+    Value* b;
+    if (!id || !rpc_) {
+        delete id;
+        return;
+    }
+    r = new Value(Value::T_OBJECT);
+    b = r->put("content", new Value(Value::T_ARRAY))->add(new Value(Value::T_OBJECT));
+    b->put("type", "text");
+    b->put("text", json::new_string(text, n));
+    r->put("isError", failed);
     rpc_->respond(id, r);
     delete id;
 }

@@ -188,16 +188,6 @@ void cancel_action(Widget, XEvent*, String*, Cardinal*)
         s_app->agent_cancel();
 }
 
-/* After the pane has its size: the end of the conversation in view. */
-void scroll_end(XtPointer data, XtIntervalId*)
-{
-    Widget w = *(Widget*)data;
-    if (w) {
-        XmTextSetTopCharacter(w, 0);
-        XmTextShowPosition(w, XmTextGetLastPosition(w));
-    }
-}
-
 XtActionsRec k_actions[] = {
     { (String)"ttrcodeAgentCancel", cancel_action }
 };
@@ -209,7 +199,6 @@ const char k_input_keys[] =
     "Shift<Key>Return: newline()\n"
     "<Key>osfCancel: ttrcodeAgentCancel()\n";
 /* (Motif makes Escape osfCancel before translations see it.) */
-const char k_log_keys[] = "<Key>osfCancel: ttrcodeAgentCancel()\n";
 
 /* The editor's own keys (Ctrl+`, Alt+0...) from the pane's text. */
 void pane_keys(Widget, XtPointer data, XEvent* ev, Boolean* go_on)
@@ -296,6 +285,11 @@ long hunk_at(const Doc* d, long line)
 }
 
 } /* namespace */
+
+void latin1_text(const char* utf8, size_t n, ta::Buf* out)
+{
+    to_latin1(utf8, n, out);
+}
 
 /* ---- reviewing the agent's changes ---- */
 
@@ -667,24 +661,23 @@ Widget App::build_agent(Widget parent)
         ag_ask_buttons_.push_back(b);
     }
 
-    n = 0;
-    XtSetArg(args[n], XmNeditMode, XmMULTI_LINE_EDIT); n++;
-    XtSetArg(args[n], XmNeditable, False); n++;
-    XtSetArg(args[n], XmNcursorPositionVisible, False); n++;
-    XtSetArg(args[n], XmNwordWrap, True); n++;
-    XtSetArg(args[n], XmNscrollHorizontal, False); n++;
-    /* Small, so the form stretches it rather than squeezing the rest. */
-    XtSetArg(args[n], XmNrows, 2); n++;
-    ag_log_ = XmCreateScrolledText(f, (char*)"conversation", args, n);
-    XtOverrideTranslations(ag_log_, XtParseTranslationTable(k_log_keys));
-    XtAddEventHandler(ag_log_, KeyPressMask, False, pane_keys, this);
-    XmTextSetString(ag_log_, (char*)ag_text_.c_str());
-    XtManageChild(ag_log_);
-    XtVaSetValues(XtParent(ag_log_), XmNtopAttachment, XmATTACH_WIDGET,
-                  XmNtopWidget, ag_next_w_, XmNbottomAttachment, XmATTACH_WIDGET,
-                  XmNbottomWidget, ag_ask_, XmNleftAttachment, XmATTACH_FORM,
-                  XmNrightAttachment, XmATTACH_FORM, (char*)0);
-    XtAppAddTimeOut(XtWidgetToApplicationContext(f), 0, scroll_end, &ag_log_);
+    /* The conversation: a terminal with no program, which the renderer
+     * writes into. It outlives the pane's widgets. */
+    Widget vw;
+    if (ag_view_) {
+        vw = ag_view_->rebuild(f);
+    } else {
+        ag_view_ = new tt::TermPane(f, "conversation", agent_view_options(), this);
+        vw = ag_view_->widget();
+        static const char hide_cursor[] = "\033[?25l";
+        ag_view_->show(hide_cursor, sizeof(hide_cursor) - 1);
+        ag_view_->show(ag_text_.c_str(), ag_text_.size());
+        ag_text_.clear();
+    }
+    XtVaSetValues(vw, XmNtopAttachment, XmATTACH_WIDGET, XmNtopWidget, ag_next_w_,
+                  XmNbottomAttachment, XmATTACH_WIDGET, XmNbottomWidget, ag_ask_,
+                  XmNleftAttachment, XmATTACH_FORM, XmNrightAttachment, XmATTACH_FORM,
+                  (char*)0);
 
     if (ag_ask_token_ >= 0) {
         long token = ag_ask_token_;
@@ -695,6 +688,8 @@ Widget App::build_agent(Widget parent)
     review_status();
     XtVaSetValues(f, XmNinitialFocus, XtParent(ag_input_), (char*)0);
     XtManageChild(f);
+    /* Its size, now that it has one (the first resize can come early). */
+    ag_view_->start();
     return f;
 }
 
@@ -705,54 +700,32 @@ void App::drop_agent()
     char* s = XmTextGetString(ag_input_);
     ag_draft_.set(s ? s : "");
     XtFree(s);
+    if (ag_view_)
+        ag_view_->rebuild(docks_->parking());
     XtDestroyWidget(ag_form_);
-    ag_form_ = ag_log_ = ag_input_ = ag_mode_w_ = ag_status_ = ag_ask_ = ag_ask_label_ = 0;
+    ag_form_ = ag_input_ = ag_mode_w_ = ag_status_ = ag_ask_ = ag_ask_label_ = 0;
     ag_stop_ = 0;
     ag_review_ = ag_next_w_ = ag_accept_w_ = ag_revert_w_ = 0;
     ag_ask_buttons_.clear();
     XmProcessTraversal(grid_, XmTRAVERSE_CURRENT);
 }
 
-/* The conversation's text, as the widget shows it. */
-void App::agent_show_latin1(const char* s, size_t n)
+/* The renderer's output: into the terminal, or kept until it is made. */
+void AgentSink::write(const char* s, size_t n) { app->agent_feed(s, n); }
+
+void App::agent_feed(const char* s, size_t n)
 {
-    if (!n)
+    if (ag_view_) {
+        ag_view_->show(s, n);
         return;
-    ag_text_.append(s, n);
-    /* A long conversation keeps its last part. */
-    if (ag_text_.size() > 400000) {
-        const char* t = ag_text_.c_str();
-        const char* nl = strchr(t + ag_text_.size() - 300000, '\n');
-        ag_text_.erase_front(nl ? (size_t)(nl + 1 - t) : ag_text_.size() - 300000);
-        if (ag_log_)
-            XmTextSetString(ag_log_, (char*)ag_text_.c_str());
-    } else if (ag_log_) {
-        ta::Buf z;
-        z.append(s, n);
-        XmTextInsert(ag_log_, XmTextGetLastPosition(ag_log_), (char*)z.c_str());
     }
-    if (ag_log_)
-        XmTextShowPosition(ag_log_, XmTextGetLastPosition(ag_log_));
-}
-
-void App::agent_show(const char* utf8, size_t n)
-{
-    ta::Buf l;
-    to_latin1(utf8, n, &l);
-    agent_show_latin1(l.c_str(), l.size());
-}
-
-/* The text so far ends a line (blank: and a blank line after it). */
-void App::agent_newline(int blank)
-{
-    size_t n = ag_text_.size();
-    const char* t = ag_text_.c_str();
-    if (!n)
-        return;
-    if (t[n - 1] != '\n')
-        agent_show_latin1("\n", 1);
-    if (blank && (n < 2 || t[n - 2] != '\n' || t[n - 1] != '\n'))
-        agent_show_latin1("\n", 1);
+    ag_text_.append(s, n);
+    /* A long conversation keeps its last part (the terminal does too). */
+    if (ag_text_.size() > 1000000) {
+        const char* t = ag_text_.c_str();
+        const char* nl = strchr(t + ag_text_.size() - 600000, '\n');
+        ag_text_.erase_front(nl ? (size_t)(nl + 1 - t) : ag_text_.size() - 600000);
+    }
 }
 
 void App::agent_status()
@@ -773,51 +746,22 @@ void App::agent_status()
     XtSetSensitive(ag_stop_, agent_ && agent_->in_turn());
 }
 
-/* The change an edit makes: each hunk's removed and added lines, under
- * the line it starts at; 40 changed lines at most. */
-void App::agent_show_diff(const ta::ToolCallInfo& c)
-{
-    ag_diff_shown_ = c.id.c_str();
-    long na = 0, nb = 0;
-    bool ea, eb;
-    tv::Line* la = tv::split_lines(c.diff_is_new ? "" : c.old_text.c_str(),
-                                   c.diff_is_new ? 0 : c.old_text.size(), &na, &ea);
-    tv::Line* lb = tv::split_lines(c.new_text.c_str(), c.new_text.size(), &nb, &eb);
-    tv::Diff diff;
-    diff.compare_lines(la, na, lb, nb);
-    ta::Buf d;
-    const long most = 40;
-    long shown = 0, total = diff.deleted() + diff.inserted(), i;
-    for (long k = 0; k < diff.count() && shown < most; k++) {
-        const tv::Hunk& h = diff[k];
-        d.appendf("  @@ line %ld\n", h.b + 1);
-        for (i = 0; i < h.an && shown < most; i++, shown++) {
-            d.append("  -");
-            d.append(la[h.a + i].s, la[h.a + i].n);
-            d.push('\n');
-        }
-        for (i = 0; i < h.bn && shown < most; i++, shown++) {
-            d.append("  +");
-            d.append(lb[h.b + i].s, lb[h.b + i].n);
-            d.push('\n');
-        }
-    }
-    if (total > shown)
-        d.appendf("  ... %ld more changed lines\n", total - shown);
-    free(la);
-    free(lb);
-    if (d.empty())
-        return;
-    agent_newline(0);
-    agent_show(d.c_str(), d.size());
-}
-
 /* ---- commands ---- */
 
 bool App::agent_start(ta::Buf* err)
 {
-    if (!agent_)
+    if (!agent_) {
         agent_ = new ta::Client(this);
+        /* Ours, for the model (build.cpp). */
+        agent_->add_tool(
+            "build",
+            "Builds the project with the IDE's build command (as the user's F7 does: the open "
+            "files are saved first) and returns how it ended and the compiler's errors and "
+            "warnings as path:line:column: message. Use it to check changes instead of "
+            "running make yourself.",
+            0, "execute");
+        add_debug_tools();
+    }
     ta::Buf e1, e2;
     const char* env[3];
     int n = 0;
@@ -848,6 +792,9 @@ bool App::agent_start(ta::Buf* err)
 
 void App::agent_stop()
 {
+    build_tool_token_ = 0;     /* its answer goes nowhere now */
+    dbg_tool_token_ = 0;
+    build_tool_again_ = false;
     if (agent_input_) {
         XtRemoveInput(agent_input_);
         agent_input_ = 0;
@@ -918,25 +865,16 @@ void App::agent_send()
             ag_pending_sel_.set("");
             ag_pending_sel_.append(st, sn);
             if (l1 == l2)
-                with.appendf("  (with line %ld of %s)\n\n", l1, d->name.c_str());
+                with.appendf("(with line %ld of %s)", l1, d->name.c_str());
             else
-                with.appendf("  (with lines %ld-%ld of %s)\n\n", l1, l2, d->name.c_str());
+                with.appendf("(with lines %ld-%ld of %s)", l1, l2, d->name.c_str());
         }
         free(st);
     }
 
-    /* "> " before each line. */
-    agent_newline(1);
-    ta::Buf shown("> ");
-    for (size_t i = 0; i < prompt.size(); i++) {
-        shown.push(prompt.c_str()[i]);
-        if (prompt.c_str()[i] == '\n')
-            shown.append("> ");
-    }
-    shown.append(with.empty() ? "\n\n" : "\n");
-    agent_show(shown.c_str(), shown.size());
+    ag_render_->user(prompt.c_str(), prompt.size());
     if (!with.empty())
-        agent_show(with.c_str(), with.size());
+        ag_render_->note(with.c_str());
 
     if (agent_ && agent_->ready()) {
         ta::PromptText pt;
@@ -956,9 +894,7 @@ void App::agent_send()
         ta::Buf err;
         if (!agent_start(&err)) {
             ag_pending_.clear();
-            agent_show("[", 1);
-            agent_show(err.c_str(), err.size());
-            agent_show("]\n", 2);
+            ag_render_->error(err.c_str());
             ag_state_ = "Not started";
             agent_status();
         }
@@ -979,9 +915,13 @@ void App::agent_new()
     agent_stop();
     ag_pending_.clear();
     ag_text_.clear();
-    ag_diff_shown_ = "";
-    if (ag_log_)
-        XmTextSetString(ag_log_, (char*)"");
+    ag_render_->reset();
+    if (ag_view_) {
+        static const char clear[] = "\033[H\033[2J\033[?25l";
+        ag_view_->reset();
+        ag_view_->clear_scrollback();
+        ag_view_->show(clear, sizeof(clear) - 1);
+    }
     ag_state_ = "";
     ag_used_ = ag_size_ = 0;
     agent_status();
@@ -996,14 +936,23 @@ void App::agent_cancel()
         if (!ag_pending_.empty()) {
             ag_pending_.clear();
             agent_stop();
-            agent_newline(0);
-            agent_show_latin1("[Stopped]\n\n", 11);
+            ag_render_->notice("Stopped.");
             ag_state_ = "";
             agent_status();
         }
         return;
     }
     agent_->cancel();
+    /* A debugger run the agent waits for is interrupted. */
+    debug_tool_cancel();
+    /* A build the agent waits for stops too; its answer follows. */
+    if (build_tool_token_) {
+        build_tool_again_ = false;
+        if (build_pid_ > 0)
+            build_stop();
+        else
+            build_tool_done();
+    }
     if (ag_ask_token_ >= 0) {
         long token = ag_ask_token_;
         agent_ask_clear();
@@ -1048,11 +997,13 @@ void App::agent_answer(int i)
     bool focus_in = ag_form_ && XmGetFocusWidget(top_) &&
                     XtParent(XmGetFocusWidget(top_)) == XtParent(ag_ask_buttons_[i]);
     agent_ask_clear();
-    agent_newline(0);
-    ta::Buf m("  (");
-    m.append(name.c_str());
-    m.append(")\n");
-    agent_show_latin1(m.c_str(), m.size());
+    {
+        ta::Buf u, m("(");
+        to_utf8(name.c_str(), &u);
+        m.append(u.c_str());
+        m.append(")");
+        ag_render_->note(m.c_str());
+    }
     ag_state_ = "Working";
     agent_status();
     if (focus_in && ag_input_)
@@ -1082,17 +1033,19 @@ void App::agent_ready(const char*, const char*)
 
 void App::agent_gone(const char* why)
 {
+    build_tool_token_ = 0;
+    dbg_tool_token_ = 0;
     if (agent_input_) {
         XtRemoveInput(agent_input_);
         agent_input_ = 0;
     }
     agent_ask_clear();
     ag_pending_.clear();
-    agent_newline(0);
-    ta::Buf m("[");
-    m.append(why);
-    m.append(": a new request starts it again]\n\n");
-    agent_show(m.c_str(), m.size());
+    {
+        ta::Buf m(why);
+        m.append(": a new request starts it again.");
+        ag_render_->notice(m.c_str());
+    }
     ag_state_ = "Stopped";
     agent_status();
 }
@@ -1104,12 +1057,7 @@ void App::agent_text(const char* s, size_t n)
         ag_state_ = "Working";
         agent_status();
     }
-    /* Words after tool calls start a paragraph. */
-    if (ag_after_tool_) {
-        ag_after_tool_ = false;
-        agent_newline(1);
-    }
-    agent_show(s, n);
+    ag_render_->text(s, n);
 }
 
 void App::agent_thought(const char*, size_t)
@@ -1123,10 +1071,7 @@ void App::agent_thought(const char*, size_t)
 
 void App::user_text(const char* s, size_t n)
 {
-    agent_newline(1);
-    agent_show("> ", 2);
-    agent_show(s, n);
-    agent_show("\n\n", 2);
+    ag_render_->user(s, n);
 }
 
 void App::tool_call(const ta::ToolCallInfo& c, bool is_update)
@@ -1135,33 +1080,11 @@ void App::tool_call(const ta::ToolCallInfo& c, bool is_update)
         ag_call_id_ = c.id.c_str();
         ag_call_title_ = c.title.c_str();
     }
-    if (!is_update) {
-        agent_newline(0);
-        ta::Buf m("* ");
-        m.append(c.title.empty() ? c.kind.c_str() : c.title.c_str());
-        m.push('\n');
-        agent_show(m.c_str(), m.size());
-    }
-    if (c.has_diff && strcmp(ag_diff_shown_.c_str(), c.id.c_str()) != 0)
-        agent_show_diff(c);
+    ag_render_->tool_call(c, is_update);
     if (agent_follow_ && !c.path.empty() && c.path.c_str()[0] == '/' &&
         (c.kind.equals("read") || c.kind.equals("edit")) && !c.status.equals("failed") &&
         (!is_update || c.line > 0))
         agent_follow(c.path.c_str(), c.line);
-    if (c.status.equals("failed")) {
-        ta::Buf m("  failed");
-        if (!c.text.empty()) {
-            const char* t = c.text.c_str();
-            const char* nl = strchr(t, '\n');
-            size_t len = nl ? (size_t)(nl - t) : strlen(t);
-            m.append(": ");
-            m.append(t, len < 300 ? len : 300);
-        }
-        m.push('\n');
-        agent_newline(0);
-        agent_show(m.c_str(), m.size());
-    }
-    ag_after_tool_ = true;
     if (c.status.equals("in_progress") && c.kind.equals("execute"))
         ag_state_ = "Running a command";
     else if (!c.status.empty())
@@ -1187,25 +1110,7 @@ void App::mode_changed(const char* mode)
 void App::turn_ended(const char* stop, const char* error)
 {
     agent_ask_clear();
-    agent_newline(0);
-    const char* m = 0;
-    if (error && *error) {
-        ta::Buf e("[Error: ");
-        e.append(error);
-        e.append("]\n");
-        agent_show(e.c_str(), e.size());
-    } else if (strcmp(stop, "cancelled") == 0) {
-        m = "[Stopped]\n";
-    } else if (strcmp(stop, "max_tokens") == 0) {
-        m = "[The answer was cut off: it reached the model's limit]\n";
-    } else if (strcmp(stop, "max_turn_requests") == 0) {
-        m = "[That took too many steps; ask it to go on to continue]\n";
-    } else if (strcmp(stop, "refusal") == 0) {
-        m = "[The model refused]\n";
-    }
-    if (m)
-        agent_show_latin1(m, strlen(m));
-    agent_newline(1);
+    ag_render_->turn_ended(stop, error);
     ag_thinking_ = false;
     ag_state_ = "Ready";
     agent_status();
@@ -1215,8 +1120,6 @@ void App::permission(long token, const ta::ToolCallInfo& c, const ta::Permission
                      int count)
 {
     agent_ask_clear();
-    if (c.has_diff && strcmp(ag_diff_shown_.c_str(), c.id.c_str()) != 0)
-        agent_show_diff(c);
     const char* what = !c.title.empty() ? c.title.c_str()
                        : strcmp(ag_call_id_.c_str(), c.id.c_str()) == 0 ? ag_call_title_.c_str()
                                                                          : "go on";
