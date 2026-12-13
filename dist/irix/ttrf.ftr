@@ -1,0 +1,10 @@
+TYPE TtrfExecutable
+    MATCH       tag == 0x54545246;
+    LEGEND      ttrf falling block game
+    SUPERTYPE   Executable
+    CMD OPEN    $LEADER
+    CMD ALTOPEN launch -c $LEADER
+    CMD DROP    $TARGET $SELECTED
+    ICON        {
+        include("iconlib/ttrf.fti");
+    }

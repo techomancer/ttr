@@ -126,7 +126,8 @@ CORE_H = $(TH_H) src/core/port.h src/core/vector.h src/core/str.h src/core/geom.
 	src/core/theme.h \
 	src/core/audio.h src/core/net.h src/core/storage.h src/core/notify.h
 
-all: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv $(B)/ttrp $(B)/ttrm $(B)/ttrn
+all: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttrv $(B)/ttrp $(B)/ttrm $(B)/ttrn \
+	$(B)/ttrf
 
 $(B)/ttr: $(OBJS) $(B)/libth.a $(B)/libti.a $(B)/libtx.a
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(B)/libth.a $(B)/libti.a $(B)/libtx.a $(TI_LIBS) \
@@ -475,6 +476,10 @@ $(B)/icon_ttrm.h: $(B)/.dir data/icons/ttrm.svg
 $(B)/icon_ttrn.h: $(B)/.dir data/icons/ttrn.svg
 	{ echo 'static const char k_icon_ttrn[] ='; \
 	  sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/' data/icons/ttrn.svg; \
+	  echo ';'; } > $@
+$(B)/icon_ttrf.h: $(B)/.dir data/icons/ttrf.svg
+	{ echo 'static const char k_icon_ttrf[] ='; \
+	  sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/' data/icons/ttrf.svg; \
 	  echo ';'; } > $@
 $(B)/icon_ttrv.h: $(B)/.dir data/icons/ttrv.svg
 	{ echo 'static const char k_icon_ttrv[] ='; \
@@ -1377,6 +1382,55 @@ $(B)/ttrn_main.o: $(B)/.dir src/ttrn/main.cpp $(TTRN_H) $(B)/icon_ttrn.h
 $(B)/ttrn_app.o: $(B)/.dir src/ttrn/app.cpp $(TTRN_H)
 	$(COMPILE) -c src/ttrn/app.cpp -o $@
 
+# ttrf, the falling block game (ttrf/DESIGN.md): its rules in game.cpp
+# (no X; "make ttrf-test" plays them), drawn with Xlib or OpenGL 1.1.
+TTRF_OBJS = $(B)/ttrf_main.o \
+	$(B)/ttrf_app.o \
+	$(B)/ttrf_game.o \
+	$(B)/ttrf_paint.o \
+	$(B)/ttrf_paint_x.o \
+	$(B)/ttrf_paint_gl.o \
+	$(B)/ttrf_prefs.o \
+	$(B)/ttrf_settingsdlg.o \
+	$(B)/ttrf_view.o \
+	$(B)/x11_svg.o \
+	$(B)/core_scale.o \
+	$(B)/core_settings.o \
+	$(B)/core_str.o
+TTRF_H = src/ttrf/app.h src/ttrf/game.h src/ttrf/paint.h src/ttrf/prefs.h src/ttrf/settingsdlg.h \
+	src/ttrf/view.h $(TX_H) $(TH_H) src/core/port.h src/core/settings.h src/core/str.h
+
+ttrf: $(B)/ttrf
+
+$(B)/ttrf: $(TTRF_OBJS) $(B)/libtx.a $(B)/libth.a
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(TTRF_OBJS) $(B)/libtx.a $(B)/libth.a $(GL_LIBS) \
+		$(LIBS)
+
+$(B)/ttrf_main.o: $(B)/.dir src/ttrf/main.cpp $(TTRF_H) $(B)/icon_ttrf.h
+	$(COMPILE) -I$(B) -c src/ttrf/main.cpp -o $@
+$(B)/ttrf_app.o: $(B)/.dir src/ttrf/app.cpp $(TTRF_H)
+	$(COMPILE) -c src/ttrf/app.cpp -o $@
+$(B)/ttrf_game.o: $(B)/.dir src/ttrf/game.cpp src/ttrf/game.h src/core/port.h
+	$(COMPILE) -c src/ttrf/game.cpp -o $@
+$(B)/ttrf_paint.o: $(B)/.dir src/ttrf/paint.cpp src/ttrf/paint.h
+	$(COMPILE) -c src/ttrf/paint.cpp -o $@
+$(B)/ttrf_paint_x.o: $(B)/.dir src/ttrf/paint_x.cpp src/ttrf/paint.h
+	$(COMPILE) -c src/ttrf/paint_x.cpp -o $@
+$(B)/ttrf_paint_gl.o: $(B)/.dir src/ttrf/paint_gl.cpp src/ttrf/paint.h
+	$(COMPILE) $(GL_CPPFLAGS) -c src/ttrf/paint_gl.cpp -o $@
+$(B)/ttrf_prefs.o: $(B)/.dir src/ttrf/prefs.cpp $(TTRF_H)
+	$(COMPILE) -c src/ttrf/prefs.cpp -o $@
+$(B)/ttrf_settingsdlg.o: $(B)/.dir src/ttrf/settingsdlg.cpp $(TTRF_H)
+	$(COMPILE) -c src/ttrf/settingsdlg.cpp -o $@
+$(B)/ttrf_view.o: $(B)/.dir src/ttrf/view.cpp $(TTRF_H)
+	$(COMPILE) -c src/ttrf/view.cpp -o $@
+
+$(B)/ttrf_test_game: $(B)/.dir src/ttrf/test/test_game.cpp $(B)/ttrf_game.o
+	$(COMPILE) -o $@ src/ttrf/test/test_game.cpp $(B)/ttrf_game.o -lm
+
+ttrf-test: $(B)/ttrf_test_game
+	$(B)/ttrf_test_game
+
 # ttrm, the compare tool (ttrm/DESIGN.md): tv + te + tg in Motif, the
 # comparing in a worker thread. "make ttrm-test" tests its row map.
 TTRM_OBJS = $(B)/ttrm_main.o \
@@ -1722,14 +1776,15 @@ asan:
 
 # The programs' icons (data/icons/NAME.svg) and menu entries
 # (dist/applications/NAME.desktop).
-APP_ICONS = ttr ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm ttrn
-APP_ENTRIES = ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm ttrn
+APP_ICONS = ttr ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm ttrn ttrf
+APP_ENTRIES = ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm ttrn ttrf
 
 # Plain mkdir/cp/chmod: IRIX install(1) takes different arguments.
 # A running ttr cannot be overwritten ("Text file busy"), but it can be
 # renamed: the old one becomes ttr.old and keeps running, and Restart ttr
 # starts the new one.
-install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttra $(B)/ttrv $(B)/ttrp $(B)/ttrm $(B)/ttrn
+install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttra $(B)/ttrv $(B)/ttrp $(B)/ttrm $(B)/ttrn \
+		$(B)/ttrf
 	mkdir -p $(DESTDIR)$(BINDIR) $(DESTDIR)$(XSESSIONDIR)
 	if [ -f $(DESTDIR)$(BINDIR)/ttr ]; then \
 		mv -f $(DESTDIR)$(BINDIR)/ttr $(DESTDIR)$(BINDIR)/ttr.old; fi
@@ -1756,6 +1811,9 @@ install: $(B)/ttr $(B)/ttrt $(B)/ttrc $(B)/ttre $(B)/ttrcode $(B)/ttra $(B)/ttrv
 	rm -f $(DESTDIR)$(BINDIR)/ttrn
 	cp $(B)/ttrn $(DESTDIR)$(BINDIR)/ttrn
 	chmod 755 $(DESTDIR)$(BINDIR)/ttrn
+	rm -f $(DESTDIR)$(BINDIR)/ttrf
+	cp $(B)/ttrf $(DESTDIR)$(BINDIR)/ttrf
+	chmod 755 $(DESTDIR)$(BINDIR)/ttrf
 	rm -f $(DESTDIR)$(BINDIR)/ttra
 	cp $(B)/ttra $(DESTDIR)$(BINDIR)/ttra
 	chmod 755 $(DESTDIR)$(BINDIR)/ttra
@@ -1808,6 +1866,7 @@ uninstall:
 		$(DESTDIR)$(BINDIR)/ttrt $(DESTDIR)$(BINDIR)/ttr-session \
 		$(DESTDIR)$(BINDIR)/ttrc $(DESTDIR)$(BINDIR)/ttrcode $(DESTDIR)$(BINDIR)/ttra $(DESTDIR)$(BINDIR)/ttrv $(DESTDIR)$(BINDIR)/ttre \
 		$(DESTDIR)$(BINDIR)/ttrp $(DESTDIR)$(BINDIR)/ttrm $(DESTDIR)$(BINDIR)/ttrn \
+		$(DESTDIR)$(BINDIR)/ttrf \
 		$(DESTDIR)$(TERMINFO_DIR)/t/ttrt $(DESTDIR)$(TERMINFO_DIR)/x/xterm-ttrt \
 		$(DESTDIR)/usr/share/terminfo/t/ttrt $(DESTDIR)/usr/share/terminfo/x/xterm-ttrt \
 		$(DESTDIR)/usr/share/lib/terminfo/t/ttrt \

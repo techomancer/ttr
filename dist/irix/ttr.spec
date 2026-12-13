@@ -44,5 +44,10 @@ product ttr
             replaces ttr.sw.notepad 0 VERSION
             exp ttr.sw.notepad
         endsubsys
+        subsys game default
+            id "ttrf Falling Block Game"
+            replaces ttr.sw.game 0 VERSION
+            exp ttr.sw.game
+        endsubsys
     endimage
 endproduct

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ttrf
+GenericName=Falling Block Game
+Comment=The ttr falling block game
+Exec=ttrf
+Icon=ttrf
+Terminal=false
+Categories=Game;BlocksGame;

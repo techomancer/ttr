@@ -1,0 +1,4 @@
+Menu Desktop
+{
+    "ttrf Falling Block Game"   f.checkexec "/usr/bin/ttrf &"
+}

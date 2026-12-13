@@ -107,6 +107,11 @@ programs follow (see [Colors and themes](#colors-and-themes)).
   tool" below).
 - **ttrn**, a notepad: one text file in a plain window with a menu bar,
   ttrcode's editor and nothing else (see "The notepad" below).
+- **ttrf**, the ttr falling block game: marathon, 40 lines and two-player
+  versus on one keyboard, by the modern rules (SRS, the seven-bag, the
+  usual scores), classic blocks or neon lines, in a window or full screen,
+  on an 8-bit Indy or with OpenGL effects (see "The falling block game"
+  below).
 
 ## Building
 
@@ -147,7 +152,9 @@ debugger's DWARF reader and x86-64 disassembler). The programs are `build/ttr`,
 `build/ttrt` (the terminal), `build/ttrc` (the file manager), `build/ttre`
 (the text editor), `build/ttrcode` (the code editor) with `build/ttra`
 (its agent), `build/ttrv` (the image viewer), `build/ttrp` (the pixel
-painter), `build/ttrm` (the compare tool) and `build/ttrn` (the notepad).
+painter), `build/ttrm` (the compare tool), `build/ttrn` (the notepad)
+and `build/ttrf` (the falling block game). `make ttrf-test` plays the
+game's rules through their tests.
 
 Other build options:
 
@@ -230,6 +237,7 @@ This installs:
 | `/usr/bin/ttrp` | the pixel painter |
 | `/usr/bin/ttrm` | the compare tool |
 | `/usr/bin/ttrn` | the notepad |
+| `/usr/bin/ttrf` | the falling block game |
 | `/usr/share/ttrc/tc.sh`, `tc.csh` | the `tc` command for your shell (see "The file manager") |
 | `/usr/share/ttr/fonts/` | ttrt's Unicode fonts (public domain misc-fixed BDF), also ttrp's text tool's |
 | `/usr/share/ttr/ttrp/effects/` | ttrp's external effects (see "The pixel painter") |
@@ -237,7 +245,7 @@ This installs:
 | `/usr/bin/ttr-session` | starts a ttr session (see below) |
 | `/usr/share/xsessions/ttr.desktop` | makes display managers offer "To The Roots" |
 | `/usr/share/ttr/schemes/` | the color themes (`ttr`, `irix`) and text color schemes (`text`) |
-| `/usr/share/icons/hicolor/scalable/apps/` | the programs' icons (`ttr.svg`, `ttrt.svg`, `ttrc.svg`, `ttre.svg`, `ttrcode.svg`, `ttra.svg`, `ttrv.svg`, `ttrp.svg`, `ttrm.svg`, `ttrn.svg`) |
+| `/usr/share/icons/hicolor/scalable/apps/` | the programs' icons (`ttr.svg`, `ttrt.svg`, `ttrc.svg`, `ttre.svg`, `ttrcode.svg`, `ttra.svg`, `ttrv.svg`, `ttrp.svg`, `ttrm.svg`, `ttrn.svg`, `ttrf.svg`) |
 | `/usr/share/applications/` | menu entries for every program but ttr (`ttrt.desktop` and so on), in ttr's Start menu and other desktops'. ttrv's and ttrp's are offered for opening images, ttrcode's, ttre's and ttrn's for text. ttrc, ttre and ttra run in a terminal: under ttr, Settings > Start Menu > Terminal command (`xterm -e` unless you change it). ttra starts in your home folder |
 
 You can install while ttr is running: the old program is renamed to
@@ -279,6 +287,7 @@ The package has seven subsystems:
   fonts of `ttr.sw.term`.
 - `ttr.sw.compare`: ttrm.
 - `ttr.sw.notepad`: ttrn.
+- `ttr.sw.game`: ttrf.
 
 Each program but ttr has an entry in the toolchest's Desktop menu. ttrc,
 ttre and ttra open in a `winterm`, the terminal chosen in the IRIX
@@ -2154,6 +2163,74 @@ Keys of the directory window:
 
 Closing a file window opened from the directory window closes only that
 window.
+
+### The falling block game (ttrf)
+
+ttrf is a falling block game: pieces of four blocks fall into a well,
+and full rows go. It follows the rules today's games of the kind share:
+the Super Rotation System with its wall kicks, pieces from a shuffled
+bag of all seven, half a second of lock delay that moves and turns
+restart (15 times), hold, five pieces of preview, a ghost piece, T-spins,
+back-to-back clears, combos and perfect clears.
+
+```sh
+ttrf                        # in a window
+ttrf -fullscreen            # nothing on the screen but the game
+ttrf -renderer x11          # never OpenGL (or: gl, auto)
+```
+
+The title menu (arrow keys and Enter) has:
+- **Marathon**: from a start level (Left and Right on the menu, 1 to 15)
+  up a level each 10 rows, until the stack reaches the top; scored by
+  points;
+- **40 Lines**: 40 rows as fast as you can; scored by time;
+- **Versus**: two players on one keyboard, each with keys of their own.
+  Clears send rows of garbage to the other side (a double 1, a triple 2,
+  four rows 4, T-spins more, back-to-back and combos extra); what you
+  clear first cancels what is coming at you; it speeds up every minute.
+  The wins are counted until you go back to the menu;
+- **High Scores**, the ten best marathons and 40 lines, kept in
+  `~/.config/ttrf/scores`. A game that makes the table asks for a name;
+- **Settings**, **Full Screen** and **Quit**.
+
+Points are the usual ones: 100, 300, 500 and 800 for one to four rows,
+400 to 1600 for T-spins, half as much again back-to-back, 50 a combo
+step, all times the level, plus 800 to 3200 for emptying the field, one
+a row for soft drops and two for hard drops.
+
+| Key | One player | Versus: player 1 | Versus: player 2 |
+|---|---|---|---|
+| move left, right | Left, Right | A, D | keypad 4, 6 or Left, Right |
+| soft drop | Down | S | keypad 5 or Down |
+| hard drop | Space | Space | keypad 0 or Up |
+| turn right | Up or X | W | keypad 8 or Return |
+| turn left | Z or Left Ctrl | Q | keypad 7 or Right Ctrl |
+| turn around | A | R | keypad + |
+| hold | C or Left Shift | E or Left Shift | keypad 9 or Right Shift |
+| pause | Escape (also Pause, F1) | | |
+| full screen | F11 or Alt+Enter | | |
+| quit | Ctrl+Q | | |
+
+Options > Settings (or Settings on the title menu) has four pages:
+- **Game**: how long a sideways key is held before it repeats (DAS, 167
+  ms), how fast it repeats (ARR, 33 ms; 0 goes straight to the wall), how
+  much faster a soft drop falls (20 times; 41 drops at once), and the
+  ghost piece;
+- **Keys: one player** and **Keys: versus**: two keys for each action.
+  Click one and press the key you want; Escape leaves it as it was,
+  Backspace clears it;
+- **Appearance**: the style (**classic blocks**, bevelled, or **neon
+  lines**, glowing outlines on black), the effects (flashing rows, sparks,
+  shaking), the drawing (automatic, X11 or OpenGL), the UI scale and the
+  UI theme.
+
+It draws with plain X on any screen, the Indy's 8-bit one included, and
+with OpenGL where the hardware draws it (IMPACT, VPro, a PC's graphics
+card); automatic picks OpenGL there, and with it come glowing lines,
+shaded blocks, sparks that fade and a floor of lines running off to the
+horizon behind neon. The settings are kept in `~/.config/ttrf/settings`
+(or `$XDG_CONFIG_HOME/ttrf/`); [ttrf/DESIGN.md](ttrf/DESIGN.md) lists
+them.
 
 ### The agent (ttra)
 

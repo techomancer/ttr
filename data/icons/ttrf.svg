@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ttrf: a well with a stack of bevelled blocks and a piece falling in
+     from the top. Drawn on a 48 pixel grid so it stays sharp at 16, 32
+     and 48 pixels; rects and polygons only (tools/svg2fti.py makes the
+     IRIX icon from it). The colours are ttrf's own. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <!-- The well -->
+  <rect x="7" y="2" width="34" height="44" fill="#9aa2b2"/>
+  <rect x="9" y="2" width="30" height="42" fill="#0b0c10"/>
+  <g>
+    <rect x="21" y="4" width="6" height="6" fill="#e6a93a"/>
+    <polygon points="21,4 27,4 26,5 22,5 22,9 21,10" fill="#f1cf92"/>
+    <polygon points="27,10 21,10 22,9 26,9 26,5 27,4" fill="#8a6522"/>
+    <rect x="15" y="10" width="6" height="6" fill="#e6a93a"/>
+    <polygon points="15,10 21,10 20,11 16,11 16,15 15,16" fill="#f1cf92"/>
+    <polygon points="21,16 15,16 16,15 20,15 20,11 21,10" fill="#8a6522"/>
+    <rect x="21" y="10" width="6" height="6" fill="#e6a93a"/>
+    <polygon points="21,10 27,10 26,11 22,11 22,15 21,16" fill="#f1cf92"/>
+    <polygon points="27,16 21,16 22,15 26,15 26,11 27,10" fill="#8a6522"/>
+    <rect x="27" y="10" width="6" height="6" fill="#e6a93a"/>
+    <polygon points="27,10 33,10 32,11 28,11 28,15 27,16" fill="#f1cf92"/>
+    <polygon points="33,16 27,16 28,15 32,15 32,11 33,10" fill="#8a6522"/>
+  </g>
+  <g>
+    <rect x="9" y="26" width="6" height="6" fill="#e0533c"/>
+    <polygon points="9,26 15,26 14,27 10,27 10,31 9,32" fill="#eda093"/>
+    <polygon points="15,32 9,32 10,31 14,31 14,27 15,26" fill="#863124"/>
+    <rect x="9" y="32" width="6" height="6" fill="#e0533c"/>
+    <polygon points="9,32 15,32 14,33 10,33 10,37 9,38" fill="#eda093"/>
+    <polygon points="15,38 9,38 10,37 14,37 14,33 15,32" fill="#863124"/>
+    <rect x="9" y="38" width="6" height="6" fill="#e0533c"/>
+    <polygon points="9,38 15,38 14,39 10,39 10,43 9,44" fill="#eda093"/>
+    <polygon points="15,44 9,44 10,43 14,43 14,39 15,38" fill="#863124"/>
+  </g>
+  <g>
+    <rect x="15" y="32" width="6" height="6" fill="#4a7ee0"/>
+    <polygon points="15,32 21,32 20,33 16,33 16,37 15,38" fill="#9bb8ed"/>
+    <polygon points="21,38 15,38 16,37 20,37 20,33 21,32" fill="#2c4b86"/>
+    <rect x="15" y="38" width="6" height="6" fill="#4a7ee0"/>
+    <polygon points="15,38 21,38 20,39 16,39 16,43 15,44" fill="#9bb8ed"/>
+    <polygon points="21,44 15,44 16,43 20,43 20,39 21,38" fill="#2c4b86"/>
+    <rect x="21" y="38" width="6" height="6" fill="#4a7ee0"/>
+    <polygon points="21,38 27,38 26,39 22,39 22,43 21,44" fill="#9bb8ed"/>
+    <polygon points="27,44 21,44 22,43 26,43 26,39 27,38" fill="#2c4b86"/>
+  </g>
+  <g>
+    <rect x="27" y="32" width="6" height="6" fill="#6cc04a"/>
+    <polygon points="27,32 33,32 32,33 28,33 28,37 27,38" fill="#aedc9b"/>
+    <polygon points="33,38 27,38 28,37 32,37 32,33 33,32" fill="#40732c"/>
+    <rect x="33" y="32" width="6" height="6" fill="#6cc04a"/>
+    <polygon points="33,32 39,32 38,33 34,33 34,37 33,38" fill="#aedc9b"/>
+    <polygon points="39,38 33,38 34,37 38,37 38,33 39,32" fill="#40732c"/>
+    <rect x="33" y="26" width="6" height="6" fill="#6cc04a"/>
+    <polygon points="33,26 39,26 38,27 34,27 34,31 33,32" fill="#aedc9b"/>
+    <polygon points="39,32 33,32 34,31 38,31 38,27 39,26" fill="#40732c"/>
+  </g>
+  <g>
+    <rect x="27" y="38" width="6" height="6" fill="#3fb3b0"/>
+    <polygon points="27,38 33,38 32,39 28,39 28,43 27,44" fill="#95d5d3"/>
+    <polygon points="33,44 27,44 28,43 32,43 32,39 33,38" fill="#256b69"/>
+    <rect x="33" y="38" width="6" height="6" fill="#3fb3b0"/>
+    <polygon points="33,38 39,38 38,39 34,39 34,43 33,44" fill="#95d5d3"/>
+    <polygon points="39,44 33,44 34,43 38,43 38,39 39,38" fill="#256b69"/>
+  </g>
+</svg>
