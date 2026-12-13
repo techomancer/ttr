@@ -484,6 +484,7 @@ void App::build()
             XtSetArg(args[n], XmNrightAttachment, XmATTACH_WIDGET); n++;
             XtSetArg(args[n], XmNrightWidget, scroll_); n++;
         }
+        XtSetArg(args[n], TwNpointerShape, TwTextPointer(XtDisplay(form_))); n++;
         grid_[s] = TwCreateGrid(form_, s == 0 ? "left" : "right", args, n);
         XtAddCallback(grid_[s], TwNinputCallback, input_cb, (XtPointer)(long)s);
         XtAddCallback(grid_[s], TwNpointerCallback, pointer_cb, (XtPointer)(long)s);

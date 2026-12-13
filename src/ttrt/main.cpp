@@ -26,7 +26,6 @@
 #include <string.h>
 #include <unistd.h>
 #include <X11/Xatom.h>
-#include <X11/cursorfont.h>
 #include <X11/Xutil.h>
 #include <Xm/CascadeB.h>
 #include <Xm/Form.h>
@@ -696,7 +695,6 @@ int main(int argc, char** argv)
 
     XtRealizeWidget(a->top);
     tx::set_app_icon(a->top, k_icon_ttrt);
-    XDefineCursor(dpy, XtWindow(a->pane->grid()), XCreateFontCursor(dpy, XC_xterm));
     a->pane->focus();
     /* The first resize callback may have come before realization ended. */
     a->pane->start();

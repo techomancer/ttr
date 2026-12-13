@@ -21,7 +21,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <X11/Xatom.h>
-#include <X11/cursorfont.h>
 #include <X11/keysym.h>
 #include <Xm/CascadeB.h>
 #include <Xm/FileSB.h>
@@ -726,6 +725,7 @@ void App::build_layout()
     XtSetArg(args[n], XmNbottomAttachment, XmATTACH_FORM); n++;
     XtSetArg(args[n], XmNrightAttachment, XmATTACH_WIDGET); n++;
     XtSetArg(args[n], XmNrightWidget, scroll_); n++;
+    XtSetArg(args[n], TwNpointerShape, TwTextPointer(XtDisplay(edit_box_))); n++;
     grid_ = TwCreateGrid(edit_box_, "grid", args, n);
     XtAddCallback(grid_, TwNinputCallback, input_cb, 0);
     XtAddCallback(grid_, TwNpointerCallback, pointer_cb, 0);
@@ -958,8 +958,6 @@ void App::make_terminal(Widget parent)
 
 void App::realized()
 {
-    Display* dpy = XtDisplay(top_);
-    XDefineCursor(dpy, XtWindow(grid_), XCreateFontCursor(dpy, XC_xterm));
     docks_->realized();
     if (term_)
         term_->start();

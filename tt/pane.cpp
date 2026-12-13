@@ -320,6 +320,7 @@ void TermPane::make_widgets(Widget parent)
     } else {
         XtSetArg(args[n], XmNrightAttachment, XmATTACH_FORM); n++;
     }
+    XtSetArg(args[n], TwNpointerShape, TwTextPointer(XtDisplay(parent))); n++;
     grid_ = TwCreateGrid(form_, "grid", args, n);
     XtAddCallback(grid_, TwNinputCallback, input_cb, (XtPointer)this);
     XtAddCallback(grid_, TwNpointerCallback, pointer_cb, (XtPointer)this);

@@ -150,6 +150,7 @@ Editor::Editor(Widget parent, const char* name, EditorHost* host, const EditorSe
     XtSetArg(args[n], TwNtextRendering, s.text_rendering ? s.text_rendering : "auto"); n++;
     XtSetArg(args[n], TwNcolumns, s.columns); n++;
     XtSetArg(args[n], TwNrows, s.rows); n++;
+    XtSetArg(args[n], TwNpointerShape, TwTextPointer(dpy)); n++;
     XtSetArg(args[n], XmNtopAttachment, XmATTACH_FORM); n++;
     XtSetArg(args[n], XmNleftAttachment, XmATTACH_FORM); n++;
     XtSetArg(args[n], XmNbottomAttachment, XmATTACH_FORM); n++;

@@ -11,6 +11,7 @@
 #include <string.h>
 #include <X11/IntrinsicP.h>
 #include <X11/StringDefs.h>
+#include <X11/cursorfont.h>
 #include <X11/keysym.h>
 #include <X11/Xutil.h>
 #include <Xm/PrimitiveP.h>
@@ -36,6 +37,7 @@ struct TwGridPart {
     XtCallbackList pointer_cb;
     XtCallbackList resize_cb;
     XtCallbackList focus_cb;
+    Cursor pointer_shape;
 
     tw::Surface* surface;
     GridScheduler* sched;
@@ -146,6 +148,8 @@ XtResource k_resources[] = {
       sizeof(XtCallbackList), OFF(resize_cb), (String)XtRCallback, (XtPointer)0 },
     { (String)TwNfocusCallback, (String)XtCCallback, (String)XtRCallback,
       sizeof(XtCallbackList), OFF(focus_cb), (String)XtRCallback, (XtPointer)0 },
+    { (String)TwNpointerShape, (String)TwCPointerShape, (String)XtRCursor, sizeof(Cursor),
+      OFF(pointer_shape), (String)XtRImmediate, (XtPointer)None },
     /* No highlight border or shadow: the text goes to the edge. */
     { (String)XmNhighlightThickness, (String)XmCHighlightThickness, (String)XmRHorizontalDimension,
       sizeof(Dimension), XtOffsetOf(TwGridRec, primitive.highlight_thickness),
@@ -325,6 +329,10 @@ void realize(Widget w, XtValueMask* mask, XSetWindowAttributes* attrs)
     *mask &= ~(XtValueMask)CWBackPixel;
     attrs->bit_gravity = NorthWestGravity;
     attrs->background_pixmap = None;
+    if (g->grid.pointer_shape != None) {
+        *mask |= CWCursor;
+        attrs->cursor = g->grid.pointer_shape;
+    }
     const char* kind = wanted_renderer(g);
     Visual* visual = CopyFromParent;
     XVisualInfo vi;
@@ -390,6 +398,12 @@ Boolean set_values(Widget old, Widget req, Widget nw, ArgList, Cardinal*)
     }
     if (o->grid.source != g->grid.source)
         g->grid.surface->set_source(g->grid.source);
+    if (o->grid.pointer_shape != g->grid.pointer_shape && XtIsRealized(nw)) {
+        if (g->grid.pointer_shape != None)
+            XDefineCursor(XtDisplay(nw), XtWindow(nw), g->grid.pointer_shape);
+        else
+            XUndefineCursor(XtDisplay(nw), XtWindow(nw));
+    }
     if (o->grid.text_rendering != g->grid.text_rendering)
         g->grid.surface->set_text_rendering(text_rendering(g));
     g->grid.surface->set_frame_delay(g->grid.frame_delay);
@@ -566,6 +580,17 @@ WidgetClass twGridWidgetClass = (WidgetClass)&twGridClassRec;
 Widget TwCreateGrid(Widget parent, const char* name, ArgList args, Cardinal n)
 {
     return XtCreateWidget(name, twGridWidgetClass, parent, args, n);
+}
+
+Cursor TwTextPointer(Display* dpy)
+{
+    static Display* made_on = 0;
+    static Cursor ibeam = None;
+    if (made_on != dpy) {
+        ibeam = XCreateFontCursor(dpy, XC_xterm);
+        made_on = dpy;
+    }
+    return ibeam;
 }
 
 void TwGridDamage(Widget w)

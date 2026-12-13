@@ -42,7 +42,7 @@ static const char* const k_title_fonts[] = {
 static const int k_wm_events[] = {
     MapRequest, MapNotify, ConfigureRequest, UnmapNotify, DestroyNotify,
     PropertyNotify, ClientMessage, ButtonPress, ButtonRelease,
-    MotionNotify, EnterNotify, Expose, KeyPress, KeyRelease, MappingNotify
+    MotionNotify, EnterNotify, LeaveNotify, Expose, KeyPress, KeyRelease, MappingNotify
 };
 
 static const unsigned int k_lock_masks[] = {
@@ -642,6 +642,8 @@ bool Wm::handle(XEvent* ev)
         return on_motion(&ev->xmotion);
     case EnterNotify:
         return on_enter(&ev->xcrossing);
+    case LeaveNotify:
+        return on_leave(&ev->xcrossing);
     case Expose:
         return on_expose(&ev->xexpose);
     case KeyPress:
@@ -1015,6 +1017,21 @@ bool Wm::on_enter(XCrossingEvent* ev)
     return true;
 }
 
+/* The pointer left the frame: onto the root, or (NotifyInferior) into
+ * the client. A client window without a cursor of its own shows the
+ * frame's, so a resize arrow from the border must not stay on it. */
+bool Wm::on_leave(XCrossingEvent* ev)
+{
+    Client* c = find_frame(ev->window);
+    if (!c)
+        return false;
+    if (c->cursor_part != FP_NONE && drag_.mode == DRAG_NONE) {
+        c->cursor_part = FP_NONE;
+        XDefineCursor(dpy_, c->frame, cursor_normal_);
+    }
+    return true;
+}
+
 bool Wm::on_expose(XExposeEvent* ev)
 {
     if (ev->window == switch_win_) {
@@ -1278,7 +1295,7 @@ void Wm::manage(Window w, ManageMode mode)
     sa.background_pixel = painter_->pixel(theme_.inactive.bg);
     sa.event_mask = SubstructureRedirectMask | SubstructureNotifyMask |
                     ButtonPressMask | ButtonReleaseMask | PointerMotionMask |
-                    EnterWindowMask | ExposureMask;
+                    EnterWindowMask | LeaveWindowMask | ExposureMask;
     sa.cursor = cursor_normal_;
     c->frame = XCreateWindow(dpy_, root_, c->x, c->y, fw, fh, 0,
                              CopyFromParent, InputOutput, CopyFromParent,
@@ -2692,6 +2709,12 @@ void Wm::end_drag(Time t, bool cancel)
     drag_.mode = DRAG_NONE;
     drag_.client = 0;
     drag_.zone = SNAP_NONE;
+    if (c && c->cursor_part != FP_NONE) {
+        /* The pointer may be over the client now; the next motion on
+         * the border shows the arrow again. */
+        c->cursor_part = FP_NONE;
+        XDefineCursor(dpy_, c->frame, cursor_normal_);
+    }
     int was_snap = drag_.was_snap;
     drag_.was_snap = SNAP_NONE;
     if (c && !cancel && zone != SNAP_NONE)

@@ -407,6 +407,7 @@ void MergeWin::build()
         XtSetArg(args[n], XmNtopWidget, hdr_[0]); n++;
         XtSetArg(args[n], XmNbottomAttachment, XmATTACH_WIDGET); n++;
         XtSetArg(args[n], XmNbottomWidget, status_); n++;
+        XtSetArg(args[n], TwNpointerShape, TwTextPointer(XtDisplay(form_))); n++;
         grid_[p] = TwCreateGrid(form_, (char*)k_pane_name[p], args, n);
         XtAddCallback(grid_[p], TwNinputCallback, input_cb, (XtPointer)(long)p);
         XtAddCallback(grid_[p], TwNpointerCallback, pointer_cb, (XtPointer)(long)p);

@@ -32,7 +32,10 @@ extern WidgetClass twGridWidgetClass;
 #define TwNpointerCallback ((char*)"pointerCallback")
 #define TwNresizeCallback ((char*)"resizeCallback")
 #define TwNfocusCallback ((char*)"focusCallback")
+/* The mouse pointer over the grid (a Cursor; None: the parent's). */
+#define TwNpointerShape ((char*)"pointerShape")
 #define TwCSource ((char*)"Source")
+#define TwCPointerShape ((char*)"PointerShape")
 #define TwCFont ((char*)"Font")
 #define TwCFallbackFonts ((char*)"FallbackFonts")
 #define TwCColumns ((char*)"Columns")
@@ -70,6 +73,9 @@ struct TwGridCallbackStruct {
 };
 
 Widget TwCreateGrid(Widget parent, const char* name, ArgList args, Cardinal n);
+/* The I-beam pointer for text (for TwNpointerShape): made once per
+ * display and kept. */
+Cursor TwTextPointer(Display* dpy);
 /* The model changed: schedule a frame. */
 void TwGridDamage(Widget w);
 void TwGridSetSource(Widget w, tw::Source* src);

@@ -115,6 +115,7 @@ private:
     bool on_button_release(XButtonEvent* ev);
     bool on_motion(XMotionEvent* ev);
     bool on_enter(XCrossingEvent* ev);
+    bool on_leave(XCrossingEvent* ev);
     bool on_expose(XExposeEvent* ev);
     bool on_key_press(XKeyEvent* ev);
     bool on_key_release(XKeyEvent* ev);
