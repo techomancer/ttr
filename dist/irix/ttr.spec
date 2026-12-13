@@ -1,5 +1,5 @@
 product ttr
-    id "To The Roots: window manager, desktop, terminal, commander, code editor, image viewer, pixel painter and compare tool"
+    id "To The Roots: window manager, desktop, terminal, commander, code editor, image viewer, pixel painter, compare tool, notepad and game"
     image sw
         id "ttr Software"
         version VERSION
