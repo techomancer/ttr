@@ -287,7 +287,8 @@ The package has seven subsystems:
   fonts of `ttr.sw.term`.
 - `ttr.sw.compare`: ttrm.
 - `ttr.sw.notepad`: ttrn.
-- `ttr.sw.game`: ttrf.
+- `ttr.sw.game`: ttrf, also on a Games page of the Icon Catalog (IRIX has
+  none, so installing it adds one; removing it takes ttrf off again).
 
 Each program but ttr has an entry in the toolchest's Desktop menu. ttrc,
 ttre and ttra open in a `winterm`, the terminal chosen in the IRIX

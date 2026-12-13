@@ -28,7 +28,11 @@ IDB="$ROOT/build-irix/ttr.idb"
     echo "f 0755 root sys usr/bin/ttrp usr/bin/ttrp ttr.sw.paint"
     echo "f 0755 root sys usr/bin/ttrm usr/bin/ttrm ttr.sw.compare"
     echo "f 0755 root sys usr/bin/ttrn usr/bin/ttrn ttr.sw.notepad"
-    echo "f 0755 root sys usr/bin/ttrf usr/bin/ttrf ttr.sw.game"
+    # On the Icon Catalog's Games page (iconbookedit makes the page if
+    # IRIX has none), as the chocolate-doom and tyrquake packages do.
+    echo "f 0755 root sys usr/bin/ttrf usr/bin/ttrf ttr.sw.game" \
+         "exitop(\"iconbookedit -add \\\"Category:File Name:/usr/bin/ttrf\\\" -syspage Games\")" \
+         "removeop(\"iconbookedit -remove \\\"Category:File Name:/usr/bin/ttrf\\\" -syspage Games\")"
     for f in "$ROOT"/data/ttrp/effects/*.effect; do
         rel=usr/share/ttr/ttrp/effects/`basename "$f"`
         echo "f 0644 root sys $rel $rel ttr.sw.paint"
