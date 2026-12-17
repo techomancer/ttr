@@ -1,7 +1,7 @@
 /*
  * ttrv's loader (ttrv/DESIGN.md section 4): one reader thread that owns
- * tf (folder listings, headers, file bytes) and decoder threads that
- * decode and scale with ti. The main thread says what it wants, in order
+ * tf (headers, file bytes, archive listings), two lister threads for
+ * local folders, and decoder threads that decode and scale with ti. The main thread says what it wants, in order
  * of importance, with set_wants() whenever the view changes; work that
  * fell off the list and has not started is dropped. Results come back
  * on the main thread through notify_fd() and dispatch().
@@ -104,12 +104,13 @@ public:
     /* Thread bodies (public for the C trampolines). */
     void reader_loop();
     void decoder_loop();
+    void lister_loop();
 
 private:
     Loader(const Loader&);
     Loader& operator=(const Loader&);
 
-    void run_list(Job* j);
+    void run_list(Job* j, tf::Fs* fs);
     void run_header(Job* j);
     bool run_read(Job* j);
     bool run_thumb_read(Job* j);

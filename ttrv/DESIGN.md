@@ -302,6 +302,13 @@ disassembling IRIX 6.5.22's xsetroot and bgpaste.
   cache, spool limits, progress callbacks) and is not thread-safe; one
   thread for it keeps it unchanged, and one reader at a time is also
   what a single disk (and an NFS mount) wants.
+- **Two lister threads** list local folders (archives stay with the
+  reader). A listing stats every entry, and the tree lists `/mnt` and
+  the like, where a CIFS mount whose server went quiet blocks each stat
+  for minutes; done by the reader, that stopped every image behind it
+  ("Decoding..." for minutes). Local listings are plain syscalls, safe
+  from any thread; with two, one stuck still leaves one for the folder
+  shown.
 - **Decoder threads:** as many as CPUs, minus one, at least one (on IRIX
   `sysmp(MP_NAPROCS)`, on Linux `sysconf(_SC_NPROCESSORS_ONLN)`). They
   take bytes the reader produced and decode them with `ti::decode`, and

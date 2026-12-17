@@ -22,8 +22,10 @@ struct Job {
     size_t len;
     bool cached_thumb;      /* JOB_THUMB: data is the disk cache's thumbnail */
     int image_w, image_h;   /* its image's size, as the thumbnail says */
+    bool lister;            /* a local folder: the lister threads' */
     Job(const Want& w)
-        : want(w), r(0), data(0), len(0), cached_thumb(false), image_w(0), image_h(0)
+        : want(w), r(0), data(0), len(0), cached_thumb(false), image_w(0), image_h(0),
+          lister(w.kind == JOB_LIST && tf::is_local_path(w.path.c_str()))
     {
     }
     ~Job()
@@ -35,10 +37,12 @@ struct Job {
 
 struct Sync {
     pthread_mutex_t m;
-    pthread_cond_t reader, decoder;
+    pthread_cond_t reader, decoder, lister;
     pthread_t reader_thread;
     pthread_t* decoder_threads;
     int ndecoder_threads;
+    pthread_t lister_threads[2];
+    int nlister_threads;
 };
 
 namespace {
@@ -113,6 +117,11 @@ static void* ttrv_decoder_main(void* p)
     ((ttrv::Loader*)p)->decoder_loop();
     return 0;
 }
+static void* ttrv_lister_main(void* p)
+{
+    ((ttrv::Loader*)p)->lister_loop();
+    return 0;
+}
 }
 
 namespace ttrv {
@@ -160,8 +169,10 @@ bool Loader::start(LoaderClient* client, int decoders)
     pthread_mutex_init(&sync_->m, 0);
     pthread_cond_init(&sync_->reader, 0);
     pthread_cond_init(&sync_->decoder, 0);
+    pthread_cond_init(&sync_->lister, 0);
     sync_->decoder_threads = new pthread_t[ndec_];
     sync_->ndecoder_threads = 0;
+    sync_->nlister_threads = 0;
     stopping_ = false;
     if (pthread_create(&sync_->reader_thread, 0, ttrv_reader_main, this) != 0) {
         delete [] sync_->decoder_threads;
@@ -173,7 +184,10 @@ bool Loader::start(LoaderClient* client, int decoders)
     for (int i = 0; i < ndec_; i++)
         if (pthread_create(&sync_->decoder_threads[i], 0, ttrv_decoder_main, this) == 0)
             sync_->ndecoder_threads++;
-    if (!sync_->ndecoder_threads) {
+    for (int i = 0; i < 2; i++)
+        if (pthread_create(&sync_->lister_threads[i], 0, ttrv_lister_main, this) == 0)
+            sync_->nlister_threads++;
+    if (!sync_->ndecoder_threads || !sync_->nlister_threads) {
         stop();
         return false;
     }
@@ -188,16 +202,20 @@ void Loader::stop()
         stopping_ = true;
         pthread_cond_broadcast(&sync_->reader);
         pthread_cond_broadcast(&sync_->decoder);
+        pthread_cond_broadcast(&sync_->lister);
         pthread_mutex_unlock(&sync_->m);
         pthread_join(sync_->reader_thread, 0);
         for (int i = 0; i < sync_->ndecoder_threads; i++)
             pthread_join(sync_->decoder_threads[i], 0);
+        for (int i = 0; i < sync_->nlister_threads; i++)
+            pthread_join(sync_->lister_threads[i], 0);
         started_ = false;
     }
     if (sync_) {
         pthread_mutex_destroy(&sync_->m);
         pthread_cond_destroy(&sync_->reader);
         pthread_cond_destroy(&sync_->decoder);
+        pthread_cond_destroy(&sync_->lister);
         delete [] sync_->decoder_threads;
         delete sync_;
         sync_ = 0;
@@ -255,6 +273,7 @@ void Loader::set_wants(const Want* w, int n)
         }
     }
     pthread_cond_signal(&sync_->reader);
+    pthread_cond_broadcast(&sync_->lister);
     pthread_mutex_unlock(&sync_->m);
 }
 
@@ -306,6 +325,8 @@ void Loader::reader_loop()
         while (!stopping_) {
             for (int i = 0; i < pending_.size(); i++) {
                 JobKind k = pending_[i]->want.kind;
+                if (pending_[i]->lister)
+                    continue;
                 if ((k == JOB_IMAGE || k == JOB_THUMB) && read_.size() > ndec_)
                     continue;
                 j = pending_[i];
@@ -328,7 +349,7 @@ void Loader::reader_loop()
 
         bool to_decode = false;
         if (j->want.kind == JOB_LIST)
-            run_list(j);
+            run_list(j, tf::vfs());
         else if (j->want.kind == JOB_HEADER)
             run_header(j);
         else if (j->want.kind == JOB_THUMB)
@@ -376,9 +397,43 @@ void Loader::decoder_loop()
     pthread_mutex_unlock(&sync_->m);
 }
 
-void Loader::run_list(Job* j)
+/* Local folders, most wanted first. A listing stats every entry, and in
+ * /mnt or /net that can be a network mount that does not answer for
+ * minutes (a CIFS server gone quiet); with the reader doing it, no image
+ * would load meanwhile. Local listings are syscalls only, so two threads
+ * of their own do them: one stuck leaves the other for the folder shown. */
+void Loader::lister_loop()
 {
-    tf::Fs* fs = tf::vfs();
+    pthread_mutex_lock(&sync_->m);
+    for (;;) {
+        Job* j = 0;
+        while (!stopping_) {
+            for (int i = 0; i < pending_.size(); i++)
+                if (pending_[i]->lister) {
+                    j = pending_[i];
+                    pending_.remove_at(i);
+                    break;
+                }
+            if (j)
+                break;
+            pthread_cond_wait(&sync_->lister, &sync_->m);
+        }
+        if (stopping_)
+            break;
+        busy_.push_back(j);
+        j->r = new Result;
+        j->r->kind = j->want.kind;
+        j->r->path = j->want.path;
+        pthread_mutex_unlock(&sync_->m);
+        run_list(j, tf::local_fs());
+        pthread_mutex_lock(&sync_->m);
+        finish(j);
+    }
+    pthread_mutex_unlock(&sync_->m);
+}
+
+void Loader::run_list(Job* j, tf::Fs* fs)
+{
     Result* r = j->r;
     const char* dir = j->want.path.c_str();
     r->err = fs->stat(dir, &r->st, true);
