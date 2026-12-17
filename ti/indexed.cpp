@@ -24,7 +24,7 @@ bool Indexed::alloc(int nw, int nh)
     free(px);
     px = 0;
     w = h = 0;
-    if (nw <= 0 || nh <= 0 || (double)nw * (double)nh > (double)k_max_pixels)
+    if (nw <= 0 || nh <= 0 || (double)nw * (double)nh > (double)max_pixels())
         return false;
     px = (unsigned char*)calloc((size_t)nw * (size_t)nh, 1);
     if (!px)

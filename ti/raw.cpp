@@ -199,7 +199,7 @@ bool decode_raw(Ctx& c)
      * times as fast) when that is all that is wanted, or the full one is
      * too big. */
     lr->params.half_size = (c.reduce_to > 0 && c.reduce_to * 2 <= longer) ||
-                           (double)w * h > (double)k_max_pixels;
+                           (double)w * h > (double)max_pixels();
     r = libraw_unpack(lr);
     if (r == LIBRAW_SUCCESS)
         r = libraw_dcraw_process(lr);

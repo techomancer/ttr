@@ -77,8 +77,13 @@ private:
     Image& operator=(const Image&);
 };
 
-/* Images larger than this many pixels are refused. */
-const long k_max_pixels = 1L << 25;
+/* Images larger than max_pixels() are refused, before anything is
+ * allocated: 2^25 (32 Mpixel) unless set_max_pixels() said otherwise
+ * (ttrv sets it from the memory there is). Set it before threads
+ * decode. */
+const long k_default_max_pixels = 1L << 25;
+long max_pixels();
+void set_max_pixels(long n);
 
 struct Info {
     Format format;

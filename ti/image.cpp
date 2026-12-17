@@ -9,6 +9,20 @@ namespace ti {
 
 using namespace internal;
 
+namespace {
+long g_max_pixels = k_default_max_pixels;
+}
+
+long max_pixels()
+{
+    return g_max_pixels;
+}
+
+void set_max_pixels(long n)
+{
+    g_max_pixels = n > 0 ? n : k_default_max_pixels;
+}
+
 Image::Image() : w(0), h(0), rgba(0) {}
 
 Image::~Image()
@@ -19,7 +33,7 @@ Image::~Image()
 bool Image::alloc(int nw, int nh)
 {
     clear();
-    if (nw <= 0 || nh <= 0 || (double)nw * (double)nh > (double)k_max_pixels)
+    if (nw <= 0 || nh <= 0 || (double)nw * (double)nh > (double)max_pixels())
         return false;
     rgba = (unsigned char*)malloc((size_t)nw * (size_t)nh * 4);
     if (!rgba)
@@ -243,7 +257,7 @@ bool check_size(Ctx& c, long w, long h)
     c.info->height = (int)h;
     if (w <= 0 || h <= 0)
         return fail(c, "The image has no pixels.");
-    if ((double)w * (double)h > (double)k_max_pixels)
+    if ((double)w * (double)h > (double)max_pixels())
         return fail(c, "The image is too big (%ld x %ld).", w, h);
     return true;
 }

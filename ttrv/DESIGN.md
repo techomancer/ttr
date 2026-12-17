@@ -317,6 +317,15 @@ disassembling IRIX 6.5.22's xsetroot and bgpaste.
   checked for statics (stb_image's `stbi__vertically_flip_on_load` and
   failure reason are globals: set per thread with
   `STBI_THREAD_LOCAL`, or the builtin decoders get one lock).
+- **Memory.** One image may take a quarter of physical memory decoded
+  (`Loader::image_budget()`: 64 MB to 2 GB, 512 MB in 32-bit processes
+  such as IRIX's n32; memory from `sysconf` on Linux, `sysmp(MP_SAGET,
+  MPSA_RMINFO)` on IRIX). It becomes ti's pixel limit and the largest
+  file read. All decodes at once share it: each takes a ticket, and
+  starts in turn when its estimate (from the header; a JPEG at its DCT
+  reduction) fits beside the running ones, so 63 decoders never hold 63
+  huge images. Files read and not yet decoded stop the reader at the
+  same budget.
 - Results come back to the main thread through a pipe that Xt watches
   (`XtAppAddInput`), the same way ttrt's pty output arrives. The main
   thread turns them into XImages or textures.

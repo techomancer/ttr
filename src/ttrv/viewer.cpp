@@ -590,8 +590,14 @@ void Viewer::redraw()
             snprintf(key, sizeof(key), "%.1100s|%dx%d|%d", src->path.c_str(), src->image.w,
                      src->image.h, rot_);
             v->show_at(im, key, z / s, x0, y0);
-            if (zoom_ <= 0 ? !fit : (z > s * 1.01 && src != full))
-                note = "Decoding...";
+            if (zoom_ <= 0 ? !fit : (z > s * 1.01 && src != full)) {
+                /* The whole image failed (too big, say): why, drawn
+                 * from the fitted one; nothing more is coming. */
+                if (zoom_ > 0 && full && full->image.empty())
+                    note = full->err ? strerror(full->err) : full->msg;
+                else
+                    note = "Decoding...";
+            }
         } else {
             v->show(0);
             const Result* failed = fit ? fit : full;

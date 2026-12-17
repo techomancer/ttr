@@ -221,12 +221,7 @@ void put(ttr::SettingsFile* f, const char* name, const char* value, const char* 
 
 int automatic_cache_mb()
 {
-    long mb = 64;
-#if defined(_SC_PHYS_PAGES) && defined(_SC_PAGESIZE)
-    long pages = sysconf(_SC_PHYS_PAGES), size = sysconf(_SC_PAGESIZE);
-    if (pages > 0 && size > 0)
-        mb = (long)((double)pages * size / (4.0 * 1024 * 1024));
-#endif
+    long mb = physical_mb() ? (long)(physical_mb() / 4) : 64;
     if (mb > 512)
         mb = 512;
     if (mb < 16)

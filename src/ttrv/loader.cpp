@@ -8,6 +8,9 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#if defined(__sgi)
+#include <sys/sysmp.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,9 +26,10 @@ struct Job {
     bool cached_thumb;      /* JOB_THUMB: data is the disk cache's thumbnail */
     int image_w, image_h;   /* its image's size, as the thumbnail says */
     bool lister;            /* a local folder: the lister threads' */
+    unsigned long held;     /* bytes counted in Loader::held_ */
     Job(const Want& w)
         : want(w), r(0), data(0), len(0), cached_thumb(false), image_w(0), image_h(0),
-          lister(w.kind == JOB_LIST && tf::is_local_path(w.path.c_str()))
+          lister(w.kind == JOB_LIST && tf::is_local_path(w.path.c_str())), held(0)
     {
     }
     ~Job()
@@ -43,6 +47,9 @@ struct Sync {
     int ndecoder_threads;
     pthread_t lister_threads[2];
     int nlister_threads;
+    /* Decodes come in by ticket, in turn, each when its memory fits. */
+    pthread_cond_t mem;
+    unsigned long mem_used, ticket, serving;
 };
 
 namespace {
@@ -104,6 +111,33 @@ int cpus()
 
 } /* namespace */
 
+unsigned long physical_mb()
+{
+    double bytes = 0;
+#if defined(__sgi)
+    struct rminfo ri;
+    if (sysmp(MP_SAGET, MPSA_RMINFO, &ri, sizeof(ri)) >= 0)
+        bytes = (double)ri.physmem * getpagesize();
+#elif defined(_SC_PHYS_PAGES) && defined(_SC_PAGESIZE)
+    long pages = sysconf(_SC_PHYS_PAGES), size = sysconf(_SC_PAGESIZE);
+    if (pages > 0 && size > 0)
+        bytes = (double)pages * size;
+#endif
+    return (unsigned long)(bytes / (1024.0 * 1024.0));
+}
+
+unsigned long Loader::image_budget()
+{
+    unsigned long mb = physical_mb();
+    unsigned long b = mb ? mb / 4 : 64;
+    unsigned long most = sizeof(void*) >= 8 ? 2048 : 512;
+    if (b < 64)
+        b = 64;
+    if (b > most)
+        b = most;
+    return b << 20;
+}
+
 } /* namespace ttrv */
 
 extern "C" {
@@ -139,7 +173,7 @@ Result::~Result()
 
 Loader::Loader()
     : client_(0), ndec_(0), started_(false), stopping_(false), disk_thumbs_(false), rotate_(true),
-      sync_(0)
+      budget_(image_budget()), held_(0), sync_(0)
 {
     pipe_[0] = pipe_[1] = -1;
 }
@@ -162,6 +196,8 @@ bool Loader::start(LoaderClient* client, int decoders)
     fcntl(pipe_[1], F_SETFD, FD_CLOEXEC);
     ti::raw_init();     /* camera raw files, where the build has libraw */
     ti::set_lock(ti_lock, ti_unlock, &g_ti_mutex);
+    ti::set_max_pixels((long)(budget_ / 4));
+    held_ = 0;
     ndec_ = decoders > 0 ? decoders : cpus() - 1;
     if (ndec_ < 1)
         ndec_ = 1;
@@ -170,6 +206,8 @@ bool Loader::start(LoaderClient* client, int decoders)
     pthread_cond_init(&sync_->reader, 0);
     pthread_cond_init(&sync_->decoder, 0);
     pthread_cond_init(&sync_->lister, 0);
+    pthread_cond_init(&sync_->mem, 0);
+    sync_->mem_used = sync_->ticket = sync_->serving = 0;
     sync_->decoder_threads = new pthread_t[ndec_];
     sync_->ndecoder_threads = 0;
     sync_->nlister_threads = 0;
@@ -203,6 +241,7 @@ void Loader::stop()
         pthread_cond_broadcast(&sync_->reader);
         pthread_cond_broadcast(&sync_->decoder);
         pthread_cond_broadcast(&sync_->lister);
+        pthread_cond_broadcast(&sync_->mem);
         pthread_mutex_unlock(&sync_->m);
         pthread_join(sync_->reader_thread, 0);
         for (int i = 0; i < sync_->ndecoder_threads; i++)
@@ -216,6 +255,7 @@ void Loader::stop()
         pthread_cond_destroy(&sync_->reader);
         pthread_cond_destroy(&sync_->decoder);
         pthread_cond_destroy(&sync_->lister);
+        pthread_cond_destroy(&sync_->mem);
         delete [] sync_->decoder_threads;
         delete sync_;
         sync_ = 0;
@@ -268,6 +308,7 @@ void Loader::set_wants(const Want* w, int n)
         for (int k = 0; k < n && !wanted; k++)
             wanted = same(read_[i]->want, w[k]);
         if (!wanted) {
+            held_ -= read_[i]->held;
             delete read_[i];
             read_.remove_at(i);
         }
@@ -327,7 +368,8 @@ void Loader::reader_loop()
                 JobKind k = pending_[i]->want.kind;
                 if (pending_[i]->lister)
                     continue;
-                if ((k == JOB_IMAGE || k == JOB_THUMB) && read_.size() > ndec_)
+                if ((k == JOB_IMAGE || k == JOB_THUMB) &&
+                    (read_.size() > ndec_ || (held_ && held_ >= budget_)))
                     continue;
                 j = pending_[i];
                 pending_.remove_at(i);
@@ -362,6 +404,8 @@ void Loader::reader_loop()
             int at = busy_.find(j);
             if (at >= 0)
                 busy_.remove_at(at);
+            j->held = (unsigned long)j->len;
+            held_ += j->held;
             read_.push_back(j);
             pthread_cond_signal(&sync_->decoder);
         } else {
@@ -387,11 +431,30 @@ void Loader::decoder_loop()
         /* A decoder freed: the reader may read the next image. */
         pthread_cond_signal(&sync_->reader);
         pthread_mutex_unlock(&sync_->m);
+        unsigned long n = need(j);
+        pthread_mutex_lock(&sync_->m);
+        /* In turn, and when it fits with the decodes running (alone it
+         * always does: need() is at most the budget). */
+        unsigned long t = sync_->ticket++;
+        while (!stopping_ && (t != sync_->serving ||
+                              (sync_->mem_used && sync_->mem_used + n > budget_)))
+            pthread_cond_wait(&sync_->mem, &sync_->m);
+        if (stopping_)
+            break;
+        sync_->serving++;
+        sync_->mem_used += n;
+        pthread_cond_broadcast(&sync_->mem);
+        pthread_mutex_unlock(&sync_->m);
         if (j->want.kind == JOB_THUMB)
             run_thumb_decode(j);
         else
             run_decode(j);
         pthread_mutex_lock(&sync_->m);
+        sync_->mem_used -= n;
+        held_ -= j->held;
+        j->held = 0;
+        pthread_cond_broadcast(&sync_->mem);
+        pthread_cond_signal(&sync_->reader);
         finish(j);
     }
     pthread_mutex_unlock(&sync_->m);
@@ -463,6 +526,31 @@ void Loader::run_list(Job* j, tf::Fs* fs)
     delete d;
 }
 
+/* What decoding the job takes, about: the image as decoded (a JPEG
+ * reduced to the size wanted) and the size it is fitted to. Formats the
+ * header does not tell (camera raw) are guessed from the file. */
+unsigned long Loader::need(const Job* j) const
+{
+    double px = 0;
+    ti::Info in;
+    if (ti::probe(j->data, j->len, &in) && in.width > 0 && in.height > 0) {
+        px = (double)in.width * in.height;
+        int w = j->want.w, h = j->want.h;
+        int reduce = j->want.kind == JOB_THUMB ? thumb_class(w > h ? w : h) : (w > h ? w : h);
+        if (in.format == ti::FMT_JPEG && reduce > 0 && !j->cached_thumb) {
+            long side = in.width > in.height ? in.width : in.height;
+            int denom = 1;
+            while (denom < 8 && side / (denom * 2) >= reduce)
+                denom *= 2;
+            px /= (double)denom * denom;
+        }
+    } else {
+        px = (double)j->len * 3;
+    }
+    double b = px * 4 + (double)j->want.w * j->want.h * 4;
+    return b > (double)budget_ ? budget_ : (unsigned long)b;
+}
+
 void Loader::run_header(Job* j)
 {
     tf::Fs* fs = tf::vfs();
@@ -522,8 +610,8 @@ bool Loader::run_read(Job* j)
     r->err = fs->stat(p, &r->st, true);
     if (r->err)
         return false;
-    if (r->st.size > (uint64_t)k_max_file) {
-        snprintf(r->msg, sizeof(r->msg), "The file is over %lu MB.", k_max_file >> 20);
+    if (r->st.size > (uint64_t)budget_) {
+        snprintf(r->msg, sizeof(r->msg), "The file is over %lu MB.", budget_ >> 20);
         return false;
     }
     int err = 0;
@@ -539,8 +627,8 @@ bool Loader::run_read(Job* j)
     j->len = 0;
     while (j->data) {
         if (j->len == cap) {
-            if (cap >= k_max_file) {
-                snprintf(r->msg, sizeof(r->msg), "The file is over %lu MB.", k_max_file >> 20);
+            if (cap >= budget_) {
+                snprintf(r->msg, sizeof(r->msg), "The file is over %lu MB.", budget_ >> 20);
                 break;
             }
             unsigned char* n = (unsigned char*)realloc(j->data, cap * 2);

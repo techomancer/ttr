@@ -293,7 +293,7 @@ static bool tiff_locked(Ctx& c)
         if (check_size(c, (long)w, (long)h) && c.idx && read_palette(t, c, w, h, &failed)) {
             ok = !failed;
         } else if (c.info->width > 0 && c.info->height > 0 &&
-                   (double)w * h <= (double)k_max_pixels) {
+                   (double)w * h <= (double)max_pixels()) {
             if (!c.out->alloc((int)w, (int)h)) {
                 fail(c, "Out of memory.");
             } else if (!TIFFReadRGBAImage(t, w, h, (U32*)c.out->rgba, 0)) {

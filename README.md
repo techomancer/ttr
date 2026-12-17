@@ -1544,6 +1544,18 @@ zooming in to actual size develops the raw data itself (a second or two
 for 24 megapixels), with the camera's white balance. The list shows the
 sensor's size and bits, and the Information pane what the camera wrote.
 
+How big an image ttrv opens depends on the machine's memory: one image
+may take a quarter of it once decoded (4 bytes a pixel), at least 64 MB
+and at most 2 GB (512 MB on IRIX and other 32-bit systems). That is
+16 megapixels (4096 x 4096) on a 256 MB Indy, 64 on a 1 GB Octane, 128
+on bigger SGIs and 512 (about 22000 x 22000) on a Linux machine with 8
+GB or more; a file may be as large as that budget. A bigger image says
+"The image is too big". A JPEG over the limit still shows: its
+thumbnail, the preview and the viewer's fitted view are decoded reduced,
+and only zooming in to actual size fails. All the decodes running at
+once share the same budget, so a big image waits its turn rather than
+running the machine out of memory.
+
 Tools > Settings has ttrv's settings in four pages:
 
 | Page | Settings |

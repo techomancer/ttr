@@ -153,7 +153,7 @@ FxImage::~FxImage()
 bool FxImage::alloc(int aw, int ah, int abpp)
 {
     free();
-    if (aw <= 0 || ah <= 0 || (double)aw * ah > (double)ti::k_max_pixels * 2)
+    if (aw <= 0 || ah <= 0 || (double)aw * ah > (double)ti::max_pixels() * 2)
         return false;
     px = (unsigned char*)calloc((size_t)aw * ah, (size_t)abpp);
     if (!px)

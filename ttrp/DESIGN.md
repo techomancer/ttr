@@ -267,7 +267,7 @@ transparent is not stored, and tiles are shared by reference count:
 - The views keep **dirty rectangles**: a dab redraws only the window
   pixels it touched.
 
-A picture can be up to 16384 pixels on a side and `ti::k_max_pixels`
+A picture can be up to 16384 pixels on a side and `ti::max_pixels()`
 (32 Mpixel) in all.
 
 ## 4. Painting

@@ -211,7 +211,7 @@ bool Picture::create(int w, int h, Mode m)
 {
     release();
     if (w <= 0 || h <= 0 || w > k_max_side || h > k_max_side ||
-        (double)w * h > (double)ti::k_max_pixels)
+        (double)w * h > (double)ti::max_pixels())
         return false;
     w_ = w;
     h_ = h;

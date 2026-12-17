@@ -62,8 +62,10 @@ signed integers on damaged files, so gcc builds it with `-fwrapv`.
 SGI images are IRIX's own format and no library reads them, so ti does:
 verbatim or RLE, 1 or 2 bytes a sample, 1 to 4 channels.
 
-Every decoder refuses images over `k_max_pixels` (32 Mpixel) before
-allocating, and reports errors as messages. The tests cut every fixture
+Every decoder refuses images over `max_pixels()` (32 Mpixel unless the
+program sets another with `set_max_pixels()`; ttrv does, from the
+memory there is) before allocating; a JPEG reduced by DCT scaling counts
+at its reduced size, and reports errors as messages. The tests cut every fixture
 at every length and change random bytes; the sanitizer build
 (`-fsanitize=address,undefined`) runs them.
 

@@ -64,6 +64,9 @@ private:
     Result& operator=(const Result&);
 };
 
+/* The machine's memory in megabytes, 0 if unknown. */
+unsigned long physical_mb();
+
 class LoaderClient {
 public:
     virtual ~LoaderClient() {}
@@ -98,8 +101,14 @@ public:
      * and sizes given upright (default on). Before start(). */
     void set_auto_rotate(bool on) { rotate_ = on; }
 
-    /* Bytes read for one image at most (bigger files fail). */
-    static const unsigned long k_max_file = 256UL << 20;
+    /* What one image may take decoded, in bytes, from the memory there
+     * is (a quarter of it; 64 MB at least, 2 GB at most, 512 MB in a
+     * 32-bit process). start() makes it ti's pixel limit (a quarter of
+     * it, at 4 bytes a pixel) and the most bytes read for one file. It
+     * is also what all decodes at once may take: a big one waits for
+     * room, and files read ahead stop at it. */
+    unsigned long budget() const { return budget_; }
+    static unsigned long image_budget();
 
     /* Thread bodies (public for the C trampolines). */
     void reader_loop();
@@ -111,6 +120,7 @@ private:
     Loader& operator=(const Loader&);
 
     void run_list(Job* j, tf::Fs* fs);
+    unsigned long need(const Job* j) const;
     void run_header(Job* j);
     bool run_read(Job* j);
     bool run_thumb_read(Job* j);
@@ -123,6 +133,8 @@ private:
     int pipe_[2];
     int ndec_;
     bool started_, stopping_, disk_thumbs_, rotate_;
+    unsigned long budget_;
+    unsigned long held_;            /* bytes of files read, not decoded yet */
     struct Sync* sync_;             /* the mutex, conditions and threads */
     ttr::Vector<Job*> pending_;     /* wanted, not started */
     ttr::Vector<Job*> read_;        /* read, waiting for a decoder */

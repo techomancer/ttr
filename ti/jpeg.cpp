@@ -122,20 +122,34 @@ bool jpeg_system(Ctx& c)
     src.bytes_in_buffer = c.n;
     j.src = &src;
     jpeg_read_header(&j, TRUE);
-    if (!check_size(c, (long)j.image_width, (long)j.image_height)) {
+    long iw = (long)j.image_width, ih = (long)j.image_height;
+    /* DCT scaling: 1/2, 1/4 or 1/8 while the result stays big enough. */
+    unsigned denom = 1;
+    if (c.reduce_to > 0) {
+        long side = iw > ih ? iw : ih;
+        while (denom < 8 && side / (long)(denom * 2) >= c.reduce_to)
+            denom *= 2;
+    }
+    /* The limit is on what is decoded: a JPEG too big whole still makes
+     * a thumbnail or a screen's worth. */
+    if (iw <= 0 || ih <= 0 ||
+        !check_size(c, (iw + (long)denom - 1) / (long)denom, (ih + (long)denom - 1) / (long)denom)) {
         jpeg_destroy_decompress(&j);
+        if (iw > 0 && ih > 0)
+            fail(c, "The image is too big (%ld x %ld).", iw, ih);
+        else
+            check_size(c, iw, ih);
+        c.info->width = (int)iw;
+        c.info->height = (int)ih;
         return false;
     }
+    c.info->width = (int)iw;
+    c.info->height = (int)ih;
     bool cmyk = j.jpeg_color_space == JCS_CMYK || j.jpeg_color_space == JCS_YCCK;
     /* 6a cannot turn grey into RGB: ti does. */
     bool grey = j.jpeg_color_space == JCS_GRAYSCALE;
     j.out_color_space = cmyk ? JCS_CMYK : grey ? JCS_GRAYSCALE : JCS_RGB;
-    /* DCT scaling: 1/2, 1/4 or 1/8 while the result stays big enough. */
-    if (c.reduce_to > 0) {
-        long side = j.image_width > j.image_height ? (long)j.image_width : (long)j.image_height;
-        unsigned denom = 1;
-        while (denom < 8 && side / (long)(denom * 2) >= c.reduce_to)
-            denom *= 2;
+    if (denom > 1) {
         j.scale_num = 1;
         j.scale_denom = denom;
     }
