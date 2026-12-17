@@ -238,7 +238,9 @@ Fit and fill are a mode that stays from image to image; a zoom (1, 2,
 `+`, the wheel) is for the one image. Filling asks the loader for the
 image at the fill zoom (a box larger than the window one way), so the
 fitted decode is still drawn as it is. The decodes ahead are asked for
-at their own fill size.
+at their own fill size. A filled image starts centred; the arrows and
+dragging move it along the side that is cut off, as for a zoom, and a
+zoom from there keeps the place.
 
 Each new image shows the information line (name, size, place, zoom) for
 2.5 seconds (`showName`). The line sits on a band of the background

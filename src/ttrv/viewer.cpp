@@ -46,7 +46,7 @@ const EventMask k_events = KeyPressMask | ButtonPressMask | ButtonReleaseMask | 
 
 Viewer::Viewer(Widget box, Widget top, ViewerHost* host)
     : box_(box), top_(top), host_(host), win_view_(0), fs_shell_(0), full_view_(0),
-      active_(false), full_(false), index_(-1), dir_(1), zoom_(0), cx_(0), cy_(0), rot_(0),
+      active_(false), full_(false), index_(-1), dir_(1), zoom_(0), cx_(0), cy_(0), moved_(false), rot_(0),
       overlay_(false), enlarge_(false), fill_(false), flash_on_(true), flashing_(false), flash_id_(0),
       lock_(false), sliding_(false), slide_ms_(5000), slide_id_(0),
       bg_(0x000000), rot_src_(0), rot_q_(0), dragging_(false), drag_x_(0),
@@ -205,6 +205,7 @@ void Viewer::action(Action a)
     case V_FILL:
         fill_ = a == V_FILL;
         zoom_ = 0;
+        centre();
         host_->viewer_changed();
         redraw();
         break;
@@ -217,6 +218,8 @@ void Viewer::action(Action a)
             cx_ = cy_;
             cy_ = t;
             clamp();
+        } else {
+            centre();
         }
         host_->viewer_changed();
         redraw();
@@ -338,6 +341,7 @@ void Viewer::set_fullscreen(bool on)
     }
     rot_src_ = 0;
     zoom_ = 0;
+    centre();
     host_->viewer_changed();
     redraw();
 }
@@ -352,11 +356,7 @@ void Viewer::go_to(int i)
     rot_ = 0;
     rot_src_ = 0;
     rot_img_.clear();
-    int rw, rh;
-    if (dims(&rw, &rh)) {
-        cx_ = rw / 2.0;
-        cy_ = rh / 2.0;
-    }
+    centre();
     clamp();
     if (other)
         flash();
@@ -456,17 +456,18 @@ void Viewer::step(int d)
 void Viewer::clamp()
 {
     int rw, rh, w, h;
-    if (!dims(&rw, &rh) || zoom_ <= 0)
+    if (!movable() || !dims(&rw, &rh))
         return;
     view()->size(&w, &h);
-    double hw = w / (2 * zoom_), hh = h / (2 * zoom_);
-    if (rw * zoom_ <= w)
+    double z = zoom_ > 0 ? zoom_ : fit_zoom();
+    double hw = w / (2 * z), hh = h / (2 * z);
+    if (rw * z <= w)
         cx_ = rw / 2.0;
     else if (cx_ < hw)
         cx_ = hw;
     else if (cx_ > rw - hw)
         cx_ = rw - hw;
-    if (rh * zoom_ <= h)
+    if (rh * z <= h)
         cy_ = rh / 2.0;
     else if (cy_ < hh)
         cy_ = hh;
@@ -481,13 +482,8 @@ void Viewer::zoom_to(double z, int px, int py)
     int w, h;
     view()->size(&w, &h);
     double old = zoom_ > 0 ? zoom_ : fit_zoom();
-    if (zoom_ <= 0) {
-        int rw, rh;
-        if (dims(&rw, &rh)) {
-            cx_ = rw / 2.0;
-            cy_ = rh / 2.0;
-        }
-    }
+    if (zoom_ <= 0 && !moved_)
+        centre();
     double ix = cx_ + (px - w / 2.0) / old, iy = cy_ + (py - h / 2.0) / old;
     zoom_ = z;
     cx_ = ix - (px - w / 2.0) / z;
@@ -517,10 +513,29 @@ void Viewer::zoom_step(int d, int px, int py)
     zoom_to(next, px, py);
 }
 
+/* Zoomed in, or filled: the image can be bigger than the window, and
+ * dragging or the arrows move it. */
+bool Viewer::movable() const
+{
+    return zoom_ > 0 || fill_;
+}
+
+/* The image's middle in the window's (fitted or filled, until moved). */
+void Viewer::centre()
+{
+    int rw, rh;
+    moved_ = false;
+    if (dims(&rw, &rh)) {
+        cx_ = rw / 2.0;
+        cy_ = rh / 2.0;
+    }
+}
+
 void Viewer::pan(double dx, double dy)
 {
     cx_ += dx;
     cy_ += dy;
+    moved_ = zoom_ <= 0;
     clamp();
     redraw();
 }
@@ -564,7 +579,7 @@ void Viewer::redraw()
     /* The image's name for GL's textures: the file, the decode's size and
      * the turn. */
     char key[1200];
-    if (zoom_ <= 0 && fit && !fit->image.empty() && z <= 1.0) {
+    if (zoom_ <= 0 && !fill_ && fit && !fit->image.empty() && z <= 1.0) {
         /* Fitted: as decoded, turned. */
         snprintf(key, sizeof(key), "%.1100s|%dx%d|%d", fit->path.c_str(), fit->image.w,
                  fit->image.h, rot_);
@@ -585,7 +600,7 @@ void Viewer::redraw()
         if (src && known) {
             const ti::Image* im = rotated(&src->image);
             double s = (double)im->w / rw;      /* source pixels per image pixel */
-            double cx = zoom_ > 0 ? cx_ : rw / 2.0, cy = zoom_ > 0 ? cy_ : rh / 2.0;
+            double cx = movable() ? cx_ : rw / 2.0, cy = movable() ? cy_ : rh / 2.0;
             double x0 = (cx - w / (2 * z)) * s, y0 = (cy - h / (2 * z)) * s;
             snprintf(key, sizeof(key), "%.1100s|%dx%d|%d", src->path.c_str(), src->image.w,
                      src->image.h, rot_);
@@ -711,13 +726,9 @@ void Viewer::loaded(const Result* r)
         return;
     if (strcmp(r->path.c_str(), host_->viewer_path(index_).c_str()) != 0)
         return;
-    if (zoom_ <= 0) {
-        int rw, rh;
-        if (dims(&rw, &rh)) {
-            cx_ = rw / 2.0;
-            cy_ = rh / 2.0;
-        }
-    }
+    if (zoom_ <= 0 && !moved_)
+        centre();
+    clamp();
     redraw();
 }
 
@@ -742,7 +753,7 @@ bool Viewer::key(XKeyEvent* ev)
     int rw = 0, rh = 0;
     dims(&rw, &rh);
     double z = zoom_ > 0 ? zoom_ : fit_zoom();
-    bool wide = zoom_ > 0 && rw * z > w + 1, tall = zoom_ > 0 && rh * z > h + 1;
+    bool wide = movable() && rw * z > w + 1, tall = movable() && rh * z > h + 1;
     /* ACDSee's: Alt+Right fits the width, Alt+Down the height, Alt+\
      * locks the zoom. (In the window Alt+Right is Go > Forward's key:
      * the application sends it here while the viewer is up.) */
@@ -884,7 +895,7 @@ void Viewer::event(XEvent* ev)
             return;
         }
         click_at_ = b->time;
-        dragging_ = zoom_ > 0;
+        dragging_ = movable();
         drag_x_ = b->x;
         drag_y_ = b->y;
         drag_cx_ = cx_;
@@ -892,9 +903,10 @@ void Viewer::event(XEvent* ev)
         return;
     }
     if (ev->type == MotionNotify && dragging_) {
-        double z = zoom_ > 0 ? zoom_ : 1.0;
+        double z = zoom_ > 0 ? zoom_ : fit_zoom();
         cx_ = drag_cx_ - (ev->xmotion.x - drag_x_) / z;
         cy_ = drag_cy_ - (ev->xmotion.y - drag_y_) / z;
+        moved_ = zoom_ <= 0;
         clamp();
         redraw();
         return;

@@ -132,6 +132,8 @@ private:
     void zoom_step(int d, int px, int py);
     void clamp();
     void pan(double dx, double dy);
+    bool movable() const;
+    void centre();
     void redraw();
     void update_text();
     void flash();
@@ -152,6 +154,7 @@ private:
     int dir_;                   /* the last step: 1 forward, -1 back */
     double zoom_;               /* window pixels per image pixel; 0: fit */
     double cx_, cy_;            /* the image point in the window's centre */
+    bool moved_;                /* fill, moved off the centre by hand */
     int rot_;                   /* quarter turns clockwise */
     bool overlay_;
     bool enlarge_;

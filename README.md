@@ -1456,11 +1456,11 @@ window, Esc for the browser.
 | 1, `*` or `/` | actual size |
 | 2 | twice the size |
 | Z, 0 or `.` | fit: the whole image in the window |
-| X | fill: the window covered, the edges cut off |
+| X | fill: the window covered, the edges cut off (arrows and dragging show them) |
 | Alt+Right / Alt+Down | fit the width (from the top) / the height (from the left) |
 | Alt+`\` | lock the zoom: the next images keep it |
 | Pause | slide show on / off: the next image every few seconds (Settings > Viewer), round to the first |
-| Arrows, dragging | move a zoomed image |
+| Arrows, dragging | move a zoomed or filled image bigger than the window |
 | `[` / `]` | turn left / right (not saved) |
 | I | the file's name, size, zoom and place in the folder, kept up (I again hides it) |
 | B | the status bar on / off |
