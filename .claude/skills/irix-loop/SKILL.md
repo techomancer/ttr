@@ -14,7 +14,7 @@ disk image, own control socket, so both can run at once.
 
 | What | Where |
 |---|---|
-| Emulator binary and config | `ignore/iris`, `ignore/iris.toml` (telnet 2423, monitor 8889, serial 8980/8981, control socket `/tmp/iris-ttr.sock`) |
+| Emulator binary and config | `ignore/iris`, `ignore/iris.toml` (telnet 2423, monitor 8889, console serial 8981, control socket `/tmp/iris-ttr.sock`; serial2 is an emulated Spaceball 5000 FLX fed from the host's spacenavd, see the comments in iris.toml) |
 | Disk image | `ignore/irix65_8g.raw`, written directly (no overlay): never kill iris while IRIX runs |
 | Lifecycle | `tools/iris.sh start | wait | status | stop | sh CMD...` (log: `ignore/iris.log`) |
 | Guest shell | `tools/irix-sh.py run 'cmd' ['cmd' ...]`, `push`, `pull`, `wait`, `mount-shared` (telnet, root, no password, `/bin/sh`, cwd `/tmp`, `DISPLAY=:0.0`) |

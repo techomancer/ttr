@@ -10,7 +10,7 @@
 #   tools/iris.sh stop       clean IRIX shutdown, then wait for the process to exit
 #   tools/iris.sh sh CMD...  run shell commands in the guest (tools/irix-sh.py run)
 #
-# Host ports (ignore/iris.toml): telnet 2423, monitor 8889, serial 8980/8981,
+# Host ports (ignore/iris.toml): telnet 2423, monitor 8889, console serial 8981,
 # control socket /tmp/iris-ttr.sock. The disk image is written directly, so
 # never kill the process while IRIX is running: use stop.
 
@@ -59,7 +59,7 @@ status)
     else
         echo "iris not running"
     fi
-    ss -ltn 2>/dev/null | grep -E ':(2423|8889|8980|8981) ' | sed 's/^/  /'
+    ss -ltn 2>/dev/null | grep -E ':(2423|8889|8981) ' | sed 's/^/  /'
     $SH --connect-timeout 3 --login-timeout 20 run 'uname -R; uptime' 2>/dev/null \
         || echo "  guest telnet not answering"
     ;;
