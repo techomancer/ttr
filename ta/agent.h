@@ -49,9 +49,19 @@ public:
     virtual void usage(long /*used*/, long /*size*/) {}
 };
 
+/* A call repeated with the same result this many times gets a note in
+ * its result telling the model to change course. */
+const int k_repeats_noted = 3;
+
+/* Text that looks like a tool call the server did not take as one: the
+ * markers of the common templates, or JSON with a tool's name and its
+ * arguments. */
+bool looks_like_tool_call(const char* text, size_t n, const Registry& tools);
+
 class Agent {
 public:
     Agent(Provider* provider, Registry* tools, ToolCtx* ctx, AgentHost* host);
+    ~Agent();
 
     Mode mode;
     int max_requests;       /* to the model, in one turn */
@@ -84,6 +94,10 @@ private:
     bool run_call(const ToolCall& call);
     bool allowed(const ToolCall& call, Tool* tool, const Prepared& p, Buf* refusal,
                  bool* cancel);
+    /* How many times this turn the call has been made and got this
+     * result, this one counted. */
+    int repeats(const ToolCall& call, const json::Value* args, const Buf& result);
+    void forget_repeats();
 
     Provider* provider_;
     Registry* tools_;
@@ -94,6 +108,7 @@ private:
     long used_;
     bool always_edits_;
     Buf always_commands_;   /* first words, each between newlines */
+    PtrArray seen_;         /* this turn's calls and results (Seen) */
 
     Agent(const Agent&);
     Agent& operator=(const Agent&);

@@ -54,8 +54,23 @@ Both servers offer the same calls, and ta uses only these:
 - **Streaming.** Server-sent events, one `data:` line per chunk.
   `stream_options: {include_usage: true}` gives the token counts in the
   last chunk.
-- **Thinking.** Both put it in `delta.reasoning_content`. ta shows it,
-  keeps it apart from the answer, and does not send it back.
+- **Thinking.** Both put it in `delta.reasoning_content` (some servers
+  in `reasoning`, or as parts: `{"type":"text"}` items, or Mistral's
+  `{"type":"thinking"}` parts in `content`; ta takes them all). ta shows
+  it, keeps it apart from the answer, and sends it back as the message's
+  `reasoning_content`: the model's chat template decides whether the
+  model sees it again (Qwen's keep it within a turn's tool calls,
+  NemoChonk's keep all of it, most drop it). `sendThinking: false` leaves
+  it out.
+- **Sampling and reasoning effort** are not sent unless set (section 10),
+  so the server's settings for the model apply. ta does not tell models
+  apart and has no presets: what differs between models is the user's
+  setting for that model, `model.NAME.key`, and nothing else.
+- **A tool call written as text.** A server whose parser or template is
+  behind the model leaves the call in `content`. ta runs nothing then
+  and tells the user so, rather than guess at the call; the markers of
+  the common templates (`<tool_call>`, `[TOOL_CALLS]`, ...) and JSON with
+  a tool's name and arguments are what it looks for.
 - **Tool calls** arrive as `delta.tool_calls`: an id and a name once,
   then the arguments in pieces. Any number per turn.
 - **The transcript is sent back exactly as it was received**: assistant
@@ -184,6 +199,15 @@ do the rest with those.
   and ttra waits ten seconds for that answer before it gives up on it.
 - Paths are absolute in the protocol. A relative path from the model is
   taken from the session's `cwd`.
+- **Few tools, for every model.** Small models choose worse from a long
+  list, so the six stay six and a host adds as few as it can (a tool with
+  an action argument rather than several tools).
+- **Going round in circles.** A call (its name and its arguments, as
+  JSON written again) that gets the same result for the third time in a
+  turn has a note added to that result: doing it again changes nothing,
+  try another way or stop and say what is in the way. It is in the
+  result, not a system message, so the transcript only grows and no
+  template meets a system message in mid-conversation.
 
 ## 5. Sessions
 
@@ -396,6 +420,13 @@ lines.
 | `contextSize` | from `/props` | tokens |
 | `mode` | `ask` | section 6 |
 | `commandTimeout` | `120` | seconds |
+| `temperature`, `topP`, `topK`, `minP` | not sent | sampling |
+| `reasoningEffort` | not sent | `reasoning_effort` |
+| `sendThinking` | `true` | section 2 |
+
+`model.NAME.key` sets one of the last six for the model NAME alone (case
+does not matter; NAME may have dots and slashes). With no `model` set,
+NAME is matched against the server's first model.
 
 A host shows and edits them through its own settings pages; ttrcode gets
 an Agent page.

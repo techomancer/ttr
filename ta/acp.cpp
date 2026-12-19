@@ -185,9 +185,11 @@ Sess::Sess(Server* s, const char* cwd) : srv(s), agent(0)
     agent = new Agent(&srv->provider, &tools, &ctx, this);
     agent->interrupter = srv;
     mode_from(srv->settings.mode.c_str(), &agent->mode);
-    if (srv->context_size < 0)
+    if (srv->context_size < 0) {
         srv->context_size = srv->settings.context_size > 0 ? srv->settings.context_size
                                                            : srv->provider.context_size();
+        configure(&srv->provider, srv->settings);
+    }
     agent->context_size = srv->context_size;
 }
 

@@ -2325,6 +2325,20 @@ goes, one JSON object per line. The settings are "name: value" lines:
 | `mode` | `ask` | `--mode` |
 | `contextSize` | asked from the server | tokens; set it where the server does not say |
 | `commandTimeout` | `120` | seconds a command may run |
+| `temperature`, `topP`, `topK`, `minP` | the server's | sampling; left out, the server's settings for the model apply |
+| `reasoningEffort` | the server's | how hard the model thinks, in the model's own words (`low`, `high`, ...) |
+| `sendThinking` | `true` | the model's thinking goes back with its messages, and the model's chat template decides whether it sees it again; `false` leaves it out |
+
+Any of the last six can be set for one model alone with
+`model.NAME.setting`, for example `model.qwen/qwen4-35b-a3b.topK: 20`;
+the name is the server's (`ttra --models`), in any case. Such a line wins
+over the plain setting, and an empty value takes it back to the server's.
+
+The same tool call made a third time in one turn with the same result is
+answered with a note telling the model to try another way or stop. When
+the model writes a tool call as text and the server does not turn it into
+a call, nothing runs and ttra says so: the server's tool-call parser or
+chat template for that model is missing or out of date.
 
 There is no TLS: the server must be reachable over `http://`.
 

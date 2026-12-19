@@ -70,6 +70,113 @@ Agent::Agent(Provider* provider, Registry* tools, ToolCtx* ctx, AgentHost* host)
 {
 }
 
+Agent::~Agent()
+{
+    forget_repeats();
+}
+
+/* ---- going round in circles ---------------------------------------------- */
+
+struct Seen {
+    Buf call;               /* the name, a NUL, the arguments as JSON */
+    unsigned long result;   /* a hash of the result */
+    int count;
+};
+
+static unsigned long hash(const char* s, size_t n)
+{
+    unsigned long h = 2166136261UL;     /* FNV-1a */
+    size_t i;
+    for (i = 0; i < n; i++) {
+        h ^= (unsigned char)s[i];
+        h = (h * 16777619UL) & 0xffffffffUL;
+    }
+    return h;
+}
+
+void Agent::forget_repeats()
+{
+    int i;
+    for (i = 0; i < seen_.size(); i++)
+        delete (Seen*)seen_.at(i);
+    seen_.truncate(0);
+}
+
+int Agent::repeats(const ToolCall& call, const json::Value* args, const Buf& result)
+{
+    Buf key;
+    unsigned long h = hash(result.c_str(), result.size());
+    Seen* s;
+    int i;
+    key.append(call.name.c_str(), call.name.size());
+    key.push('\0');
+    /* Written again, so spacing and escapes do not make it new. */
+    if (args)
+        args->write(&key);
+    else
+        key.append(call.args.c_str(), call.args.size());
+    for (i = 0; i < seen_.size(); i++) {
+        s = (Seen*)seen_.at(i);
+        if (s->result == h && s->call.size() == key.size() &&
+            memcmp(s->call.c_str(), key.c_str(), key.size()) == 0)
+            return ++s->count;
+    }
+    s = new Seen;
+    s->call = key;
+    s->result = h;
+    s->count = 1;
+    seen_.add(s);
+    return 1;
+}
+
+/* ---- tool calls written as text ------------------------------------------- */
+
+static bool is_call_object(const json::Value* v, const Registry& tools)
+{
+    const json::Value* fn = json::member(v, "function");
+    if (fn && fn->type == json::Value::T_OBJECT)
+        v = fn;
+    return json::is_string(json::member(v, "name")) &&
+           tools.find(json::text(json::member(v, "name"))) &&
+           (json::member(v, "arguments") || json::member(v, "parameters"));
+}
+
+bool looks_like_tool_call(const char* text, size_t n, const Registry& tools)
+{
+    static const char* const markers[] = {
+        "<tool_call>", "[TOOL_CALLS]", "<|tool_call", "<function=", "<|python_tag|>",
+        "<|message_model|>", "<|content_invoke_tool_json|>", 0
+    };
+    Buf t;
+    const char* open;
+    const char* close;
+    json::Value* v;
+    bool call = false;
+    int i;
+    t.append(text, n);
+    for (i = 0; markers[i]; i++)
+        if (strstr(t.c_str(), markers[i]))
+            return true;
+    /* JSON: from the first { or [ to the last } or ], fenced or not. */
+    open = t.c_str() + strcspn(t.c_str(), "{[");
+    close = t.c_str() + t.size();
+    while (close > open && close[-1] != '}' && close[-1] != ']')
+        close--;
+    if (close <= open)
+        return false;
+    v = json::parse(open, (size_t)(close - open), 0);
+    if (!v)
+        return false;
+    if (v->type == json::Value::T_ARRAY) {
+        for (i = 0; i < v->size() && !call; i++)
+            call = is_call_object(v->at(i), tools);
+    } else {
+        call = is_call_object(v, tools);
+    }
+    delete v;
+    return call;
+}
+
 bool Agent::interrupted() { return interrupter && interrupter->fired(); }
 
 void Agent::add(Message* m)
@@ -186,9 +293,19 @@ bool Agent::run_call(const ToolCall& call)
             ok = tool->execute(args, *ctx_, p, &m->content);
         }
     }
-    delete args;
     if (m->content.empty())
         m->content.set("(nothing)");
+    if (!cancel) {
+        /* Small models in particular can go round in circles: the same
+         * failing build, the same edit that does not apply. */
+        int n = repeats(call, args, m->content);
+        if (n >= k_repeats_noted)
+            m->content.appendf("\n\n[This exact call has now given this exact result %d times "
+                               "in this turn. Doing it again will not change anything: try "
+                               "another way, or stop and tell the user what is in the way.]",
+                               n);
+    }
+    delete args;
     host_->tool_finished(call, p, ok, m->content);
     add(m);
     return !cancel && !interrupted();
@@ -210,6 +327,7 @@ StopReason Agent::prompt(const char* text, Buf* err)
             host_->notice(note.c_str());
         }
     }
+    forget_repeats();
     {
         Message* u = new Message(ROLE_USER);
         u->content.append(text);
@@ -260,8 +378,13 @@ StopReason Agent::prompt(const char* text, Buf* err)
         add(m);
         if (reply.finish == FINISH_LENGTH)
             return STOP_MAX_TOKENS;
-        if (m->call_count() == 0)
+        if (m->call_count() == 0) {
+            if (looks_like_tool_call(m->content.c_str(), m->content.size(), *tools_))
+                host_->notice("The model wrote a tool call as text and the server did not make "
+                              "it a call, so nothing was run. The server's tool-call parser or "
+                              "chat template for this model may be missing or out of date.");
             return STOP_END_TURN;
+        }
 
         for (i = 0; i < m->call_count(); i++) {
             if (!run_call(m->call(i))) {

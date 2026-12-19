@@ -196,7 +196,9 @@ int usage()
           "  --models      list the server's models\n"
           "  --context     print the model's context size, in tokens\n"
           "Settings: ~/.config/ttra/settings (endpoint, model, apiKey, mode,\n"
-          "contextSize, commandTimeout); $TTRA_ENDPOINT, $TTRA_MODEL.\n", stderr);
+          "contextSize, commandTimeout, temperature, topP, topK, minP,\n"
+          "reasoningEffort, sendThinking, model.NAME.KEY); $TTRA_ENDPOINT, $TTRA_MODEL.\n",
+          stderr);
     return 2;
 }
 
@@ -381,6 +383,7 @@ int main(int argc, char** argv)
     agent.interrupter = &interrupter;
     agent.context_size = settings.context_size > 0 ? settings.context_size
                                                    : provider.context_size();
+    ta::configure(&provider, settings);
     term.can_ask = isatty(0) && isatty(1);
 
     ta::config_path("sessions", &sessions);

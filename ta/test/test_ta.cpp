@@ -361,7 +361,7 @@ static void test_provider(const char* dir)
     }
 
     /* The next request carries the call and its result as the API has
-     * them, and not the thinking. */
+     * them, and the thinking, for the template to keep or drop. */
     {
         Replay r;
         OpenAIProvider p(&r, "http://box:1234/v1", "", "");
@@ -383,7 +383,31 @@ static void test_provider(const char* dir)
         m->tool_call_id.set("c1");
         p.build_request(t, 0, 0, &out);
         CHECK(strchr(out.c_str(), '\n') == 0);
+        req = json::parse(out.c_str(), out.size(), 0);
+        CHECK(strcmp(json::text(json::member(json::item(json::member(req, "messages"), 1),
+                                             "reasoning_content")), "private") == 0);
+        CHECK(json::member(req, "temperature") == 0 && json::member(req, "top_k") == 0 &&
+              json::member(req, "reasoning_effort") == 0);
+        delete req;
+        {
+            ChatOptions o;
+            o.send_thinking = false;
+            o.has_temperature = true;
+            o.temperature = 0.7;
+            o.has_top_k = true;
+            o.top_k = 20;
+            o.has_min_p = true;
+            o.min_p = 0.005;
+            o.reasoning_effort.set("low");
+            p.set_options(o);
+        }
+        out.clear();
+        p.build_request(t, 0, 0, &out);
         CHECK(strstr(out.c_str(), "private") == 0);
+        CHECK(strstr(out.c_str(), "\"temperature\":0.7,") != 0);
+        CHECK(strstr(out.c_str(), "\"top_k\":20,") != 0);
+        CHECK(strstr(out.c_str(), "\"min_p\":0.005,") != 0);
+        CHECK(strstr(out.c_str(), "\"top_p\"") == 0);
         req = json::parse(out.c_str(), out.size(), 0);
         CHECK(req != 0);
         CHECK(json::member(req, "model") == 0);
@@ -398,6 +422,29 @@ static void test_provider(const char* dir)
         CHECK(strcmp(json::text(json::member(json::item(msgs, 2), "tool_call_id")), "c1") == 0);
         CHECK(strcmp(json::text(json::member(json::item(msgs, 2), "content")), "line 1\nline 2\n") == 0);
         delete req;
+    }
+
+    /* Thinking and text in parts, as some servers send them: arrays,
+     * {"type":"text"} parts, Mistral's "thinking" parts in content. */
+    {
+        Collect c;
+        Reply reply;
+        ChatStream s(&c, &reply);
+        const char* a = "{\"choices\":[{\"delta\":{\"reasoning_content\":"
+                        "[{\"type\":\"text\",\"text\":\"Hm\"},\", so\"]}}]}";
+        const char* b = "{\"choices\":[{\"delta\":{\"content\":[{\"type\":\"thinking\","
+                        "\"thinking\":[{\"type\":\"text\",\"text\":\" yes.\"}]},"
+                        "{\"type\":\"text\",\"text\":\"Done\"}]}}]}";
+        const char* d = "{\"choices\":[{\"delta\":{\"reasoning_content\":null,"
+                        "\"reasoning\":\"!\",\"content\":\".\"},\"finish_reason\":\"stop\"}]}";
+        CHECK(s.event(a, strlen(a)));
+        CHECK(s.event(b, strlen(b)));
+        CHECK(s.event(d, strlen(d)));
+        s.end();
+        CHECK(c.thought.equals("Hm, so yes.!"));
+        CHECK(c.said.equals("Done."));
+        CHECK(reply.message.thinking.equals("Hm, so yes.!"));
+        CHECK(reply.message.content.equals("Done."));
     }
 
     /* Plain text; two calls at once; "stop" after a call; no usage. */
@@ -867,6 +914,25 @@ static void test_settings()
     CHECK(s.endpoint.equals("http://box:1234/v1"));
     CHECK(s.model.equals("qwen") && s.api_key.equals("k:e:y") && s.mode.equals("auto"));
     CHECK(s.context_size == 65536 && s.command_timeout == 30);
+
+    /* Sampling for every model, and for one by name (which may have
+     * dots); an empty value takes a setting back to the server's. */
+    {
+        Settings m;
+        ChatOptions o;
+        CHECK(!m.has_model_options());
+        m.parse("temperature: 0.8\ntopP: 0.95\nreasoningEffort: high\n"
+                "model.Qwen/qwen4-35b.topK: 20\nmodel.Qwen/qwen4-35b.temperature:\n"
+                "model.gemma-4.1-e4b.sendThinking: no\n");
+        CHECK(m.has_model_options());
+        m.options_for("other", &o);
+        CHECK(o.has_temperature && o.temperature == 0.8 && o.has_top_p && o.top_p == 0.95);
+        CHECK(!o.has_top_k && o.reasoning_effort.equals("high") && o.send_thinking);
+        m.options_for("qwen/QWEN4-35B", &o);
+        CHECK(!o.has_temperature && o.has_top_k && o.top_k == 20 && o.has_top_p);
+        m.options_for("gemma-4.1-e4b", &o);
+        CHECK(!o.send_thinking && o.has_temperature);
+    }
 }
 
 /* ---- the agent ----------------------------------------------------------- */
@@ -1224,6 +1290,66 @@ static void test_agent()
             b.start();
             CHECK(!b.compact(&err));
         }
+    }
+
+    /* Round in circles: the third time a call gets the same result, the
+     * result says so, and again after; a different result, or a new
+     * turn, starts the count again. */
+    {
+        static const Script::Step steps[] = {
+            STEP_CALL("read", "{\"path\":\"g.txt\"}"),
+            STEP_CALL("read", "{ \"path\" : \"g.txt\" }"),
+            STEP_CALL("read", "{\"path\":\"g.txt\"}"),
+            STEP_CALL("read", "{\"path\":\"g.txt\"}"),
+            STEP_CALL("read", "{\"path\":\"nothing.txt\"}"),
+            STEP_TEXT("stuck"),
+            STEP_CALL("read", "{\"path\":\"g.txt\"}"),
+            STEP_TEXT("fine")
+        };
+        Script p(steps, 8);
+        Host h;
+        Agent a(&p, &r, &c, &h);
+        Transcript& t = a.transcript();
+        CHECK(a.prompt("look", &err) == STOP_END_TURN);
+        CHECK(strstr(t.at(3).content.c_str(), "times in this turn") == 0);
+        CHECK(strstr(t.at(5).content.c_str(), "times in this turn") == 0);
+        CHECK(strstr(t.at(7).content.c_str(), "result 3 times in this turn") != 0);
+        CHECK(strstr(t.at(9).content.c_str(), "result 4 times in this turn") != 0);
+        CHECK(strstr(t.at(11).content.c_str(), "times in this turn") == 0);
+        CHECK(a.prompt("again", &err) == STOP_END_TURN);
+        CHECK(strstr(t.at(t.size() - 2).content.c_str(), "times in this turn") == 0);
+    }
+
+    /* A tool call the server left in the text is not run, and the host
+     * is told why. */
+    {
+        static const Script::Step steps[] = {
+            STEP_TEXT("<tool_call>{\"name\":\"read\",\"arguments\":{\"path\":\"g.txt\"}}"
+                      "</tool_call>"),
+            STEP_TEXT("```json\n{\"name\": \"list\", \"arguments\": {}}\n```"),
+            STEP_TEXT("I would use {\"name\": \"frobnicate\", \"arguments\": {}} if I could."),
+            STEP_TEXT("Fine.")
+        };
+        Script p(steps, 4);
+        Host h;
+        Agent a(&p, &r, &c, &h);
+        CHECK(a.prompt("one", &err) == STOP_END_TURN);
+        CHECK(strstr(h.notices.c_str(), "tool-call parser") != 0);
+        CHECK(h.log.empty());
+        h.notices.clear();
+        CHECK(a.prompt("two", &err) == STOP_END_TURN);
+        CHECK(strstr(h.notices.c_str(), "tool-call parser") != 0);
+        h.notices.clear();
+        CHECK(a.prompt("three", &err) == STOP_END_TURN);
+        CHECK(a.prompt("four", &err) == STOP_END_TURN);
+        CHECK(h.notices.empty());
+        {
+            const char* j = "[{\"type\":\"function\",\"function\":{\"name\":\"run\","
+                            "\"arguments\":\"{}\"}}]";
+            CHECK(looks_like_tool_call(j, strlen(j), r));
+            CHECK(!looks_like_tool_call("{\"a\": 1}", 8, r));
+        }
+        CHECK(looks_like_tool_call("[TOOL_CALLS]read[ARGS]{}", 24, r));
     }
 }
 

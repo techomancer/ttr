@@ -2,6 +2,7 @@
 
 #include "json.h"
 
+#include <stdio.h>
 #include <string.h>
 
 namespace ta {
@@ -25,6 +26,48 @@ static void error_text(const json::Value* e, Buf* out)
     else if (e) {
         out->clear();
         e->write(out);
+    }
+}
+
+/* The text in a piece of the stream, whatever its shape: a string; an
+ * array of strings or of parts; a part, {"type":"text","text":...}, or
+ * Mistral's {"type":"thinking","thinking":[...]}. */
+static void text_of(const json::Value* v, Buf* out)
+{
+    int i;
+    if (!v)
+        return;
+    if (json::is_string(v)) {
+        out->append(v->string.c_str(), v->string.size());
+    } else if (v->type == json::Value::T_ARRAY) {
+        for (i = 0; i < v->size(); i++)
+            text_of(v->at(i), out);
+    } else if (v->type == json::Value::T_OBJECT) {
+        if (json::member(v, "text"))
+            text_of(json::member(v, "text"), out);
+        else if (json::member(v, "thinking"))
+            text_of(json::member(v, "thinking"), out);
+        else
+            text_of(json::member(v, "content"), out);
+    }
+}
+
+/* delta.content: a string, or parts, of which "thinking" ones are
+ * thinking. */
+static void content_of(const json::Value* v, Buf* said, Buf* think)
+{
+    int i;
+    if (!v || v->type != json::Value::T_ARRAY) {
+        text_of(v, said);
+        return;
+    }
+    for (i = 0; i < v->size(); i++) {
+        const json::Value* part = v->at(i);
+        const char* type = json::text(json::member(part, "type"));
+        if (strcmp(type, "thinking") == 0 || strcmp(type, "reasoning") == 0)
+            text_of(part, think);
+        else
+            text_of(part, said);
     }
 }
 
@@ -68,19 +111,23 @@ bool ChatStream::event(const char* data, size_t n)
     choice = json::item(json::member(v, "choices"), 0);
     delta = json::member(choice, "delta");
 
-    s = json::member(delta, "reasoning_content");
-    if (!json::is_string(s))
-        s = json::member(delta, "reasoning");
-    if (json::is_string(s) && s->string.size()) {
-        reply_->message.thinking.append(s->string.c_str(), s->string.size());
-        if (sink_)
-            sink_->thinking(s->string.c_str(), s->string.size());
-    }
-    s = json::member(delta, "content");
-    if (json::is_string(s) && s->string.size()) {
-        reply_->message.content.append(s->string.c_str(), s->string.size());
-        if (sink_)
-            sink_->text(s->string.c_str(), s->string.size());
+    {
+        Buf think, said;
+        s = json::member(delta, "reasoning_content");
+        if (!s || s->type == json::Value::T_NULL)
+            s = json::member(delta, "reasoning");
+        text_of(s, &think);
+        content_of(json::member(delta, "content"), &said, &think);
+        if (think.size()) {
+            reply_->message.thinking.append(think.c_str(), think.size());
+            if (sink_)
+                sink_->thinking(think.c_str(), think.size());
+        }
+        if (said.size()) {
+            reply_->message.content.append(said.c_str(), said.size());
+            if (sink_)
+                sink_->text(said.c_str(), said.size());
+        }
     }
 
     /* Tool calls come in pieces: the id and the name once, the arguments
@@ -162,6 +209,18 @@ OpenAIProvider::OpenAIProvider(Transport* t, const char* endpoint, const char* m
         auth_.appendf("Authorization: Bearer %s\r\n", api_key);
 }
 
+/* "name":number, with a point whatever the locale's decimal mark. */
+static void number(Buf* out, const char* name, double d)
+{
+    char tmp[64];
+    char* c;
+    sprintf(tmp, "%.6g", d);
+    for (c = tmp; *c; c++)
+        if (*c == ',')
+            *c = '.';
+    out->appendf("\"%s\":%s,", name, tmp);
+}
+
 static const char* role_name(Role r)
 {
     switch (r) {
@@ -181,6 +240,19 @@ void OpenAIProvider::build_request(const Transcript& t, const ToolDef* tools, in
         out->append("\"model\":");
         json::quote(out, model_.c_str());
         out->append(",");
+    }
+    if (opt_.has_temperature)
+        number(out, "temperature", opt_.temperature);
+    if (opt_.has_top_p)
+        number(out, "top_p", opt_.top_p);
+    if (opt_.has_top_k)
+        out->appendf("\"top_k\":%ld,", opt_.top_k);
+    if (opt_.has_min_p)
+        number(out, "min_p", opt_.min_p);
+    if (!opt_.reasoning_effort.empty()) {
+        out->append("\"reasoning_effort\":");
+        json::quote(out, opt_.reasoning_effort.c_str());
+        out->push(',');
     }
     out->append("\"stream\":true,\"stream_options\":{\"include_usage\":true},\"messages\":[");
     for (i = 0; i < t.size(); i++) {
@@ -209,6 +281,11 @@ void OpenAIProvider::build_request(const Transcript& t, const ToolDef* tools, in
             json::quote(out, joined.c_str(), joined.size());
         } else {
             json::quote(out, m.content.c_str(), m.content.size());
+        }
+        if (m.role == ROLE_ASSISTANT && opt_.send_thinking && !m.thinking.empty()) {
+            /* The template decides whether the model sees it again. */
+            out->append(",\"reasoning_content\":");
+            json::quote(out, m.thinking.c_str(), m.thinking.size());
         }
         if (m.role == ROLE_ASSISTANT && m.call_count() > 0) {
             out->append(",\"tool_calls\":[");

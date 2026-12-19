@@ -26,7 +26,7 @@ public:
 
     Role role;
     Buf content;
-    Buf thinking;       /* the model's; shown, never sent back */
+    Buf thinking;       /* the model's; shown, and sent back (ChatOptions) */
     Buf tool_call_id;   /* ROLE_TOOL: the call this is the result of */
 
     /* ROLE_ASSISTANT: the calls it made. */

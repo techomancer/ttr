@@ -19,6 +19,21 @@ struct ToolDef {
     const char* parameters;     /* a JSON schema, an object */
 };
 
+/* What a request asks of the model besides the transcript: sampling and
+ * thinking. Unset numbers are not sent, so the server's own settings for
+ * the model apply. See ta/DESIGN.md section 2. */
+struct ChatOptions {
+    bool has_temperature, has_top_p, has_top_k, has_min_p;
+    double temperature, top_p, min_p;
+    long top_k;
+    Buf reasoning_effort;   /* "": not sent */
+    bool send_thinking;     /* the model's thinking goes back with its messages */
+
+    ChatOptions()
+        : has_temperature(false), has_top_p(false), has_top_k(false), has_min_p(false),
+          temperature(0), top_p(0), min_p(0), top_k(0), send_thinking(true) {}
+};
+
 /* The answer as it arrives. */
 class Sink {
 public:
@@ -92,6 +107,9 @@ public:
     virtual bool models(Buf* out, Buf* err);
     virtual long context_size();
 
+    void set_options(const ChatOptions& o) { opt_ = o; }
+    const ChatOptions& options() const { return opt_; }
+
     /* The request body chat() sends. */
     void build_request(const Transcript& t, const ToolDef* tools, int ntools, Buf* out) const;
 
@@ -100,6 +118,7 @@ private:
 
     Transport* t_;
     Buf endpoint_, model_, auth_;
+    ChatOptions opt_;
 };
 
 } /* namespace ta */
