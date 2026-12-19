@@ -1345,7 +1345,7 @@ void App::cmd_config()
     tu::CheckBox* c9 = new tu::CheckBox("Ask before &quitting", config_.confirm_exit);
     tu::CheckBox* c3 = new tu::CheckBox("&Return to the panels after a command", config_.auto_return);
     tu::CheckBox* c4 = new tu::CheckBox("Show &hidden files", config_.show_hidden);
-    tu::CheckBox* c5 = new tu::CheckBox("Re&member the panels' directories", config_.remember_dirs);
+    tu::CheckBox* c5 = new tu::CheckBox("Re&member the other panel's directory", config_.remember_dirs);
     tu::CheckBox* c6 = new tu::CheckBox("Copies keep modes and &times", config_.preserve_attrs);
     tu::CheckBox* c7 = new tu::CheckBox("F3: ttrc's own &viewer ($PAGER if off)", config_.internal_viewer);
     tu::CheckBox* c8 = new tu::CheckBox("F4: tt&re, ttr's editor ($EDITOR if off)", config_.internal_editor);
@@ -1452,6 +1452,7 @@ void App::save_setup()
 {
     config_.left_dir = panels_[0]->path().c_str();
     config_.right_dir = panels_[1]->path().c_str();
+    config_.right_active = active_ == 1;
     config_.left_mode = panels_[0]->list_mode();
     config_.right_mode = panels_[1]->list_mode();
     config_.left_sort = panels_[0]->sort() | (panels_[0]->reversed() ? 16 : 0);

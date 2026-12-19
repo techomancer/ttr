@@ -717,9 +717,15 @@ console, winterm and xwsh on IRIX, a vt100 on a serial line. It does not
 need ttr or X. Its design is in [ttrc/DESIGN.md](ttrc/DESIGN.md).
 
 ```sh
-ttrc                        # both panels where they were last time
+ttrc                        # this directory, the other panel where it was
+ttrc ~/src                  # ~/src, the other panel where it was
 ttrc ~/src /usr/share       # left and right panel
 ```
+
+As in Midnight Commander, the panel that had the cursor when you quit has
+it again and opens in the current directory (or the one you give); the
+other panel opens where it was. Options > Configuration > Remember the
+other panel's directory turns that off: both panels then open here.
 
 To get `tc`, which starts ttrc and leaves your shell in the directory you
 were in when you quit it, add this to your shell's startup file:

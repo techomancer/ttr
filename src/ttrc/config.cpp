@@ -58,7 +58,7 @@ Config::Config()
       show_hidden(true),
       remember_dirs(true), preserve_attrs(true), internal_viewer(true), internal_editor(true),
       alt_a_dir(true), menu_bar(true), key_bar(true),
-      left_mode(0), right_mode(0), left_sort(0),
+      right_active(false), left_mode(0), right_mode(0), left_sort(0),
       right_sort(0)
 {
 }
@@ -85,6 +85,7 @@ void Config::load()
     key_bar = flag(f, "keyBar", true);
     left_dir = text(f, "leftDirectory", "");
     right_dir = text(f, "rightDirectory", "");
+    right_active = strcmp(text(f, "activePanel", "left").c_str(), "right") == 0;
     left_mode = number(f, "leftListing", 0);
     right_mode = number(f, "rightListing", 0);
     left_sort = number(f, "leftSort", 0);
@@ -115,9 +116,11 @@ bool Config::save() const
     if (remember_dirs) {
         f.set("leftDirectory", left_dir.c_str());
         f.set("rightDirectory", right_dir.c_str());
+        f.set("activePanel", right_active ? "right" : "left");
     } else {
         f.remove("leftDirectory");
         f.remove("rightDirectory");
+        f.remove("activePanel");
     }
     char b[16];
     sprintf(b, "%d", left_mode);

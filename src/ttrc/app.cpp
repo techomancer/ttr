@@ -64,7 +64,7 @@ ttr::Str ttre_path()
     return ttr::Str("ttre");
 }
 
-App::App(tu::Term& term, const tf::Path& left, const tf::Path& right, bool dirs_given)
+App::App(tu::Term& term, const tf::Path& left, const tf::Path& right, int ndirs)
     : term_(term), screen_(term), active_(0), quit_(false), quick_(false), panel_y_(1),
       panel_h_(0), shrink_(0), last_click_(0), last_click_entry_(-1), ctrl_x_(false), view_(0),
       mode_(MODE_PANELS), pending_(PEND_NONE), syncing_(false), sync_started_(0),
@@ -75,12 +75,19 @@ App::App(tu::Term& term, const tf::Path& left, const tf::Path& right, bool dirs_
     input_.init(term.info(), term.utf8());
     apply_look();
     tf::Path l = left, r = right;
-    /* Where the panels were last time, unless directories were given. */
-    if (!dirs_given && config_.remember_dirs) {
-        if (!config_.left_dir.empty())
-            l = tf::Path(config_.left_dir.c_str());
-        if (!config_.right_dir.empty())
-            r = tf::Path(config_.right_dir.c_str());
+    /* As mc: the panel that had the cursor last time has it again and
+       opens here (or in the one directory given), the other one where
+       it was.  Two directories given: left and right, as given. */
+    if (ndirs < 2 && config_.remember_dirs) {
+        const ttr::Str& other = config_.right_active ? config_.left_dir : config_.right_dir;
+        active_ = config_.right_active ? 1 : 0;
+        if (active_ == 1) {
+            r = left;
+            if (!other.empty())
+                l = tf::Path(other.c_str());
+        } else if (!other.empty()) {
+            r = tf::Path(other.c_str());
+        }
     }
     panels_[0] = new Panel(tf::vfs(), l);
     panels_[1] = new Panel(tf::vfs(), r);

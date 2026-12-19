@@ -17,7 +17,7 @@ struct Config {
     bool confirm_exit;          /* F10 asks before quitting */
     bool auto_return;           /* back to the panels after a command */
     bool show_hidden;
-    bool remember_dirs;         /* start where the panels were */
+    bool remember_dirs;         /* the other panel starts where it was (mc) */
     bool preserve_attrs;        /* copies keep modes and times */
     bool internal_viewer;       /* F3: ttrc's viewer, or $PAGER */
     bool internal_editor;       /* F4: ttrc's editor, or $EDITOR */
@@ -29,6 +29,7 @@ struct Config {
     bool key_bar;               /* the function key bar shown */
     /* Saved state */
     ttr::Str left_dir, right_dir;
+    bool right_active;          /* the right panel had the cursor */
     int left_mode, right_mode;  /* ListMode */
     int left_sort, right_sort;  /* SortMode */
 

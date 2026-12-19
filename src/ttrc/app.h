@@ -29,7 +29,7 @@ ttr::Str ttre_path();
 
 class App {
 public:
-    App(tu::Term& term, const tf::Path& left, const tf::Path& right, bool dirs_given);
+    App(tu::Term& term, const tf::Path& left, const tf::Path& right, int ndirs);
     ~App();
     int run();
     const tf::Path& active_path() const { return panels_[active_]->path(); }
