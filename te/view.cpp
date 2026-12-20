@@ -65,7 +65,8 @@ bool is_word(uint32_t cp)
 View::View(Document& doc)
     : tab_width(8), indent_width(0), insert_spaces(false), auto_indent(true),
       show_whitespace(false), doc_(doc), want_col_(0), top_(0),
-      left_(0), cols_(80), rows_(24), found_(false), block_(false), block_version_(0),
+      left_(0), cols_(80), rows_(24), found_(false), found_version_(0), block_(false),
+      block_version_(0),
       syntax_(0), syn_buf_(0), syn_cap_(0)
 {
 }
@@ -610,6 +611,9 @@ bool View::find(const char* text, bool forward, bool match_case, bool* wrapped, 
     found_a_ = ha;
     found_b_ = hb;
     found_ = true;
+    /* Shown only while the text is as it was: an edit anywhere (Delete,
+     * Backspace, a paste, another view) would leave it on other text. */
+    found_version_ = doc_.version();
     want_col_ = column_of(cur_);
     doc_.break_merge();
     return true;
@@ -753,7 +757,8 @@ bool View::line_cells(long line, Cell* out) const
         uint8_t kind = CELL_TEXT;
         if (sel && a <= here && here < b)
             kind = CELL_SELECTED;
-        else if (found_ && found_a_ <= here && here < found_b_)
+        else if (found_ && found_version_ == doc_.version() && found_a_ <= here &&
+                 here < found_b_)
             kind = CELL_FOUND;
         else if (blk && block_a_ <= here && here < block_b_)
             kind = CELL_BLOCK;

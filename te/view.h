@@ -156,6 +156,7 @@ private:
     int cols_, rows_;
     Pos found_a_, found_b_; /* the last search hit */
     bool found_;
+    unsigned long found_version_;   /* the document's version at the hit */
     Pos block_a_, block_b_;
     bool block_;
     unsigned long block_version_;   /* the document's version when marked */

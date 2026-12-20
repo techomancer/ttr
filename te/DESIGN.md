@@ -67,6 +67,9 @@ A view is one window onto a document. A document can have several views
   outdent the block's lines, and it stays marked. F5 and F6 copy or move the block to
   the cursor, and the copy becomes the new block. Any other edit drops
   the block.
+- The last search hit is shown (`CELL_FOUND`) while the cursor moves
+  away from it, until the document changes: any edit, from any view,
+  drops it, so it never sits on text that slid under it.
 - Layout: `row(y, cells)` gives one screen row as cells. Each cell has a
   code point, a width (1, 2, or 0 for the right half of a wide
   character) and a kind (text, selected, control character, search hit,

@@ -623,6 +623,36 @@ static void test_view_find()
     CHECK_POS(v.anchor(), 1, 0);
     CHECK(v.replace_all("cat", "ox", true) == 3);
     CHECK_TEXT(d, "ox dog ox\nox");
+
+    /* The hit stays shown while the cursor moves away from it, and goes
+     * with any edit: Delete in front of it must not leave it on other
+     * text as the text slides under it. */
+    {
+        te::Document d2;
+        load(d2, "one cat here");
+        te::View w(d2);
+        te::Cell cells[64];
+        w.set_size(40, 5);
+        CHECK(w.find("cat", true, true, &wrapped));
+        w.set_cursor(te::Pos(0, 0), false);
+        CHECK(w.row(0, cells));
+        CHECK(cells[4].kind == te::CELL_FOUND && cells[3].kind == te::CELL_TEXT);
+        w.del();
+        CHECK_TEXT(d2, "ne cat here");
+        CHECK(w.row(0, cells));
+        CHECK(cells[3].kind == te::CELL_TEXT && cells[4].kind == te::CELL_TEXT);
+        /* Backspace and paste too. */
+        CHECK(w.find("here", true, true, &wrapped));
+        w.set_cursor(te::Pos(0, 2), false);
+        w.backspace();
+        CHECK(w.row(0, cells));
+        CHECK(cells[7].kind == te::CELL_TEXT);
+        CHECK(w.find("here", true, true, &wrapped));
+        w.set_cursor(te::Pos(0, 0), false);
+        w.paste("x", 1);
+        CHECK(w.row(0, cells));
+        CHECK(cells[7].kind == te::CELL_TEXT && cells[8].kind == te::CELL_TEXT);
+    }
 }
 
 /* Classes of a line lexed from a state, as a string: '.' none, 'c'
