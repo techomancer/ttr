@@ -2281,7 +2281,9 @@ build/ttra -c                                               # go on with the las
 The model has six tools: `read`, `list`, `search` (regular expressions
 over the files), `edit` (replace one piece of a file), `write` (a whole
 file) and `run` (a command line with `/bin/sh`, without a terminal, stopped
-after two minutes unless the model asks for longer).
+after two minutes unless the model asks for longer). A file read or a command's output
+that would take more than an eighth of the model's context is cut, the
+start and end of the output kept, and `read` says where to read on.
 
 What it may do without asking depends on the mode:
 
@@ -2297,6 +2299,8 @@ mode, reading too. A question is answered with `y` (this once), `a`
 starts with the same word and has no `;`, `|`, `$` and the like in it) or
 `n`. When there is nobody to ask (a single turn with its input
 redirected), what would ask is refused.
+In `read` mode the model is not offered the tools that change files or
+run commands at all.
 
 On a terminal the conversation is in colour: tool calls coloured by
 kind, an edit's diff in red and green, failures in red, code in the
@@ -2307,7 +2311,9 @@ In a conversation, Ctrl+C stops the turn, a command that is running
 included; Ctrl+D or `/quit` leaves. A line that ends in `\` goes on on
 the next. `/new` starts over, `/mode` changes the mode, `/compact`
 replaces the conversation by the model's summary of it (ttra does that by
-itself when three quarters of the model's context are in use), `/status`
+itself when three quarters of the model's context are in use; a model
+that will not stop working to write it is asked again, with the
+conversation as text and no tools), `/status`
 shows the model, the conversation's file and the context in use.
 
 If the directory has an `AGENTS.md`, the model gets it as the project's

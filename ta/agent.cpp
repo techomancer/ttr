@@ -66,13 +66,38 @@ private:
 Agent::Agent(Provider* provider, Registry* tools, ToolCtx* ctx, AgentHost* host)
     : mode(MODE_ASK), max_requests(50), context_size(0), interrupter(0),
       provider_(provider), tools_(tools), ctx_(ctx), host_(host), session_(0), used_(-1),
-      always_edits_(false)
+      always_edits_(false), offer_(0), summary_apart_(false)
 {
 }
 
 Agent::~Agent()
 {
     forget_repeats();
+    delete[] offer_;
+}
+
+int Agent::offered(const ToolDef** defs)
+{
+    int i, n = 0;
+    if (mode != MODE_READ) {
+        *defs = tools_->defs();
+        return tools_->size();
+    }
+    /* A model offered tools it may not use tries them anyway, one
+     * refusal at a time. */
+    delete[] offer_;
+    offer_ = new ToolDef[tools_->size() + 1];
+    for (i = 0; i < tools_->size(); i++) {
+        Tool* t = tools_->at(i);
+        if (t->kind() == KIND_READ || t->kind() == KIND_SEARCH) {
+            offer_[n].name = t->name();
+            offer_[n].description = t->description();
+            offer_[n].parameters = t->parameters();
+            n++;
+        }
+    }
+    *defs = offer_;
+    return n;
 }
 
 /* ---- going round in circles ---------------------------------------------- */
@@ -228,7 +253,8 @@ bool Agent::allowed(const ToolCall& call, Tool* tool, const Prepared& p, Buf* re
     if (kind == KIND_READ || kind == KIND_SEARCH) {
         ask = p.outside;
     } else if (mode == MODE_READ) {
-        refusal->set("Refused: this session is read-only; no edits and no commands.");
+        refusal->set("Refused: this session is read-only; no edits and no commands. "
+                     "Use read, list and search.");
         return false;
     } else if (kind == KIND_EDIT) {
         ask = p.outside || !(mode == MODE_AUTO || always_edits_);
@@ -328,6 +354,12 @@ StopReason Agent::prompt(const char* text, Buf* err)
         }
     }
     forget_repeats();
+    /* One result may take an eighth of the context (three bytes to a
+     * token, about), so a whole file read cannot fill a small one. */
+    if (context_size > 0) {
+        long b = context_size * 3 / 8;
+        ctx_->result_bytes = (size_t)(b < 8192 ? 8192 : b);
+    }
     {
         Message* u = new Message(ROLE_USER);
         u->content.append(text);
@@ -343,7 +375,11 @@ StopReason Agent::prompt(const char* text, Buf* err)
         if (interrupted())
             return STOP_CANCELLED;
 
-        provider_->chat(t_, tools_->defs(), tools_->size(), &sink, &reply);
+        {
+            const ToolDef* defs;
+            int ndefs = offered(&defs);
+            provider_->chat(t_, defs, ndefs, &sink, &reply);
+        }
         if (reply.finish == FINISH_INTERRUPTED)
             return STOP_CANCELLED;
         if (reply.finish == FINISH_ERROR) {
@@ -412,6 +448,67 @@ StopReason Agent::prompt(const char* text, Buf* err)
     }
 }
 
+/* s onto out, its middle left out past max bytes. */
+static void clipped(Buf* out, const char* s, size_t n, size_t max)
+{
+    if (n <= max) {
+        out->append(s, n);
+        return;
+    }
+    out->append(s, max * 2 / 3);
+    out->appendf("\n[... %lu bytes left out ...]\n", (unsigned long)(n - max));
+    out->append(s + n - max / 3, max / 3);
+}
+
+bool Agent::summary_apart(Reply* reply)
+{
+    static const char sys[] =
+        "You write the summary of a coding agent's conversation with a user, which is too "
+        "long to keep. The agent will go on from your summary alone, so it must hold "
+        "everything needed to go on. You do not do the work yourself and have no tools: "
+        "answer with the summary only, as plain text.";
+    static const char ask[] =
+        "Above is the conversation. Write its summary. Put in it: what the user asked for, "
+        "in their words where it matters; what has been done, with the names of the files "
+        "read and changed; what was found out that is needed to go on; what remains to do, "
+        "and what was being done right now.";
+    Transcript s;
+    Buf text;
+    int i, k;
+    s.add(ROLE_SYSTEM, sys);
+    text.append("The conversation:\n");
+    for (i = 0; i < t_.size(); i++) {
+        const Message& m = t_.at(i);
+        switch (m.role) {
+        case ROLE_SYSTEM:
+            continue;
+        case ROLE_USER:
+            text.append("\n## User\n");
+            clipped(&text, m.content.c_str(), m.content.size(), 8000);
+            break;
+        case ROLE_ASSISTANT:
+            text.append("\n## Agent\n");
+            clipped(&text, m.content.c_str(), m.content.size(), 4000);
+            for (k = 0; k < m.call_count(); k++) {
+                const ToolCall& c = m.call(k);
+                text.appendf("\n[calls %s ", c.name.c_str());
+                clipped(&text, c.args.c_str(), c.args.size(), 600);
+                text.push(']');
+            }
+            break;
+        case ROLE_TOOL:
+            text.append("\n## Tool result\n");
+            clipped(&text, m.content.c_str(), m.content.size(), 1500);
+            break;
+        }
+        text.push('\n');
+    }
+    text.append("\n---\n\n");
+    text.append(ask);
+    s.add(ROLE_USER, text.c_str());
+    return provider_->chat(s, 0, 0, 0, reply);
+}
+
 bool Agent::compact(Buf* err)
 {
     static const char ask[] =
@@ -429,20 +526,44 @@ bool Agent::compact(Buf* err)
         return false;
     }
     host_->notice("Compacting the conversation...");
-    /* The same request as any other, tools included, so the server's
-     * computed prefix is used; only the question is new. */
-    t_.add(ROLE_USER, ask);
-    ok = provider_->chat(t_, tools_->defs(), tools_->size(), 0, &reply);
-    t_.truncate(t_.size() - 1);
-    if (!ok) {
-        *err = reply.error;
-        if (reply.finish == FINISH_INTERRUPTED)
-            err->set("interrupted");
-        return false;
+    if (!summary_apart_) {
+        /* The same request as any other, tools included, so the
+         * server's computed prefix is used; only the question is new. */
+        t_.add(ROLE_USER, ask);
+        {
+            const ToolDef* defs;
+            int ndefs = offered(&defs);
+            ok = provider_->chat(t_, defs, ndefs, 0, &reply);
+        }
+        t_.truncate(t_.size() - 1);
+        if (!ok) {
+            *err = reply.error;
+            if (reply.finish == FINISH_INTERRUPTED)
+                err->set("interrupted");
+            return false;
+        }
+        /* Some models go on with the work instead, tools offered or
+         * not (Inkling). */
+        if (reply.message.content.empty() || reply.message.call_count() > 0 ||
+            looks_like_tool_call(reply.message.content.c_str(), reply.message.content.size(),
+                                 *tools_))
+            summary_apart_ = true;
     }
-    if (reply.message.content.empty()) {
-        err->set("the model gave no summary");
-        return false;
+    if (summary_apart_) {
+        Reply apart;
+        if (!summary_apart(&apart)) {
+            *err = apart.error;
+            if (apart.finish == FINISH_INTERRUPTED)
+                err->set("interrupted");
+            return false;
+        }
+        reply.message.content = apart.message.content;
+        if (reply.message.content.empty() ||
+            looks_like_tool_call(reply.message.content.c_str(), reply.message.content.size(),
+                                 *tools_)) {
+            err->set("the model gave no summary");
+            return false;
+        }
     }
     if (t_.at(0).role == ROLE_SYSTEM) {
         keep = new Message(ROLE_SYSTEM);

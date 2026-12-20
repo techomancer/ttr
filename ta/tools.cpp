@@ -449,6 +449,8 @@ public:
         long limit = arg_int(args, "limit", k_read_lines);
         long line = 1, last = 0;
         size_t i = 0, n;
+        size_t cap = c.result_bytes && c.result_bytes < k_read_bytes ? c.result_bytes
+                                                                     : k_read_bytes;
         bool more = false;
         if (!c.env->read_file(p.path.c_str(), &text, &err)) {
             result->appendf("Cannot read %s: %s", p.path.c_str(), err.c_str());
@@ -468,7 +470,7 @@ public:
             const char* nl = (const char*)memchr(s, '\n', n - i);
             size_t len = nl ? (size_t)(nl - s) : n - i;
             if (line >= first) {
-                if (line - first >= limit || result->size() > k_read_bytes) {
+                if (line - first >= limit || result->size() > cap) {
                     more = true;
                     break;
                 }
@@ -974,7 +976,16 @@ public:
             result->appendf("Ended by signal %d.\n", r.code);
         if (r.output.size()) {
             /* Output is bytes; what goes to the model must be text. */
-            result->append(r.output.c_str(), strlen(r.output.c_str()));
+            size_t n = strlen(r.output.c_str());
+            if (c.result_bytes && n > c.result_bytes) {
+                /* The start and the end; errors are at the end. */
+                size_t keep = c.result_bytes / 2;
+                result->append(r.output.c_str(), keep);
+                result->appendf("\n[... %lu bytes left out ...]\n", (unsigned long)(n - 2 * keep));
+                result->append(r.output.c_str() + n - keep, keep);
+            } else {
+                result->append(r.output.c_str(), n);
+            }
         } else {
             result->append("(no output)");
         }

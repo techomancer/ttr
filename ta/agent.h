@@ -98,6 +98,12 @@ private:
      * result, this one counted. */
     int repeats(const ToolCall& call, const json::Value* args, const Buf& result);
     void forget_repeats();
+    /* The tools the model is offered in this mode: in MODE_READ only
+     * those that look. *defs stays valid until the next call. */
+    int offered(const ToolDef** defs);
+    /* The summary as a request of its own: the conversation as text, no
+     * tools. */
+    bool summary_apart(Reply* reply);
 
     Provider* provider_;
     Registry* tools_;
@@ -109,6 +115,10 @@ private:
     bool always_edits_;
     Buf always_commands_;   /* first words, each between newlines */
     PtrArray seen_;         /* this turn's calls and results (Seen) */
+    ToolDef* offer_;        /* offered()'s */
+    /* The model would not write the summary in the conversation (it
+     * called tools instead): ask for it apart from now on. */
+    bool summary_apart_;
 
     Agent(const Agent&);
     Agent& operator=(const Agent&);

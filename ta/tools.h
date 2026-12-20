@@ -57,8 +57,11 @@ struct ToolCtx {
     ToolEnv* env;
     Buf cwd;                /* the session's directory, absolute */
     int command_timeout;    /* seconds */
+    /* The most one result of read or run may be, in bytes, so one
+     * result cannot fill a small context; 0: the tools' own limits. */
+    size_t result_bytes;
 
-    ToolCtx() : env(0), command_timeout(120) {}
+    ToolCtx() : env(0), command_timeout(120), result_bytes(0) {}
 };
 
 /* A call looked at before it runs: what to show the user, and for an

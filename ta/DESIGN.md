@@ -225,7 +225,17 @@ do the rest with those.
 - **Compaction.** When the server's count of prompt tokens passes a
   share of the context size, ttra asks the model for a summary and
   starts a new transcript from it, as ddsh does. The file keeps the full
-  history; only what is sent shrinks.
+  history; only what is sent shrinks. The question is first put at the
+  end of the conversation, so the server's computed prefix serves it.
+  Some models (Inkling) go on with the work instead, calling tools even
+  told not to, and with `tool_choice: none` write the call as text; then
+  the summary is asked for apart, and for the rest of the session: a
+  system prompt that says the one job is the summary, the conversation
+  as text with long results cut, and no tools.
+- **One result is at most an eighth of the context** (`read`'s lines
+  and `run`'s output, at three bytes to a token, never under 8 KB and
+  never over the tools' own limits): a whole file read must not fill a
+  32k context. `read` says where to go on.
 - **A turn has a bound** on requests to the model (`max_turn_requests`),
   so a model that loops stops.
 - **Every call gets an answer**, whatever happens: a tool that does not
@@ -258,7 +268,9 @@ call and let the call through when the grading failed.)
 - A request that cannot be shown (no host, no terminal) is refused.
 - **Modes** (`session/set_mode`): `ask` — as in the table; `auto` — edits
   and commands inside the working directory without asking; `read` — no
-  edits and no commands at all, for questions about code.
+  edits and no commands at all, for questions about code. In `read` the
+  model is offered only the tools that look: offered `run`, a model
+  tries it anyway, one refusal at a time.
 
 ## 7. In ttrcode
 

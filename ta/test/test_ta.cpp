@@ -1151,6 +1151,10 @@ static void test_agent()
         Agent a(&p, &r, &c, &h);
         a.mode = MODE_READ;
         CHECK(a.prompt("go", &err) == STOP_END_TURN);
+        /* Only the tools that look are offered: read, list, search. */
+        CHECK(p.last_ntools == 3);
+        CHECK(strstr(p.last_request.c_str(), "\"name\":\"run\",\"description\"") == 0);
+        CHECK(strstr(p.last_request.c_str(), "\"name\":\"search\",\"description\"") != 0);
         CHECK(h.asked.empty());
         CHECK(h.log.equals("fail:write fail:run start:read ok:read "));
         {
@@ -1290,6 +1294,49 @@ static void test_agent()
             b.start();
             CHECK(!b.compact(&err));
         }
+    }
+
+    /* A model that goes on working when asked for the summary: the
+     * summary is asked for apart, the conversation as text and no
+     * tools; and from then on straight away. */
+    {
+        static const Script::Step steps[] = {
+            { "", "list", "{}", 0, 0, FINISH_TOOLS, 800 },
+            STEP_CALL("read", "{\"path\":\"g.txt\"}"),
+            STEP_TEXT("APART SUMMARY"),
+            { "done", 0, 0, 0, 0, FINISH_STOP, 800 },
+            STEP_TEXT("SECOND SUMMARY"),
+            STEP_TEXT("again")
+        };
+        Script p(steps, 6);
+        Host h;
+        Agent a(&p, &r, &c, &h);
+        a.context_size = 1000;
+        CHECK(a.prompt("big job", &err) == STOP_END_TURN);
+        CHECK(p.seen.equals("SU SUATU SU SU "));
+        CHECK(strstr(a.transcript().at(1).content.c_str(), "APART SUMMARY") != 0);
+        CHECK(a.prompt("more", &err) == STOP_END_TURN);
+        CHECK(p.seen.equals("SU SUATU SU SU SU SUU "));
+        CHECK(strstr(a.transcript().at(1).content.c_str(), "SECOND SUMMARY") != 0);
+        CHECK(h.notices.equals("Compacting the conversation...|Compacting the conversation...|"));
+    }
+
+    /* Tool results are cut to an eighth of a small context. */
+    {
+        static const Script::Step steps[] = {
+            /* awk: IRIX's sh has no $((...)). */
+            STEP_CALL("run", "{\"command\":\"awk 'BEGIN { for (i = 0; i < 4000; i++) print \\\"line \\\" i }'\"}"),
+            STEP_TEXT("ok")
+        };
+        Script p(steps, 2);
+        Host h;
+        Agent a(&p, &r, &c, &h);
+        a.mode = MODE_AUTO;
+        a.context_size = 32768;
+        CHECK(a.prompt("go", &err) == STOP_END_TURN);
+        CHECK(a.transcript().at(3).content.size() < 12288 + 200);
+        CHECK(strstr(a.transcript().at(3).content.c_str(), "bytes left out") != 0);
+        CHECK(strstr(a.transcript().at(3).content.c_str(), "line 3999") != 0);
     }
 
     /* Round in circles: the third time a call gets the same result, the
