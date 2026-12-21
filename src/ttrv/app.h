@@ -62,6 +62,8 @@ enum Command {
     CMD_CUT,
     CMD_COPY,
     CMD_PASTE,
+    CMD_COPY_TO,        /* Alt+C: copy to a folder chosen */
+    CMD_MOVE_TO,        /* Alt+M: move ... */
     CMD_NEW_FOLDER,
     CMD_VIEW,           /* the file under the cursor in the viewer */
     CMD_FULLSCREEN,     /* ... full screen */
@@ -203,6 +205,8 @@ private:
     void cmd_delete(bool permanent);
     void cmd_clip(bool cut);
     void cmd_paste();
+    void cmd_to_folder(bool move);
+    void remember_folder(const char* path);
     void cmd_new_folder();
 
     Widget top_, form_, menubar_, toolarea_, locbar_, location_, body_;
@@ -259,6 +263,7 @@ private:
     Ops ops_;
     ttr::Vector<ttr::Str> clip_;    /* Ctrl+C / Ctrl+X: the files, whole paths */
     bool clip_move_;
+    ttr::Vector<ttr::Str> recent_;  /* Copy / Move to Folder's, the last first */
 };
 
 } /* namespace ttrv */

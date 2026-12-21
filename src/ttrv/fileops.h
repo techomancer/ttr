@@ -9,6 +9,7 @@
 
 #include "../../tf/ops.h"
 #include "core/str.h"
+#include "core/vector.h"
 
 #include <Xm/Xm.h>
 
@@ -27,6 +28,14 @@ public:
      * or -1 if the dialog was closed. */
     int choose(const char* title, const char* message, const char* const* buttons);
     void error(const char* title, const char* message);
+    /* Copy or Move to Folder: 'head' says what goes, 'verb' is the
+     * first button's label. The recent folders are listed, the first
+     * chosen, 1 to 9 picking one at once; the folder can be typed,
+     * browsed for or made (New Folder), and a recent one removed from
+     * 'recent'. 'base' is where a relative name starts. 'out': the
+     * folder, ~ and relative names expanded. False: cancelled. */
+    bool pick_folder(const char* title, const char* head, const char* verb, const char* base,
+                     ttr::Vector<ttr::Str>* recent, ttr::Str* out);
     /* Runs the job, with a progress dialog if it takes long enough to
      * see, asking what it asks. True if it finished (files skipped on
      * errors or kept from being overwritten included). */
@@ -38,6 +47,7 @@ public:
 
     /* Callbacks (public for the C trampolines). */
     void answered(int a) { answer_ = a; }
+    Widget top() const { return top_; }
 
 private:
     Ops(const Ops&);
@@ -51,6 +61,10 @@ private:
     int depth_;
     Widget p_what_, p_from_, p_to_, p_bar_, p_count_;
 };
+
+/* A folder as typed: "~" and "~/..." in the home folder, a relative
+ * name in 'base', the slashes at its end dropped. */
+ttr::Str expand_folder(const char* typed, const char* base);
 
 } /* namespace ttrv */
 

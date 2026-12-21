@@ -124,7 +124,7 @@ The browser keys are ACDSee's where it had one:
 | Tab, Shift+Tab | the next / previous pane |
 | Ctrl+1 / Ctrl+2 | details / thumbnails |
 | F5 | read the folder again |
-| F2 | rename; Del delete (to the trash on Linux, asked first); Ctrl+C / Ctrl+X / Ctrl+V copy or move files; Ctrl+Shift+N a new folder (section 2.4) |
+| F2 | rename; Del delete (to the trash on Linux, asked first); Ctrl+C / Ctrl+X / Ctrl+V copy or move files; Alt+C / Alt+M copy or move them to a folder chosen; Ctrl+Shift+N a new folder (section 2.4) |
 | Alt+Enter | the viewer, full screen (F is typing to find a name here) |
 | Ctrl+L | the location bar |
 
@@ -157,6 +157,21 @@ the Edit menu shows them.
   ttrv; there is no exchange with other programs' clipboards yet. A copy
   into its own folder becomes "name copy.ext"; a folder into itself is
   refused.
+- **Copy and Move to Folder (Alt+C / Alt+M, ACDSee's keys)**, added
+  2026-12-20 for sorting photo collections, ask for the folder in one
+  dialog (`Ops::pick_folder`, a Motif message box with its own work
+  area): the recent folders in a list (the latest first and chosen, so
+  Enter repeats the last; 1 to 9 choose and go at once), the folder as
+  a text field (`~` and names relative to the folder shown are
+  expanded), Browse (Motif's file selection box with folders only; its
+  selection line follows the folder it shows, so OK takes that folder
+  unless one is picked in its list), New Folder (made in the field's
+  folder) and Remove from List. A folder that does not exist is made,
+  parents too, after asking. The same folder, or a folder into itself,
+  is refused. The list (12 at most) is saved in the settings file as
+  `recentFolder1`... after each use and each removal; they are the
+  file's own entries, read by the App, not X resources. A move in the
+  viewer shows the next image, as a delete does.
 - They are `tf::Job`s, as in ttrc, run in steps on the main thread
   between X events, not in the reader thread the plan named: a job is
   disk-bound, the loader's threads stay free to read and decode, and the
@@ -222,15 +237,16 @@ image, else on its first row.
 | Ctrl+Up / Ctrl+Down | the next / previous folder (ACDSee's), first image there |
 | I | the information line on / off (off also ends a new image's flash) |
 | Del, Shift+Del | delete this file (to the trash), show the next |
+| Alt+C / Alt+M | copy / move this file to a folder chosen (section 2.4); a move shows the next |
 | F2, Ctrl+C / Ctrl+X | rename, copy or cut this file |
 | Ctrl+Alt+W, Ctrl+Shift+W, Alt+W | wallpaper: fill, tile, the one before (section 3.3) |
 | Ctrl+W | exit |
 
 ACDSee 3's keys are the guide where ttrv has the feature; its
 Ctrl+Alt+Left/Right turn is ttr's desktop switch, so `[` and `]` stay.
-Not done: Ctrl+S save as (no encoders yet), Ctrl+E an external editor,
-Alt+C / Alt+M copy or move to a folder chosen, Alt+Enter properties
-(ttrv's Alt+Enter is full screen).
+Alt+C / Alt+M copy or move to a folder chosen (section 2.4). Not done:
+Ctrl+S save as (no encoders yet), Ctrl+E an external editor, Alt+Enter
+properties (ttrv's Alt+Enter is full screen).
 
 The order is the browser's sort. Archive members step like files.
 

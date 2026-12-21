@@ -42,6 +42,9 @@ namespace ttrv {
 
 namespace {
 
+/* Copy / Move to Folder: how many recent folders are kept. */
+const int k_recent_folders = 12;
+
 App* g_app = 0;
 
 void command_cb(Widget, XtPointer closure, XtPointer)
@@ -309,6 +312,18 @@ App::App(Widget top, const Options& o)
     docks_->apply(layout_.c_str());
     XtManageChild(body_);
     cache_mb_ = pr.cache_mb > 0 ? pr.cache_mb : automatic_cache_mb();
+    {
+        /* The settings file's own, not X resources: recentFolder1... */
+        ttr::SettingsFile sf;
+        sf.load(settings_path().c_str());
+        for (int i = 1; i <= k_recent_folders; i++) {
+            char k[32];
+            sprintf(k, "recentFolder%d", i);
+            const char* v = sf.get(k);
+            if (v && *v)
+                recent_.push_back(ttr::Str(v));
+        }
+    }
     XtVaSetValues(form_, XmNinitialFocus, body_, (char*)0);
     show_toolbar(pr.toolbar);
     XtVaSetValues(top_, XmNdeleteResponse, XmDO_NOTHING, (char*)0);
@@ -421,6 +436,9 @@ void App::build_menus()
     menu_item(m, "Cut", 't', 0, "Ctrl+X", CMD_CUT);
     menu_item(m, "Copy", 'C', 0, "Ctrl+C", CMD_COPY);
     menu_item(m, "Paste", 'P', 0, "Ctrl+V", CMD_PASTE);
+    separator(m);
+    menu_item(m, "Copy to Folder...", 'o', 0, "Alt+C", CMD_COPY_TO);
+    menu_item(m, "Move to Folder...", 'M', 0, "Alt+M", CMD_MOVE_TO);
     separator(m);
     menu_item(m, "Rename...", 'R', 0, "F2", CMD_RENAME);
 #ifdef __sgi
@@ -1604,6 +1622,10 @@ void App::command(Command c)
     case CMD_PASTE:
         cmd_paste();
         break;
+    case CMD_COPY_TO:
+    case CMD_MOVE_TO:
+        cmd_to_folder(c == CMD_MOVE_TO);
+        break;
     case CMD_NEW_FOLDER:
         cmd_new_folder();
         break;
@@ -1774,13 +1796,15 @@ bool App::viewer_key(XKeyEvent* ev)
 /* ------------------------------------------------------------------ */
 /* File operations (section 2.4)                                       */
 
-/* F2, Del, Ctrl+X / C / V, Ctrl+Shift+N, from the list or the viewer. */
+/* F2, Del, Ctrl+X / C / V, Alt+C / M, Ctrl+Shift+N, from the list or
+ * the viewer. */
 bool App::file_key(XKeyEvent* ev)
 {
     KeySym ks = XLookupKeysym(ev, 0);
     bool ctrl = (ev->state & ControlMask) != 0, shift = (ev->state & ShiftMask) != 0;
     bool alt = (ev->state & Mod1Mask) != 0;
-    /* ACDSee's wallpaper keys, Alt+R rename and Ctrl+W exit; here
+    /* ACDSee's wallpaper keys, Alt+R rename, Alt+C / Alt+M copy or move
+     * to a folder and Ctrl+W exit; here
      * rather than as accelerators so the full-screen viewer has them. */
     if (ks == XK_w && ctrl && alt) {
         command(CMD_WALL_FILL);
@@ -1796,6 +1820,10 @@ bool App::file_key(XKeyEvent* ev)
     }
     if (ks == XK_r && alt && !ctrl && !shift) {
         command(CMD_RENAME);
+        return true;
+    }
+    if ((ks == XK_c || ks == XK_m) && alt && !ctrl && !shift) {
+        command(ks == XK_m ? CMD_MOVE_TO : CMD_COPY_TO);
         return true;
     }
     if (ks == XK_w && ctrl && !alt && !shift) {
@@ -2175,6 +2203,122 @@ void App::cmd_paste()
         }
     }
     reload(first.c_str());
+}
+
+/* The folder first among the recent ones (Copy / Move to Folder). */
+void App::remember_folder(const char* path)
+{
+    for (int i = recent_.size() - 1; i >= 0; i--)
+        if (strcmp(recent_[i].c_str(), path) == 0)
+            recent_.remove_at(i);
+    recent_.insert_front(ttr::Str(path));
+    while (recent_.size() > k_recent_folders)
+        recent_.remove_at(recent_.size() - 1);
+}
+
+/* Alt+C / Alt+M: the files to a folder chosen in a dialog, which lists
+ * the recent ones (1 to 9 pick one), so sorting pictures into folders is
+ * a key or two per picture. A move in the viewer shows the next image,
+ * as a delete does. */
+void App::cmd_to_folder(bool move)
+{
+    ttr::Vector<ttr::Str> names;
+    selection(&names, false);
+    if (names.empty() || (move && read_only("moved")))
+        return;
+    const char* title = move ? "Move to Folder" : "Copy to Folder";
+    char head[800];
+    if (names.size() == 1)
+        snprintf(head, sizeof(head), "%s %.600s to:", move ? "Move" : "Copy", names[0].c_str());
+    else
+        snprintf(head, sizeof(head), "%s these %d files to:", move ? "Move" : "Copy", names.size());
+    ttr::Str dest;
+    bool chosen = ops_.pick_folder(title, head, move ? "Move" : "Copy", dir_.c_str(), &recent_,
+                                   &dest);
+    if (!chosen) {
+        save_settings();    /* the list may have lost some */
+        return;
+    }
+    const char* d = dest.c_str();
+    tf::Fs* fs = tf::local_fs();
+    tf::Stat st;
+    if (fs->stat(d, &st, true) != 0) {
+        char q[1300];
+        snprintf(q, sizeof(q), "%.1200s does not exist. Make it?", d);
+        if (!ops_.confirm(title, q, "Make It"))
+            return;
+        /* Each missing folder on the way, as mkdir -p. */
+        char p[4200];
+        snprintf(p, sizeof(p), "%s", d);
+        int err = 0;
+        for (char* s = p + 1; !err; s++) {
+            if (*s != '/' && *s)
+                continue;
+            char was = *s;
+            *s = 0;
+            if (fs->stat(p, &st, true) != 0)
+                err = fs->mkdir(p, 0777);
+            *s = was;
+            if (!was)
+                break;
+        }
+        if (err) {
+            char m[1400];
+            snprintf(m, sizeof(m), "Cannot make %.1200s:\n%s", d, strerror(err));
+            ops_.error(title, m);
+            return;
+        }
+    } else if (st.type != tf::FT_DIR) {
+        char m[1300];
+        snprintf(m, sizeof(m), "%.1200s is not a folder.", d);
+        ops_.error(title, m);
+        return;
+    }
+    if (strcmp(d, dir_.c_str()) == 0) {
+        ops_.error(title, move ? "The files are in that folder already."
+                               : "That is this folder: Ctrl+C and Ctrl+V copy a file beside itself.");
+        return;
+    }
+    size_t dl = strlen(d);
+    for (int i = 0; i < names.size(); i++) {
+        ttr::Str src = child_path(dir_.c_str(), names[i].c_str(), false);
+        size_t sl = strlen(src.c_str());
+        if (strncmp(d, src.c_str(), sl) == 0 && (dl == sl || d[sl] == '/')) {
+            char m[1200];
+            snprintf(m, sizeof(m), "%.600s cannot go into itself.", names[i].c_str());
+            ops_.error(title, m);
+            return;
+        }
+    }
+    remember_folder(d);
+    save_settings();
+    tf::Job job(move ? tf::OP_MOVE : tf::OP_COPY, tf::vfs(), tf::vfs());
+    job.preserve_attrs = true;
+    for (int i = 0; i < names.size(); i++)
+        job.add(child_path(dir_.c_str(), names[i].c_str(), false).c_str());
+    job.set_target(d, true);
+    ttr::Str keep = move ? neighbour(names, viewer_->active()) : ttr::Str("");
+    bool done = ops_.run(job, move ? "Moving" : "Copying");
+    if (move) {
+        for (int i = 0; i < names.size(); i++) {
+            Row* r = list_->row(list_->find(names[i].c_str()));
+            forget(child_path(dir_.c_str(), names[i].c_str(), false).c_str(), r && r->dir);
+        }
+        reload(keep.c_str());
+    }
+    char m[1400];
+    if (!done)
+        snprintf(m, sizeof(m), "%s to %.1200s stopped.", move ? "Moving" : "Copying", d);
+    else if (job.failures())
+        snprintf(m, sizeof(m), "%s to %.1200s: %d not done.", move ? "Moved" : "Copied", d,
+                 job.failures());
+    else if (names.size() == 1)
+        snprintf(m, sizeof(m), "%s %.300s to %.1000s.", move ? "Moved" : "Copied",
+                 names[0].c_str(), d);
+    else
+        snprintf(m, sizeof(m), "%s %d files to %.1200s.", move ? "Moved" : "Copied",
+                 names.size(), d);
+    set_label(status_[0], m);
 }
 
 void App::cmd_new_folder()
@@ -2582,6 +2726,14 @@ void App::save_settings()
     put(&f, "textureMegabytes", v, "0");
     put(&f, "uiScale", p.ui_scale.c_str(), d.ui_scale.c_str());
     put(&f, "uiTheme", p.ui_theme.c_str(), d.ui_theme.c_str());
+    for (int i = 1; i <= k_recent_folders; i++) {
+        char k[32];
+        sprintf(k, "recentFolder%d", i);
+        if (i <= recent_.size())
+            f.set(k, recent_[i - 1].c_str());
+        else
+            f.remove(k);
+    }
     f.save(path.c_str());
 }
 

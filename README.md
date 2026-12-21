@@ -1430,6 +1430,7 @@ in the status bar while the pointer is on it. View > Toolbar hides it, and View 
 | Shift+Del | delete them for good, after asking |
 | Ctrl+C / Ctrl+X | copy / cut them, for Ctrl+V |
 | Ctrl+V | copy or move them here |
+| Alt+C / Alt+M | copy / move them to a folder you choose (below) |
 | Ctrl+Shift+N | a new folder |
 | Ctrl+Alt+W / Ctrl+Shift+W | the image as the desktop's wallpaper, filling the screen / tiled |
 | Alt+W | the wallpaper before |
@@ -1470,8 +1471,21 @@ window, Esc for the browser.
 | `[` / `]` | turn left / right (not saved) |
 | I | the file's name, size, zoom and place in the folder, kept up (I again hides it) |
 | B | the status bar on / off |
-| Del, Shift+Del, F2, Ctrl+C / Ctrl+X | as in the browser, for the image shown; Del then shows the next one |
+| Del, Shift+Del, F2, Ctrl+C / Ctrl+X, Alt+C / Alt+M | as in the browser, for the image shown; Del and Alt+M then show the next one |
 | Ctrl+Alt+W, Ctrl+Shift+W, Alt+W, Ctrl+W | as in the browser, for the image shown |
+
+**Copy and Move to Folder.** Edit > Copy to Folder (Alt+C) and Move to
+Folder (Alt+M) ask where the marked files, or the one under the cursor,
+or the image shown, should go. The dialog lists the last 12 folders
+used, the latest first and already chosen, so Enter sends the files
+where the last ones went; 1 to 9 send them to that folder at once. That
+makes sorting a folder of photos a key or two per picture: look at it,
+Alt+M, a digit, and the viewer shows the next one. You can type a
+folder instead (`~` is your home folder, a name without `/` is in the
+folder shown), find one with Browse, or make one with New Folder; a
+folder that does not exist yet is made after asking. Remove from List
+forgets one. The list is kept in ttrv's settings file as
+`recentFolder1`, `recentFolder2` and so on.
 
 The keys follow ACDSee 3's where ttrv has the feature. Its Ctrl+Alt+Left
 and Right (turn the image) are ttr's keys for changing desktops, so
