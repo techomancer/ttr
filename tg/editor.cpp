@@ -116,7 +116,7 @@ int key_text(const char* in, int n, char* out, int cap)
 
 Editor::Editor(Widget parent, const char* name, EditorHost* host, const EditorSetup& s)
     : host_(host), form_(0), grid_(0), scroll_(0), in_scroll_update_(false), selecting_(false),
-      last_click_(0), click_count_(0), last_col_(-1), last_row_(-1), autoscroll_(0), drag_col_(0), drag_row_(0), hscroll_(0),
+      last_click_(0), click_count_(0), last_col_(-1), last_row_(-1), autoscroll_(0), drag_col_(0), drag_row_(0), overwrite_(false), hscroll_(0),
       autoscroll_id_(0), primary_(0), primary_len_(0), clipboard_(0), clipboard_len_(0)
 {
     Display* dpy = XtDisplay(parent);
@@ -181,10 +181,20 @@ void Editor::set_view(te::View* v)
 {
     src_.set_view(v);
     if (v) {
+        v->overwrite = overwrite_;
         v->set_size(src_.cols() - src_.gutter() > 1 ? src_.cols() - src_.gutter() : 1,
                     src_.rows() > 1 ? src_.rows() : 1);
         v->refit();
     }
+    src_.redraw_all();
+    changed(false);
+}
+
+void Editor::set_overwrite(bool on)
+{
+    overwrite_ = on;
+    if (view())
+        view()->overwrite = on;
     src_.redraw_all();
     changed(false);
 }
@@ -413,6 +423,8 @@ void Editor::key(TwGridCallbackStruct* cb)
     case XK_Insert: case XK_KP_Insert:
         if (shift)
             paste();
+        else if (!alt)
+            set_overwrite(!overwrite_);
         return;
     case XK_Escape:
         v.clear_selection();

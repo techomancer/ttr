@@ -434,6 +434,17 @@ void Document::begin_group()
     merge_ok_ = false;
 }
 
+void Document::join_group()
+{
+    if (group_depth_ == 0 && undo_n_ > 0 && state() != saved_) {
+        group_depth_ = 1;
+        group_ = undo_[undo_n_ - 1].group;
+        merge_ok_ = false;
+        return;
+    }
+    begin_group();
+}
+
 void Document::end_group()
 {
     if (group_depth_ > 0)

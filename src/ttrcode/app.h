@@ -570,6 +570,7 @@ private:
     Dimension save_w_, save_h_;
     Position save_x_, save_y_;
     bool in_scroll_update_;
+    bool overwrite_;            /* Insert: typing overwrites, in every document */
     /* The mouse. */
     bool selecting_;
     Time last_click_;

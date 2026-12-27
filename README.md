@@ -935,6 +935,7 @@ export EDITOR=ttre VISUAL=ttre
 | Ctrl+Y | delete the line |
 | Ctrl+arrows, Home, End | word left or right; Home goes to the first non-blank, then column 0 |
 | Ctrl+Insert, Shift+Delete, Shift+Insert | copy, cut, paste |
+| Insert | overwrite on or off: typing replaces the characters under the cursor; OVR in the status line, and the cursor changes shape |
 | F9 | the menu: File, Edit, Search, Options |
 | F1 | the keys |
 | F10, Esc | quit (asks about unsaved changes) |
@@ -990,7 +991,8 @@ The rest of the editing keys are ttrcode's. Saving over a file another
 program changed since ttrn read it asks first, and when the file changes
 on disk while you are elsewhere, ttrn offers to reload it (File >
 Reload does it by hand). The status line shows the cursor's line and
-column, the language, the encoding and the line endings; View turns it
+column, the language, the encoding and the line endings, and OVR while
+Insert has typing overwrite the text; View turns it
 off, and turns on line numbers, syntax colors and visible spaces and
 tabs.
 
@@ -1052,6 +1054,7 @@ are not shown in the tree.
 | Tab, Shift+Tab | indent; with lines selected, indent or outdent them |
 | Ctrl+Z, Ctrl+Y | undo, redo (also Alt+Backspace and Ctrl+Shift+Z) |
 | Ctrl+X, Ctrl+C, Ctrl+V | cut, copy, paste (also Shift+Del, Ctrl+Ins, Shift+Ins) |
+| Insert | overwrite on or off: typing replaces the text under the caret (a block caret, OVR in the status bar) |
 | Ctrl+A | select all |
 | Ctrl+L, Ctrl+Shift+L | cut the line, delete the line |
 | Ctrl+Backspace, Ctrl+Del | delete a word left, right |
@@ -1974,7 +1977,8 @@ merge is described under "Three files" below.
   or Alt+Shift+Right, or Shift+click that side's button in the strip.
 - Each pane is an editor as in ttrcode: typing, Enter, Tab, Backspace,
   Delete, cut, copy and paste, the selection with Shift and the mouse,
-  the middle button pastes the primary selection.
+  the middle button pastes the primary selection. Insert switches
+  overwrite on and off in every pane (OVR in the status line).
 - What you change is compared again at once, around the change, so the
   differences stay up to date as you type.
 - Undo (Ctrl+Z) and redo (Ctrl+Y) go back through the changes of both

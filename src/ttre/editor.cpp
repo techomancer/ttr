@@ -137,6 +137,22 @@ void Editor::set_search(const char* text)
 /* The settings on the view, the terminal and the colours: the text from
  * a th scheme if one is chosen, else from the theme, with syntax colours
  * that suit its background. */
+/* The terminal's cursor: the shape set, and in overwrite mode a block,
+ * or an underline where the block is usual (a terminal's own shape mostly
+ * is one). */
+void Editor::apply_cursor_shape()
+{
+    const char* sh = set_.cursor_shape.c_str();
+    tu::CursorShape shape = strcmp(sh, "bar") == 0         ? tu::CURSOR_BAR
+                            : strcmp(sh, "block") == 0     ? tu::CURSOR_BLOCK
+                            : strcmp(sh, "underline") == 0 ? tu::CURSOR_UNDERLINE
+                                                           : tu::CURSOR_DEFAULT;
+    if (view_.overwrite)
+        shape = shape == tu::CURSOR_BLOCK || shape == tu::CURSOR_DEFAULT ? tu::CURSOR_UNDERLINE
+                                                                         : tu::CURSOR_BLOCK;
+    term_.set_cursor_shape(shape, set_.cursor_blink);
+}
+
 void Editor::apply_settings()
 {
     const char* t = set_.tier.c_str();
@@ -214,13 +230,7 @@ void Editor::apply_settings()
         col_.ruler_bg = scheme ? th::mix(bg, sc.get(th::SC_RULER), 50) : th::mix(bg, col_.text.fg, 14);
     }
 
-    /* The terminal's cursor. */
-    const char* sh = set_.cursor_shape.c_str();
-    tu::CursorShape shape = strcmp(sh, "bar") == 0         ? tu::CURSOR_BAR
-                            : strcmp(sh, "block") == 0     ? tu::CURSOR_BLOCK
-                            : strcmp(sh, "underline") == 0 ? tu::CURSOR_UNDERLINE
-                                                           : tu::CURSOR_DEFAULT;
-    term_.set_cursor_shape(shape, set_.cursor_blink);
+    apply_cursor_shape();
     th::Color cc;
     term_.set_cursor_color(!set_.cursor_color.empty() &&
                                    th::parse_hex(set_.cursor_color.c_str(), &cc)
@@ -274,10 +284,10 @@ void Editor::draw()
     name = path_.empty() ? "(new file)" : name ? name + 1 : path_.c_str();
     te::Pos cur = view_.cursor();
     te::Language lang = syntax_.language();
-    snprintf(st, sizeof(st), " %s%s   line %ld of %ld, column %d%s%s%s", name,
+    snprintf(st, sizeof(st), " %s%s   line %ld of %ld, column %d%s%s%s%s", name,
              doc_.modified() ? " *" : "", cur.line + 1, doc_.lines(), view_.column_of(cur) + 1,
              lang != te::LANG_NONE ? "   " : "", lang != te::LANG_NONE ? te::language_name(lang) : "",
-             marking_ ? "   [marking: F3 ends]" : "");
+             view_.overwrite ? "   OVR" : "", marking_ ? "   [marking: F3 ends]" : "");
     screen_.fill(0, 0, w, 1, ' ', col_.status);
     screen_.text(0, 0, note_[0] ? note_ : st, col_.status, w);
 
@@ -660,7 +670,8 @@ void Editor::dialog_help()
         "F8 delete it, Tab / Shift-Tab indent it\n"
         "F7 search, Shift-F7 again, F4 replace, Alt-L go to line\n"
         "Ctrl-U undo, Alt-R redo, Ctrl-Y delete line\n"
-        "Ctrl+arrows: words; Ctrl-Ins, Shift-Del, Shift-Ins: copy, cut, paste",
+        "Ctrl+arrows: words; Ctrl-Ins, Shift-Del, Shift-Ins: copy, cut, paste\n"
+        "Insert: overwrite on or off (OVR in the status line)",
         ok, false);
 }
 
@@ -962,10 +973,14 @@ void Editor::handle(const tu::Event& ev)
         }
         break;
     case tu::KEY_INSERT:
-        if (shift)
+        if (shift) {
             paste();
-        else if (ctrl)
+        } else if (ctrl) {
             copy_selection();
+        } else if (!(ev.mods & tu::MOD_ALT)) {
+            view_.overwrite = !view_.overwrite;
+            apply_cursor_shape();
+        }
         break;
     case tu::KEY_ESC:
         if (marking_ || view_.has_selection() || view_.has_block()) {

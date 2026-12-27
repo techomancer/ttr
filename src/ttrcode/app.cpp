@@ -299,7 +299,7 @@ App::App(Widget top, const Options& o)
       pane_program_(0), pane_agent_(0), pane_agent_cmds_(0),
       ncascades_(0), term_(0), prog_term_(0), opt_(o), cur_(-1), untitled_(0), fullscreen_(false),
       close_pixmap_(0), save_w_(0), save_h_(0), save_x_(0), save_y_(0),
-      in_scroll_update_(false), selecting_(false), last_click_(0), click_count_(0),
+      in_scroll_update_(false), overwrite_(false), selecting_(false), last_click_(0), click_count_(0),
       last_col_(-1), last_row_(-1), autoscroll_(0), drag_col_(0), drag_row_(0), hscroll_(0), autoscroll_id_(0), tip_timer_(0), tip_shell_(0),
       tip_label_(0), tip_up_(false), tip_watch_(false), tip_x_(0), tip_y_(0), match_case_(false),
       find_dlg_(0), find_what_(0), replace_with_(0), case_toggle_(0), replace_row_(0),
@@ -982,6 +982,7 @@ Doc* App::new_doc()
     d->view.insert_spaces = opt_.insert_spaces;
     d->view.auto_indent = opt_.auto_indent;
     d->view.show_whitespace = opt_.show_whitespace;
+    d->view.overwrite = overwrite_;
     d->tab = XtVaCreateManagedWidget("tab", xmToggleButtonWidgetClass, tabs_,
                                      XmNindicatorOn, False,
                                      XmNshadowThickness, scaled_line(2),
@@ -1259,10 +1260,10 @@ void App::update_ui()
         /* The encoding only when it is not plain UTF-8. */
         static const char* const enc[] = {"", "     UTF-8 BOM", "     UTF-16 LE",
                                           "     UTF-16 BE"};
-        snprintf(st, sizeof(st), "%s%sLn %ld, Col %d     %s     %s%s     %s", lead.c_str(),
+        snprintf(st, sizeof(st), "%s%sLn %ld, Col %d     %s     %s%s%s     %s", lead.c_str(),
                  lead.empty() ? "" : "     ", c.line + 1, d->view.column_of(c) + 1,
                  te::language_name(d->syntax.language()), d->text.crlf() ? "CRLF" : "LF",
-                 enc[d->text.encoding()], d->path.empty() ? d->name.c_str() : d->path.c_str());
+                 enc[d->text.encoding()], overwrite_ ? "     OVR" : "", d->path.empty() ? d->name.c_str() : d->path.c_str());
         if (d->shown_modified != d->text.modified())
             update_tab(d);
     } else {
@@ -2187,8 +2188,17 @@ void App::editor_key(TwGridCallbackStruct* cb)
         v.del();
         break;
     case XK_Insert: case XK_KP_Insert:
-        if (shift)
+        if (shift) {
             command(CMD_PASTE);
+        } else if (!alt) {
+            overwrite_ = !overwrite_;
+            for (int i = 0; i < docs_.size(); i++)
+                docs_[i]->view.overwrite = overwrite_;
+            src_.redraw_all();
+            if (grid_)
+                TwGridDamage(grid_);
+            update_ui();
+        }
         return;
     case XK_F3:
         command(shift ? CMD_FIND_PREV : CMD_FIND_NEXT);

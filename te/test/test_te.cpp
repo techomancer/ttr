@@ -221,6 +221,66 @@ static void test_typing_merge()
     CHECK_TEXT(d, "abc");
 }
 
+static void test_overwrite()
+{
+    te::Document d;
+    te::View v(d);
+    v.overwrite = true;
+    load(d, "abcd\nxy");
+    v.set_cursor(te::Pos(0, 1), false);
+    v.type("X", 1);
+    v.type("Y", 1);
+    CHECK_TEXT(d, "aXYd\nxy");
+    CHECK_POS(v.cursor(), 0, 3);
+    /* At the line's end the line grows; the next line is untouched. */
+    v.type("Z", 1);
+    v.type("W", 1);
+    CHECK_TEXT(d, "aXYZW\nxy");
+    /* The run undoes at once. */
+    CHECK(v.undo());
+    CHECK_TEXT(d, "abcd\nxy");
+    CHECK(v.redo());
+    CHECK_TEXT(d, "aXYZW\nxy");
+    /* A multibyte character replaces one character, and is replaced by one. */
+    load(d, "h\xc3\xa9llo");
+    v.set_cursor(te::Pos(0, 1), false);
+    v.type("\xe2\x82\xac", 3);
+    CHECK_TEXT(d, "h\xe2\x82\xacllo");
+    v.set_cursor(te::Pos(0, 1), false);
+    v.type("e", 1);
+    CHECK_TEXT(d, "hello");
+    /* A jump starts a new undo step. */
+    load(d, "abcd");
+    v.set_cursor(te::Pos(0, 0), false);
+    v.type("1", 1);
+    v.set_cursor(te::Pos(0, 3), false);
+    v.type("2", 1);
+    CHECK_TEXT(d, "1bc2");
+    CHECK(v.undo());
+    CHECK_TEXT(d, "1bcd");
+    /* A selection is replaced as usual; Enter, Tab and paste insert. */
+    load(d, "one two");
+    v.set_cursor(te::Pos(0, 4), false);
+    v.set_cursor(te::Pos(0, 7), true);
+    v.type("2", 1);
+    CHECK_TEXT(d, "one 2");
+    load(d, "abc");
+    v.set_cursor(te::Pos(0, 1), false);
+    v.newline();
+    v.paste("P", 1);
+    CHECK_TEXT(d, "a\nPbc");
+    /* Saving ends the run: undo stops at the saved text. */
+    load(d, "abcd");
+    v.set_cursor(te::Pos(0, 0), false);
+    v.type("1", 1);
+    d.mark_saved();
+    v.type("2", 1);
+    CHECK_TEXT(d, "12cd");
+    CHECK(v.undo());
+    CHECK_TEXT(d, "1bcd");
+    CHECK(!d.modified());
+}
+
 static void test_find()
 {
     te::Document d;
@@ -924,6 +984,7 @@ int main()
     test_borrowed();
     test_files();
     test_typing_merge();
+    test_overwrite();
     test_find();
     test_moves();
     test_editing();

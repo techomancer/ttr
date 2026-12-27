@@ -75,6 +75,9 @@ public:
      * or a line ends. Undo and redo set *cursor to where the change was. */
     void begin_group();
     void end_group();
+    /* begin_group() that adds to the last undo step instead, unless that
+     * step is the saved state (overtyping a run undoes at once). */
+    void join_group();
     bool undo(Pos* cursor);
     bool redo(Pos* cursor);
     bool can_undo() const { return undo_n_ > 0; }

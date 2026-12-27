@@ -59,6 +59,8 @@ public:
     bool insert_spaces;     /* Tab inserts spaces instead of a tab */
     bool auto_indent;       /* Enter keeps the line's indentation */
     bool show_whitespace;   /* row() shows spaces as middle dots, tabs as >> */
+    bool overwrite;         /* type() replaces the characters under the cursor
+                             * (the Insert key); the line's end still grows */
 
     /* Syntax colouring for row() (owned by the host; 0: none). */
     void set_syntax(Syntax* s) { syntax_ = s; }
@@ -85,7 +87,9 @@ public:
 
     /* Commands */
     void move(Move m, bool extend);
-    void type(const char* utf8, size_t n);      /* replaces the selection */
+    /* Typed text: replaces the selection, or with overwrite on, as many
+     * characters after the cursor as it has (not past the line's end). */
+    void type(const char* utf8, size_t n);
     void newline();
     void backspace();
     void del();
@@ -145,6 +149,7 @@ private:
     Pos next_char(Pos p) const;
     Pos prev_char(Pos p) const;
     void erase_selection();
+    void put(const char* s, size_t n);      /* insert, replacing the selection */
     void indent_lines(long first, long last, bool out);
     void move_to(Pos p, bool extend, bool keep_column);
 
@@ -160,6 +165,8 @@ private:
     Pos block_a_, block_b_;
     bool block_;
     unsigned long block_version_;   /* the document's version when marked */
+    unsigned long over_state_;      /* doc version after the last overtype */
+    Pos over_pos_;                  /* and the cursor then */
     Syntax* syntax_;
     mutable uint8_t* syn_buf_;      /* a line's classes, for row() */
     mutable size_t syn_cap_;

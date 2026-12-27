@@ -409,6 +409,9 @@ tw::Cursor EditSource::cursor() const
     c.blink = look_.blink;
     c.wide = false;
     c.shape = look_.cursor;
+    /* Overwriting: a block, or an underline where the block is usual. */
+    if (v_ && v_->overwrite)
+        c.shape = look_.cursor == tw::CURSOR_BLOCK ? tw::CURSOR_UNDERLINE : tw::CURSOR_BLOCK;
     int x, y;
     if (!show_cursor_ || !v_)
         return c;

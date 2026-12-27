@@ -9,7 +9,8 @@
  * document), Page Up and Down, Ctrl+arrows by word, Shift to select;
  * Ctrl+Z, Ctrl+Y (Ctrl+Shift+Z), Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A, and
  * Shift+Delete, Ctrl+Insert, Shift+Insert; Ctrl+Backspace and Ctrl+Delete
- * by word; Ctrl+Up and Ctrl+Down scroll. The host sees every key first.
+ * by word; Ctrl+Up and Ctrl+Down scroll; Insert switches between inserting
+ * and overwriting (a block caret). The host sees every key first.
  *
  * The mouse: click, Shift+click, drag (scrolling past the edges), double
  * click a word, triple click (or the gutter) a line, button 2 pastes the
@@ -88,6 +89,9 @@ public:
     void erase();           /* the selection */
     void select_all();
     void focus();
+    /* Overwrite mode (the Insert key), for every view shown. */
+    bool overwrite() const { return overwrite_; }
+    void set_overwrite(bool on);
 
     void set_font(const char* xlfd);
     /* The cell grid's size, for the window's first size. */
@@ -123,6 +127,7 @@ private:
     int autoscroll_;
     int drag_col_, drag_row_;   /* the pointer's cell in a drag (the column may be
                                  * one past either edge), for autoscroll */
+    bool overwrite_;
     int hscroll_;               /* -1, 1: dragging past the left / right edge */
     XtIntervalId autoscroll_id_;
     char* primary_;

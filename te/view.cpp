@@ -64,9 +64,9 @@ bool is_word(uint32_t cp)
 
 View::View(Document& doc)
     : tab_width(8), indent_width(0), insert_spaces(false), auto_indent(true),
-      show_whitespace(false), doc_(doc), want_col_(0), top_(0),
+      show_whitespace(false), overwrite(false), doc_(doc), want_col_(0), top_(0),
       left_(0), cols_(80), rows_(24), found_(false), found_version_(0), block_(false),
-      block_version_(0),
+      block_version_(0), over_state_(0),
       syntax_(0), syn_buf_(0), syn_cap_(0)
 {
 }
@@ -296,6 +296,38 @@ void View::erase_selection()
 
 void View::type(const char* s, size_t n)
 {
+    if (!overwrite || has_selection()) {
+        put(s, n);
+        return;
+    }
+    /* One character replaced per character typed, up to the line's end. */
+    Pos e = cur_;
+    size_t len = doc_.length(cur_.line);
+    for (size_t i = 0; i < n && e.col < len; i++)
+        if ((s[i] & 0xC0) != 0x80 && s[i] != '\n')
+            e = next_char(e);
+    /* Overtyping a run is one undo step, as typing is, also where it
+     * runs on past the line's end. */
+    bool run = over_state_ != 0 && over_state_ == doc_.version() && over_pos_ == cur_;
+    if (e == cur_ && !run) {
+        put(s, n);
+        return;
+    }
+    if (run)
+        doc_.join_group();
+    else
+        doc_.begin_group();
+    doc_.erase(cur_, e);
+    cur_ = anchor_ = doc_.insert(cur_, s, n);
+    doc_.end_group();
+    over_state_ = doc_.version();
+    over_pos_ = cur_;
+    want_col_ = column_of(cur_);
+    found_ = false;
+}
+
+void View::put(const char* s, size_t n)
+{
     bool group = has_selection();
     if (group)
         doc_.begin_group();
@@ -321,7 +353,7 @@ void View::newline()
             buf[n++] = s[i];
     }
     doc_.begin_group();
-    type(buf, n);
+    put(buf, n);
     doc_.end_group();
 }
 
@@ -442,9 +474,9 @@ void View::tab(bool shift)
         if (n > 63)
             n = 63;
         memset(sp, ' ', (size_t)n);
-        type(sp, (size_t)n);
+        put(sp, (size_t)n);
     } else {
-        type("\t", 1);
+        put("\t", 1);
     }
 }
 
@@ -479,7 +511,7 @@ char* View::cut(size_t* n)
 void View::paste(const char* s, size_t n)
 {
     doc_.begin_group();
-    type(s, n);
+    put(s, n);
     doc_.end_group();
 }
 

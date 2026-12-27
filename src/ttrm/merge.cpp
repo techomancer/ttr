@@ -265,7 +265,7 @@ long MergeRows::row_of(long line) const
 MergeWin::MergeWin(Widget top, const AppOptions& o, bool auto_merge, bool show_base)
     : Win(top), top_(top), form_(0), bar_(0), over_(0), scroll_(0), status_(0), t_numbers_(0),
       t_space_(0), t_case_(0), t_myers_(0), t_hist_(0), t_base_(0), t_auto_(0), opt_(o),
-      auto_merge_(auto_merge), show_base_(show_base), git_(false), conflict_(0),
+      auto_merge_(auto_merge), overwrite_(false), show_base_(show_base), git_(false), conflict_(0),
       cap_conflict_(0), nconflicts_(0), first_conflicts_(0), saved_(false), clean_(false),
       row_top_(0), focus_(P_MERGED), cur_group_(-1), selecting_(false),
       in_scroll_update_(false), edit_version_(0), cell_w_(8), cell_h_(16), clipboard_(0),
@@ -616,6 +616,7 @@ void MergeWin::new_view(int pane)
     view_[pane] = new te::View(d);
     view_[pane]->tab_width = opt_.tab_width;
     view_[pane]->show_whitespace = opt_.show_whitespace;
+    view_[pane]->overwrite = overwrite_;
     /* The merged text is coloured as the base's file name says. */
     const char* name = path_[pane == P_MERGED ? P_BASE : pane].c_str();
     if (d.lines() > 0) {
@@ -1166,6 +1167,10 @@ void MergeWin::update_status()
                      n == 1 ? "" : "s", first_conflicts_ > 0 ? "" : " (none conflicted)");
         else
             snprintf(b, sizeof(b), " The three files are the same");
+    }
+    if (overwrite_) {
+        size_t n = strlen(b);
+        snprintf(b + n, sizeof(b) - n, "%sOVR", n ? "     " : " ");
     }
     set_label(status_, b);
 }
@@ -1739,8 +1744,18 @@ void MergeWin::key(int pane, TwGridCallbackStruct* cb)
         return;
     }
     case XK_Insert: case XK_KP_Insert:
-        if (shift)
+        if (shift) {
             command(CMD_PASTE);
+        } else if (!alt) {
+            overwrite_ = !overwrite_;
+            for (int p = 0; p < P_COUNT; p++) {
+                if (view_[p])
+                    view_[p]->overwrite = overwrite_;
+                src_[p].redraw_all();
+                TwGridDamage(grid_[p]);
+            }
+            update_status();
+        }
         return;
     default:
         if (!editable) {

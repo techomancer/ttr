@@ -141,6 +141,7 @@ private:
     Widget t_numbers_, t_space_, t_sp_[4], t_case_, t_myers_, t_hist_, t_base_, t_auto_;
     AppOptions opt_;
     bool auto_merge_;
+    bool overwrite_;            /* Insert: typing overwrites */
     bool show_base_;
     bool git_;
     th::Scheme scheme_;

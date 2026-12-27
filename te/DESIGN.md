@@ -25,7 +25,10 @@ Like the rest of ttr's portable code, it is C++98 for MIPSpro 7.4 and
 - Undo and redo work in groups. `begin_group()` and `end_group()` nest,
   so a command made of several edits (replace all, moving a block, Enter
   with its indentation) is undone in one step. Consecutive typing merges
-  into one step until the cursor jumps or a line ends.
+  into one step until the cursor jumps or a line ends. `join_group()`
+  adds to the last step instead, which is how a run of overtyping
+  (several erase-and-insert groups) undoes at once; it starts a new step
+  after a save.
 - `modified()` compares the current undo state with the saved one, so
   undoing back to the saved text counts as unmodified.
 - `version()` changes with every edit, undo and redo. Renderers use it
@@ -51,7 +54,10 @@ A view is one window onto a document. A document can have several views
 - Moves: characters, words, Home (to the first non-blank, then to column
   0, as in Visual Studio), End, pages, and the start and end of the
   document. Up and Down keep the wanted column.
-- Commands: typing (replaces the selection), Enter with auto-indent,
+- Commands: typing (replaces the selection; with `overwrite` set, the
+  Insert key's mode, it replaces one character after the cursor per
+  character typed, but never the line's end, so the line grows there;
+  Enter, Tab and paste always insert), Enter with auto-indent,
   Backspace, Delete, Tab (with several lines selected, Tab indents them
   and Shift+Tab outdents them), delete line, copy, cut, paste, find,
   replace all, go to line, undo and redo, and selecting the word at a

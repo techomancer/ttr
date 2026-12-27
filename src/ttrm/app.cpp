@@ -283,7 +283,7 @@ void DocLines::get(int side, long from, long n, tv::Line* out) const
 App::App(Widget top, const AppOptions& o)
     : Win(top), top_(top), host_(0), input_(0), watch_(0), form_(0), bar_(0), over_(0), strip_(0), scroll_(0), status_(0), t_numbers_(0),
       t_space_(0), t_case_(0), t_blank_(0), t_myers_(0), t_hist_(0), opt_(o), map_(&plain_),
-      next_(0), retired_(0), nretired_(0), cap_retired_(0), comparing_(false),
+      next_(0), retired_(0), nretired_(0), cap_retired_(0), comparing_(false), overwrite_(false),
       cancelled_(false), binary_(false), same_(false), differ_at_(-1), exact_(true),
       seconds_(0), undo_(0), nundo_(0), cap_undo_(0), redo_(0), nredo_(0), cap_redo_(0),
       row_top_(0), focus_(0), cur_hunk_(-1), selecting_(false), in_scroll_update_(false),
@@ -700,6 +700,7 @@ void App::new_view(int side)
     view_[side] = new te::View(d);
     view_[side]->tab_width = opt_.tab_width;
     view_[side]->show_whitespace = opt_.show_whitespace;
+    view_[side]->overwrite = overwrite_;
     if (!binary_ && d.lines() > 0) {
         te::Language l = te::language_for(side_[side].path.c_str(), d.line(0), d.length(0));
         if (l != te::LANG_NONE) {
@@ -1601,6 +1602,10 @@ void App::update_status()
                      what, tail);
         }
     }
+    if (overwrite_) {
+        size_t n = strlen(b);
+        snprintf(b + n, sizeof(b) - n, "%sOVR", n ? "     " : " ");
+    }
     set_label(status_, b[0] ? b : " ");
 }
 
@@ -2009,8 +2014,18 @@ void App::key(int side, TwGridCallbackStruct* cb)
         return;
     }
     case XK_Insert: case XK_KP_Insert:
-        if (shift)
+        if (shift) {
             command(CMD_PASTE);
+        } else if (!alt) {
+            overwrite_ = !overwrite_;
+            for (int s = 0; s < 2; s++) {
+                if (view_[s])
+                    view_[s]->overwrite = overwrite_;
+                src_[s].redraw_all();
+                TwGridDamage(grid_[s]);
+            }
+            update_status();
+        }
         return;
     default:
         if (!editable(side)) {

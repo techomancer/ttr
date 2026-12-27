@@ -370,10 +370,11 @@ void App::update_status(const char* note)
     case te::Document::UTF16BE: enc = "UTF-16 BE"; break;
     default: break;
     }
-    char info[80];
+    char info[96];
     const char* lang = opt_.syntax ? te::language_name(doc_->syntax.language()) : 0;
-    snprintf(info, sizeof(info), "%s%s%s   %s", lang && *lang ? lang : "",
-             lang && *lang ? "   " : "", enc, doc_->text.crlf() ? "CRLF" : "LF");
+    snprintf(info, sizeof(info), "%s%s%s   %s%s", lang && *lang ? lang : "",
+             lang && *lang ? "   " : "", enc, doc_->text.crlf() ? "CRLF" : "LF",
+             editor_->overwrite() ? "   OVR" : "");
     set_label(status_info_, info);
     if (note)
         set_label(status_note_, *note ? note : " ");

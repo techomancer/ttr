@@ -56,6 +56,7 @@ private:
 
     /* Look and drawing */
     void apply_settings();
+    void apply_cursor_shape();
     void draw();
     void draw_key_bar();
     int gutter() const;

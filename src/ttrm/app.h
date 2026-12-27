@@ -249,6 +249,7 @@ private:
     Job** retired_;     /* others still running, freed when they end */
     int nretired_, cap_retired_;
     bool comparing_;
+    bool overwrite_;            /* Insert: typing overwrites */
     bool cancelled_;
     bool binary_, same_;
     long differ_at_;
