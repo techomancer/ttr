@@ -300,7 +300,7 @@ App::App(Widget top, const Options& o)
       ncascades_(0), term_(0), prog_term_(0), opt_(o), cur_(-1), untitled_(0), fullscreen_(false),
       close_pixmap_(0), save_w_(0), save_h_(0), save_x_(0), save_y_(0),
       in_scroll_update_(false), selecting_(false), last_click_(0), click_count_(0),
-      last_col_(-1), last_row_(-1), autoscroll_(0), autoscroll_id_(0), tip_timer_(0), tip_shell_(0),
+      last_col_(-1), last_row_(-1), autoscroll_(0), drag_col_(0), drag_row_(0), hscroll_(0), autoscroll_id_(0), tip_timer_(0), tip_shell_(0),
       tip_label_(0), tip_up_(false), tip_watch_(false), tip_x_(0), tip_y_(0), match_case_(false),
       find_dlg_(0), find_what_(0), replace_with_(0), case_toggle_(0), replace_row_(0),
       primary_(0), primary_len_(0), clipboard_(0), clipboard_len_(0), answer_(-1),
@@ -1279,8 +1279,10 @@ void App::update_ui()
 void App::after_edit(bool follow)
 {
     Doc* d = doc();
-    if (d && follow)
+    if (d && follow) {
+        src_.sync_gutter();
         d->view.follow();
+    }
     TwGridDamage(grid_);
     update_ui();
 }
@@ -2225,13 +2227,15 @@ void App::autoscroll_step()
 {
     autoscroll_id_ = 0;
     Doc* d = doc();
-    if (!d || !selecting_ || !autoscroll_)
+    if (!d || !selecting_ || (!autoscroll_ && !hscroll_))
         return;
-    d->view.scroll(autoscroll_);
-    int row = autoscroll_ < 0 ? 0 : src_.rows() - 1;
-    te::Pos p = d->view.pos_at(d->view.top() + row, autoscroll_ < 0 ? 0 : 1 << 20);
-    d->view.set_cursor(p, true);
-    after_edit(false);
+    if (autoscroll_)
+        d->view.scroll(autoscroll_);
+    /* The pointer's column (one beyond past an edge), not the line's
+     * end, which on a long line is far out of sight (tg::Editor's). */
+    int row = autoscroll_ < 0 ? 0 : autoscroll_ > 0 ? src_.rows() - 1 : drag_row_;
+    d->view.set_cursor(pos_at(drag_col_, row), true);
+    after_edit(true);
     autoscroll_id_ = XtAppAddTimeOut(XtWidgetToApplicationContext(grid_), 50,
                                      autoscroll_timeout, 0);
 }
@@ -2295,18 +2299,25 @@ void App::editor_pointer(TwGridCallbackStruct* cb)
         int cw, ch;
         TwGridGetCellSize(grid_, &cw, &ch);
         int h = src_.rows() * ch + 4;
+        int w = src_.cols() * cw + 4;
         autoscroll_ = cb->y < 0 ? -1 : cb->y >= h ? 1 : 0;
-        if (autoscroll_ && !autoscroll_id_)
+        hscroll_ = cb->x < src_.gutter() * cw ? -1 : cb->x >= w ? 1 : 0;
+        if (hscroll_ < 0 && v.left() == 0)
+            hscroll_ = 0;
+        drag_col_ = hscroll_ < 0 ? src_.gutter() - 1 : hscroll_ > 0 ? src_.cols() : cb->col;
+        drag_row_ = cb->row;
+        if ((autoscroll_ || hscroll_) && !autoscroll_id_)
             autoscroll_step();
-        if (!autoscroll_) {
+        if (!autoscroll_ && !hscroll_) {
             v.set_cursor(pos_at(cb->col, cb->row), true);
-            after_edit(false);
+            after_edit(true);
         }
         return;
     }
     if (cb->reason == TW_CR_BUTTON_RELEASE && cb->button == 1 && selecting_) {
         selecting_ = false;
         autoscroll_ = 0;
+        hscroll_ = 0;
         if (autoscroll_id_) {
             XtRemoveTimeOut(autoscroll_id_);
             autoscroll_id_ = 0;

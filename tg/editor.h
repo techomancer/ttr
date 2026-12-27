@@ -121,6 +121,9 @@ private:
     Time last_click_;
     int click_count_, last_col_, last_row_;
     int autoscroll_;
+    int drag_col_, drag_row_;   /* the pointer's cell in a drag (the column may be
+                                 * one past either edge), for autoscroll */
+    int hscroll_;               /* -1, 1: dragging past the left / right edge */
     XtIntervalId autoscroll_id_;
     char* primary_;
     size_t primary_len_;

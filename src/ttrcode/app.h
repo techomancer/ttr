@@ -575,6 +575,7 @@ private:
     Time last_click_;
     int click_count_, last_col_, last_row_;
     int autoscroll_;
+    int drag_col_, drag_row_, hscroll_;    /* as tg::Editor's */
     XtIntervalId autoscroll_id_;
     /* DataTips (datatip.cpp) */
     XtIntervalId tip_timer_;

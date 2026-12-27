@@ -123,6 +123,9 @@ public:
     void set_cursor_visible(bool on);
     /* The grid is cols x rows cells; the view gets what the gutter leaves. */
     void set_size(int cols, int rows);
+    /* The gutter to the line count now, and the view's width with it
+     * (before the view follows the cursor: a wider gutter narrows it). */
+    void sync_gutter();
     int gutter() const { return gutter_; }
     void redraw_all() { full_ = true; }
 

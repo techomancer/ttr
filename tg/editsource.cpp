@@ -321,7 +321,7 @@ void EditSource::layout()
     }
 }
 
-void EditSource::frame_begin()
+void EditSource::sync_gutter()
 {
     if (v_) {
         /* The gutter grows with the line count. */
@@ -331,6 +331,11 @@ void EditSource::frame_begin()
         if (g != gutter_)
             set_size(cols_, rows_);
     }
+}
+
+void EditSource::frame_begin()
+{
+    sync_gutter();
     layout();
     scroll_ = 0;
     if (!prev_valid_ || !v_ || v_->left() != prev_left_ || gutter_ != prev_gutter_)

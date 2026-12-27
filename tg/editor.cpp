@@ -116,7 +116,7 @@ int key_text(const char* in, int n, char* out, int cap)
 
 Editor::Editor(Widget parent, const char* name, EditorHost* host, const EditorSetup& s)
     : host_(host), form_(0), grid_(0), scroll_(0), in_scroll_update_(false), selecting_(false),
-      last_click_(0), click_count_(0), last_col_(-1), last_row_(-1), autoscroll_(0),
+      last_click_(0), click_count_(0), last_col_(-1), last_row_(-1), autoscroll_(0), drag_col_(0), drag_row_(0), hscroll_(0),
       autoscroll_id_(0), primary_(0), primary_len_(0), clipboard_(0), clipboard_len_(0)
 {
     Display* dpy = XtDisplay(parent);
@@ -192,8 +192,10 @@ void Editor::set_view(te::View* v)
 void Editor::changed(bool follow)
 {
     te::View* v = view();
-    if (v && follow)
+    if (v && follow) {
+        src_.sync_gutter();
         v->follow();
+    }
     TwGridDamage(grid_);
     update_scrollbar();
     if (host_)
@@ -446,13 +448,16 @@ void Editor::autoscroll_step()
 {
     autoscroll_id_ = 0;
     te::View* v = view();
-    if (!v || !selecting_ || !autoscroll_)
+    if (!v || !selecting_ || (!autoscroll_ && !hscroll_))
         return;
-    v->scroll(autoscroll_);
-    int row = autoscroll_ < 0 ? 0 : src_.rows() - 1;
-    te::Pos p = v->pos_at(v->top() + row, autoscroll_ < 0 ? 0 : 1 << 20);
-    v->set_cursor(p, true);
-    changed(false);
+    if (autoscroll_)
+        v->scroll(autoscroll_);
+    /* The pointer's column, not the line's end: on a long line that
+     * would put the cursor far out of sight. Past the left or right
+     * edge it is one column beyond, and following scrolls sideways. */
+    int row = autoscroll_ < 0 ? 0 : autoscroll_ > 0 ? src_.rows() - 1 : drag_row_;
+    v->set_cursor(pos_at(drag_col_, row), true);
+    changed(true);
     autoscroll_id_ = XtAppAddTimeOut(XtWidgetToApplicationContext(grid_), 50, autoscroll_timeout,
                                      this);
 }
@@ -511,18 +516,27 @@ void Editor::pointer(TwGridCallbackStruct* cb)
         int cw, ch;
         TwGridGetCellSize(grid_, &cw, &ch);
         int h = src_.rows() * ch + 4;
+        int w = src_.cols() * cw + 4;
         autoscroll_ = cb->y < 0 ? -1 : cb->y >= h ? 1 : 0;
-        if (autoscroll_ && !autoscroll_id_)
+        /* The grid gives the nearest cell; past the text's left edge
+         * (the gutter included) or the right edge, one column beyond. */
+        hscroll_ = cb->x < src_.gutter() * cw ? -1 : cb->x >= w ? 1 : 0;
+        if (hscroll_ < 0 && v.left() == 0)
+            hscroll_ = 0;
+        drag_col_ = hscroll_ < 0 ? src_.gutter() - 1 : hscroll_ > 0 ? src_.cols() : cb->col;
+        drag_row_ = cb->row;
+        if ((autoscroll_ || hscroll_) && !autoscroll_id_)
             autoscroll_step();
-        if (!autoscroll_) {
+        if (!autoscroll_ && !hscroll_) {
             v.set_cursor(pos_at(cb->col, cb->row), true);
-            changed(false);
+            changed(true);
         }
         return;
     }
     if (cb->reason == TW_CR_BUTTON_RELEASE && cb->button == 1 && selecting_) {
         selecting_ = false;
         autoscroll_ = 0;
+        hscroll_ = 0;
         if (autoscroll_id_) {
             XtRemoveTimeOut(autoscroll_id_);
             autoscroll_id_ = 0;
