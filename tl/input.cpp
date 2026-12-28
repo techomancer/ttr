@@ -40,6 +40,7 @@ bool Terminal::key(int k, unsigned mods)
     char b[32];
     int m = mod_param(mods);
     bool alt = (mods & (MOD_ALT | MOD_META)) != 0;
+    bool kb = (keyboard_flags() & KB_DISAMBIGUATE) != 0;
 
     /* Cursor keys, Home, End, Begin and F1-F4: one final letter. */
     char letter = 0;
@@ -59,7 +60,11 @@ bool Terminal::key(int k, unsigned mods)
     }
     if (letter) {
         bool fkey = k >= KEY_F1 && k <= KEY_F1 + 3;
-        if (m > 1)
+        /* The kitty protocol has F3 as CSI 13 ~: CSI 1 ; m R is also a
+         * cursor position report. */
+        if (kb && m > 1 && k == KEY_F1 + 2)
+            sprintf(b, "\x1b[13;%d~", m);
+        else if (m > 1)
             sprintf(b, "\x1b[1;%d%c", m, letter);
         else if (fkey || modes_.app_cursor)
             sprintf(b, "\x1bO%c", letter);
@@ -96,6 +101,23 @@ bool Terminal::key(int k, unsigned mods)
         return true;
     }
 
+    /* Kitty's "disambiguate": Enter, Tab and Backspace with modifiers, and
+     * Escape always, as CSI code ; mods u (Shift+Enter is CSI 13 ; 2 u).
+     * Without modifiers the first three keep their bytes, so a shell
+     * still works after a program left the flag on. */
+    if (kb) {
+        int code = k == KEY_ENTER ? 13 : k == KEY_TAB ? 9 : k == KEY_BACKSPACE ? 127
+                   : k == KEY_ESCAPE ? 27 : 0;
+        if (code && (m > 1 || code == 27)) {
+            if (m > 1)
+                sprintf(b, "\x1b[%d;%du", code, m);
+            else
+                sprintf(b, "\x1b[%du", code);
+            reply(b);
+            return true;
+        }
+    }
+
     const char* s = 0;
     switch (k) {
     case KEY_ENTER:
@@ -124,15 +146,25 @@ bool Terminal::key(int k, unsigned mods)
     return true;
 }
 
-void Terminal::text_input(const char* utf8, size_t n, unsigned mods)
+bool Terminal::text_input(const char* utf8, size_t n, unsigned mods, uint32_t key)
 {
+    /* Kitty's "disambiguate": Ctrl, Alt or Meta with a text key as
+     * CSI key ; mods u; plain and Shift-only text stays UTF-8. */
+    if (key && (mods & (MOD_CTRL | MOD_ALT | MOD_META)) &&
+        (keyboard_flags() & KB_DISAMBIGUATE)) {
+        char b[32];
+        sprintf(b, "\x1b[%lu;%du", (unsigned long)key, mod_param(mods));
+        reply(b);
+        return true;
+    }
     if (n == 0)
-        return;
+        return false;
     if (mods & (MOD_ALT | MOD_META)) {
         static const uint8_t esc = 0x1b;
         host_->write_pty(&esc, 1);
     }
     host_->write_pty((const uint8_t*)utf8, n);
+    return true;
 }
 
 void Terminal::paste(const char* utf8, size_t n)

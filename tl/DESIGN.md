@@ -379,7 +379,7 @@ style, charsets, origin, pending wrap), tab stops (bit per column), the
 G0..G3 designations and GL/GR, protected-mode flag. Per terminal: the
 mode bit set, title and icon name plus the XTWINOPS title stack, the
 palette and OSC 4/10/11/12 overrides, cursor shape (DECSCUSR), the kitty
-keyboard flag stack (one per screen, swapped with 1049), the mouse
+keyboard flag stack (one per screen, kept in `Screen`), the mouse
 tracking mode and encoding.
 
 Modes supported from the start (DECSET/DECRST and ANSI SM/RM):
@@ -592,9 +592,24 @@ then encodes according to the active modes:
   8th bit when mode 1034 is set), control-key table, `CSI`/`SS3` cursor
   and function keys with xterm's `;modifier` parameter, DECCKM and
   DECNKM, Backspace as DEL or BS (host option).
-- The kitty keyboard protocol when its flags are set: `CSI u` with
-  disambiguation, event types, alternate keys, all-keys and text
-  reporting, the per-screen flag stack with push/pop/query.
+- The kitty keyboard protocol, built to level 1 only ("disambiguate
+  escape codes", flag 1): `CSI > flags u` pushes, `CSI < n u` pops,
+  `CSI = flags ; mode u` sets the top entry (or a base entry when none
+  is pushed), `CSI ? u` answers `CSI ? flags u`. Flags are masked to the
+  ones implemented, so the answer never claims more. Each screen has a
+  16-deep stack (a push onto a full one drops the oldest); RIS empties
+  both, and plain `CSI u` stays SCORC. While flag 1 is in force: Enter,
+  Tab and Backspace with modifiers send `CSI 13/9/127 ; mods u` (Shift+
+  Enter is `CSI 13 ; 2 u`) and keep their bytes without; Escape sends
+  `CSI 27 u`; Ctrl, Alt or Meta with a text key send `CSI cp ; mods u`
+  with the key's unshifted code point, which the host passes to
+  `text_input()` (tt/pane.cpp takes it from the key's group, level 1
+  keysym); F3 with modifiers is `CSI 13 ; mods ~` (`CSI 1 ; mods R`
+  would be a cursor position report). Plain and Shift-only text, the
+  arrows, the other function keys and the keypad are as in legacy mode.
+  With the flag off the output is the legacy bytes. Event types,
+  alternate keys, all-keys and text reporting (flags 2-16) are not
+  built.
 - Mouse: X10, normal, button-event and any-event tracking in the
   classic, UTF-8, SGR, urxvt and SGR-pixel encodings; alternate scroll
   (mode 1007); focus in/out (mode 1004).

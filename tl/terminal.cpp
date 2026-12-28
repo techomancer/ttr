@@ -78,6 +78,7 @@ Terminal::Terminal()
     cursor_reset(primary_.saved);
     cursor_reset(alt_screen_.saved);
     primary_.has_saved = alt_screen_.has_saved = false;
+    primary_.kb_depth = alt_screen_.kb_depth = 0;
 }
 
 Terminal::~Terminal()
@@ -123,6 +124,7 @@ void Terminal::reset()
     cursor_reset(primary_.saved);
     cursor_reset(alt_screen_.saved);
     primary_.has_saved = alt_screen_.has_saved = false;
+    primary_.kb_depth = alt_screen_.kb_depth = 0;
     Cell b = Cell();
     for (int y = 0; y < rows_; y++) {
         primary_.grid.clear_row(primary_.grid.row(y), b);
@@ -1226,6 +1228,11 @@ void Terminal::csi_dispatch(const Seq& q)
         }
     }
 
+    if (f == 'u' && im == 0) {      /* CSI > u, < u, = u, ? u; plain CSI u restores, above */
+        keyboard_protocol(q);
+        return;
+    }
+
     if (q.priv == '?' && im == 0) {
         switch (f) {
         case 'h': case 'l':
@@ -1270,6 +1277,55 @@ void Terminal::csi_dispatch(const Seq& q)
         sprintf(b, "\x1b[%s%d;%d$y", q.priv == '?' ? "?" : "", m, mode_state(m, q.priv == '?'));
         reply(b);
         return;
+    }
+}
+
+/* The kitty keyboard protocol's negotiation: CSI > flags u pushes,
+ * CSI < n u pops n (1), CSI = flags ; mode u sets the flags in force
+ * (mode 1 to these, 2 adds them, 3 takes them away), CSI ? u asks.
+ * Flags beyond those implemented are dropped, so the answer never
+ * claims more. */
+void Terminal::keyboard_protocol(const Seq& q)
+{
+    Screen& s = screen();
+    const Params& p = q.params;
+    switch (q.priv) {
+    case '?': {
+        char b[24];
+        sprintf(b, "\x1b[?%du", keyboard_flags());
+        reply(b);
+        break;
+    }
+    case '>':
+        if (s.kb_depth == Screen::KB_STACK) {
+            memmove(s.kb_stack, s.kb_stack + 1, Screen::KB_STACK - 1);
+            s.kb_depth--;
+        }
+        s.kb_stack[s.kb_depth++] = (uint8_t)(p.top(0, 0) & KB_SUPPORTED);
+        break;
+    case '<': {
+        int n = p.top(0, 1);
+        s.kb_depth -= n < s.kb_depth ? n : s.kb_depth;
+        break;
+    }
+    case '=': {
+        int f = p.top(0, 0) & KB_SUPPORTED;
+        int mode = p.top(1, 1);
+        if (s.kb_depth == 0) {          /* with nothing pushed, the base entry */
+            s.kb_stack[0] = 0;
+            s.kb_depth = 1;
+        }
+        uint8_t& cur = s.kb_stack[s.kb_depth - 1];
+        if (mode == 1)
+            cur = (uint8_t)f;
+        else if (mode == 2)
+            cur = (uint8_t)(cur | f);
+        else if (mode == 3)
+            cur = (uint8_t)(cur & ~f);
+        break;
+    }
+    default:
+        break;
     }
 }
 

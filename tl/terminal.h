@@ -56,11 +56,20 @@ struct Cursor {
     CharsetState cs;
 };
 
+/* The kitty keyboard protocol's flags (CSI > u and friends); only the
+ * first, "disambiguate escape codes", is implemented. */
+enum { KB_DISAMBIGUATE = 1, KB_SUPPORTED = 1 };
+
 struct Screen {
     Grid grid;
     StyleTable styles;
     Cursor saved;           /* DECSC */
     bool has_saved;
+    /* The keyboard flags stack, each screen its own; the top is in force,
+     * none when empty. Full, a push drops the oldest. */
+    enum { KB_STACK = 16 };
+    uint8_t kb_stack[KB_STACK];
+    int kb_depth;
 };
 
 class Terminal : private ParserSink {
@@ -93,6 +102,12 @@ public:
     bool alt_screen() const { return alt_; }
     const Cursor& cursor() const { return cur_; }
     const Modes& modes() const { return modes_; }
+    /* The kitty keyboard flags in force on the active screen. */
+    int keyboard_flags() const
+    {
+        const Screen& s = screen();
+        return s.kb_depth ? s.kb_stack[s.kb_depth - 1] : 0;
+    }
     CursorStyle cursor_shape() const { return cursor_shape_; }
     const char* title() const { return title_.c_str(); }
     int scroll_top() const { return top_; }
@@ -114,8 +129,12 @@ public:
      * the key has no encoding. Bytes go to Host::write_pty. */
     bool key(int key, unsigned mods);
     /* Text a key produced (UTF-8, already including control characters
-     * from Ctrl). Alt or Meta prefix ESC unless the host says otherwise. */
-    void text_input(const char* utf8, size_t n, unsigned mods);
+     * from Ctrl). Alt or Meta prefix ESC unless the host says otherwise.
+     * key: the key's unshifted code point ('c' for Ctrl+C or Ctrl+Shift+C;
+     * 0: unknown); with the kitty flag "disambiguate" set, Ctrl, Alt or
+     * Meta with it send CSI key ; mods u instead, also when the key made
+     * no text (n 0). Returns false if nothing was sent. */
+    bool text_input(const char* utf8, size_t n, unsigned mods, uint32_t key = 0);
     /* Pasted text: newlines become CR, and with bracketed paste (mode
      * 2004) it is wrapped and stripped of ESC so it cannot end early. */
     void paste(const char* utf8, size_t n);
@@ -257,6 +276,7 @@ private:
     void device_attributes(const Seq& q);
     void window_ops(const Params& p);
     void graphics_attributes(const Params& p);
+    void keyboard_protocol(const Seq& q);
     /* Images */
     enum { MOVE_SIXEL, MOVE_KITTY, MOVE_NONE, MOVE_TOP_LEFT };
     int place_image(uint32_t* px, int w, int h, int cw, int ch, int cols, int rows, int move);

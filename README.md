@@ -704,6 +704,13 @@ shared-memory transmission (programs then fall back to direct),
 z-index, animation or Unicode placeholders. Images are kept in memory
 up to 256 MB (32 MB on IRIX); past that the oldest ones disappear.
 
+**Keyboard.** Programs that ask for kitty's keyboard protocol (level 1,
+"disambiguate escape codes") can tell keys apart that xterm's encoding
+merges: Shift+Enter and Ctrl+Enter from Enter, Ctrl+I from Tab, Escape
+from the start of a sequence, and Ctrl or Alt with any key. Programs
+that don't ask get the usual xterm bytes. The protocol's other levels
+(key releases, alternate keys, reporting every key) are not there yet.
+
 Programs in ttrt get Alt+letter and F10: the menu bar has no keyboard
 shortcuts of its own, so file managers and editors that use those keys
 work as they do in xterm. Open the menus with the mouse.

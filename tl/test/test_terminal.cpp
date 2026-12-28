@@ -630,6 +630,149 @@ void input()
     TL_CHECK_STR(p.reply(), "\x1b[O");
 }
 
+/* The kitty keyboard protocol, flag 1 ("disambiguate escape codes"). */
+void kitty_keyboard()
+{
+    T t(10, 3);
+    /* Query with nothing pushed; push, query, pop. */
+    t.feed("\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?0u");
+    t.feed("\x1b[>1u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?1u");
+    /* Unsupported flags are dropped: the answer never claims them. */
+    t.feed("\x1b[>31u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?1u");
+    t.feed("\x1b[>30u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?0u");
+    t.feed("\x1b[<u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?1u");
+    t.feed("\x1b[<u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?1u");
+    TL_CHECK(t.term.keyboard_flags() == 1);
+    t.feed("\x1b[<u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?0u");
+    /* Underflow: popping more than there is empties the stack. */
+    t.feed("\x1b[>1u\x1b[>1u\x1b[<2u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?0u");
+    t.feed("\x1b[>1u\x1b[<5u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?0u");
+    t.feed("\x1b[<u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?0u");
+
+    /* Set: mode 1 (default) replaces, 2 adds, 3 takes away; with nothing
+     * pushed it sets the base entry, and a pop clears that. */
+    t.feed("\x1b[=1u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?1u");
+    t.feed("\x1b[=1;3u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?0u");
+    t.feed("\x1b[=1;2u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?1u");
+    t.feed("\x1b[=0u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?0u");
+    t.feed("\x1b[=1u\x1b[<u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?0u");
+    /* A set changes only the top entry. */
+    t.feed("\x1b[>1u\x1b[>1u\x1b[=0u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?0u");
+    t.feed("\x1b[<u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?1u");
+    t.feed("\x1b[<u");
+
+    /* Overflow: a full stack drops its oldest entry. */
+    t.feed("\x1b[>1u");
+    for (int i = 0; i < Screen::KB_STACK; i++)
+        t.feed("\x1b[>0u");
+    for (int i = 0; i < Screen::KB_STACK - 1; i++)
+        t.feed("\x1b[<u");
+    t.feed("\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?0u");    /* the 1 at the bottom went */
+    t.feed("\x1b[<u\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?0u");
+
+    /* The main and alternate screens have a stack each. */
+    t.feed("\x1b[>1u\x1b[?1049h\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?0u");
+    t.term.key(KEY_ENTER, MOD_SHIFT);
+    TL_CHECK_STR(t.reply(), "\r");
+    t.feed("\x1b[>1u\x1b[>1u\x1b[?1049l\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?1u");
+    t.feed("\x1b[<u\x1b[?u\x1b[?1049h\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?0u\x1b[?1u");
+    /* RIS clears both. */
+    t.feed("\x1b[?1049l\x1b[>1u\x1b" "c\x1b[?u\x1b[?1049h\x1b[?u");
+    TL_CHECK_STR(t.reply(), "\x1b[?0u\x1b[?0u");
+    t.feed("\x1b[?1049l");
+
+    /* Plain CSI u still restores the cursor (SCORC). */
+    t.feed("\x1b[2;3H\x1b[s\x1b[H\x1b[u");
+    CHECK_CURSOR(t, 2, 1);
+    TL_CHECK_STR(t.reply(), "");
+
+    /* Encoding, flag off: as before. */
+    T k(10, 3);
+    k.term.key(KEY_ENTER, MOD_SHIFT);
+    TL_CHECK_STR(k.reply(), "\r");
+    k.term.key(KEY_ESCAPE, 0);
+    TL_CHECK_STR(k.reply(), "\x1b");
+    TL_CHECK(k.term.text_input("\x03", 1, MOD_CTRL, 'c'));
+    TL_CHECK_STR(k.reply(), "\x03");
+    TL_CHECK(k.term.text_input("x", 1, MOD_ALT, 'x'));
+    TL_CHECK_STR(k.reply(), "\x1bx");
+    TL_CHECK(!k.term.text_input("", 0, MOD_CTRL, ';'));
+    TL_CHECK_STR(k.reply(), "");
+    k.term.key(KEY_F1 + 2, MOD_SHIFT);
+    TL_CHECK_STR(k.reply(), "\x1b[1;2R");
+
+    /* Flag on. */
+    k.feed("\x1b[>1u");
+    k.term.key(KEY_ENTER, MOD_SHIFT);
+    TL_CHECK_STR(k.reply(), "\x1b[13;2u");
+    k.term.key(KEY_ENTER, MOD_CTRL);
+    TL_CHECK_STR(k.reply(), "\x1b[13;5u");
+    k.term.key(KEY_ENTER, 0);
+    TL_CHECK_STR(k.reply(), "\r");
+    k.term.key(KEY_TAB, 0);
+    TL_CHECK_STR(k.reply(), "\t");
+    k.term.key(KEY_TAB, MOD_SHIFT);
+    TL_CHECK_STR(k.reply(), "\x1b[9;2u");
+    k.term.key(KEY_BACKSPACE, 0);
+    TL_CHECK_STR(k.reply(), "\x7f");
+    k.term.key(KEY_BACKSPACE, MOD_CTRL);
+    TL_CHECK_STR(k.reply(), "\x1b[127;5u");
+    k.term.key(KEY_ESCAPE, 0);
+    TL_CHECK_STR(k.reply(), "\x1b[27u");
+    k.term.key(KEY_ESCAPE, MOD_ALT);
+    TL_CHECK_STR(k.reply(), "\x1b[27;3u");
+    TL_CHECK(k.term.text_input("\x03", 1, MOD_CTRL, 'c'));
+    TL_CHECK_STR(k.reply(), "\x1b[99;5u");
+    TL_CHECK(k.term.text_input("\x03", 1, MOD_CTRL | MOD_SHIFT, 'c'));
+    TL_CHECK_STR(k.reply(), "\x1b[99;6u");
+    TL_CHECK(k.term.text_input("x", 1, MOD_ALT, 'x'));
+    TL_CHECK_STR(k.reply(), "\x1b[120;3u");
+    TL_CHECK(k.term.text_input("", 0, MOD_CTRL, ';'));
+    TL_CHECK_STR(k.reply(), "\x1b[59;5u");
+    /* Plain and Shift-only text stays text. */
+    TL_CHECK(k.term.text_input("X", 1, MOD_SHIFT, 'x'));
+    TL_CHECK_STR(k.reply(), "X");
+    TL_CHECK(k.term.text_input("\xc3\xa9", 2, 0, 0xe9));
+    TL_CHECK_STR(k.reply(), "\xc3\xa9");
+    /* Arrows and function keys as before, but F3 with modifiers. */
+    k.term.key(KEY_UP, MOD_CTRL);
+    TL_CHECK_STR(k.reply(), "\x1b[1;5A");
+    k.term.key(KEY_F1 + 2, 0);
+    TL_CHECK_STR(k.reply(), "\x1bOR");
+    k.term.key(KEY_F1 + 2, MOD_SHIFT);
+    TL_CHECK_STR(k.reply(), "\x1b[13;2~");
+    k.term.key(KEY_F1, MOD_SHIFT);
+    TL_CHECK_STR(k.reply(), "\x1b[1;2P");
+    k.term.key(KEY_F1 + 4, MOD_CTRL);
+    TL_CHECK_STR(k.reply(), "\x1b[15;5~");
+    /* Popped: as before again. */
+    k.feed("\x1b[<u");
+    k.term.key(KEY_ENTER, MOD_SHIFT);
+    TL_CHECK_STR(k.reply(), "\r");
+}
+
 } /* namespace */
 
 void tl_test_terminal()
@@ -644,4 +787,5 @@ void tl_test_terminal()
     resizing();
     reflowing();
     input();
+    kitty_keyboard();
 }
