@@ -38,7 +38,7 @@ static void cursor_reset(Cursor& c)
 Terminal::Terminal()
     : host_(&null_host_), alt_(false), cols_(0), rows_(0), scrollback_(0),
       cursor_shape_(CURSOR_BLOCK), top_(0), bot_(0), tabs_(0), title_set_(false), icon_set_(false), title_depth_(0),
-      ambiguous_wide_(false), reflow_(true), backspace_del_(true), mouse_buttons_(0),
+      ambiguous_wide_(false), reflow_(true), backspace_del_(true), modify_other_keys_(0), mouse_buttons_(0),
       mouse_last_col_(-1), mouse_last_row_(-1), sel_anchor_(0), sel_point_(0), sel_alt_(false),
       sel_mode_(SELECT_CHAR), sel_shown_(false), sel_shown_r0_(0), sel_shown_r1_(0),
       sel_shown_c0_(0), sel_shown_c1_(0), bold_bright_(true), full_damage_(true),
@@ -125,6 +125,7 @@ void Terminal::reset()
     cursor_reset(alt_screen_.saved);
     primary_.has_saved = alt_screen_.has_saved = false;
     primary_.kb_depth = alt_screen_.kb_depth = 0;
+    modify_other_keys_ = 0;
     Cell b = Cell();
     for (int y = 0; y < rows_; y++) {
         primary_.grid.clear_row(primary_.grid.row(y), b);
@@ -1242,11 +1243,16 @@ void Terminal::csi_dispatch(const Seq& q)
         case 'J': erase_display(p.top(0, 0), true); return;
         case 'K': erase_line(p.top(0, 0), true); return;
         case 'n': device_status(q); return;
+        case 'm': modify_keys(q); return;           /* XTQMODKEYS */
         case 'S': graphics_attributes(p); return;   /* XTSMGRAPHICS */
         default: return;
         }
     }
 
+    if (q.priv == '>' && im == 0 && (f == 'm' || f == 'n')) {  /* XTMODKEYS */
+        modify_keys(q);
+        return;
+    }
     if (q.priv == '>' && im == 0 && f == 'c') {
         device_attributes(q);
         return;
@@ -1326,6 +1332,36 @@ void Terminal::keyboard_protocol(const Seq& q)
     }
     default:
         break;
+    }
+}
+
+/* xterm's key modifier options, of which only modifyOtherKeys (4) is
+ * built: CSI > 4 ; n m sets it (0-2; mode 3 counts as 2), CSI > 4 m and
+ * CSI > m reset it to 0, CSI > 4 n turns it off, and CSI ? 4 m answers
+ * CSI > 4 ; n m, which sets it back when sent again. */
+void Terminal::modify_keys(const Seq& q)
+{
+    const Params& p = q.params;
+    int which = p.top_count() ? p.top(0, 0) : -1;
+    if (q.final_byte == 'n') {
+        if (which == 4)
+            modify_other_keys_ = 0;
+        return;
+    }
+    if (q.priv == '?') {
+        if (which == 4) {
+            char b[24];
+            sprintf(b, "\x1b[>4;%dm", modify_other_keys_);
+            reply(b);
+        }
+        return;
+    }
+    if (which == -1) {
+        modify_other_keys_ = 0;         /* all to their initial values */
+    } else if (which == 4) {
+        int v = p.top_count() > 1 ? p.top(1, 0) : 0;
+        if (v >= 0 && v <= 3)
+            modify_other_keys_ = v > 2 ? 2 : v;
     }
 }
 

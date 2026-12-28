@@ -773,6 +773,89 @@ void kitty_keyboard()
     TL_CHECK_STR(k.reply(), "\r");
 }
 
+/* xterm's modifyOtherKeys (CSI > 4 ; n m). */
+void modify_other_keys()
+{
+    T t(10, 3);
+    t.feed("\x1b[?4m");
+    TL_CHECK_STR(t.reply(), "\x1b[>4;0m");
+    t.feed("\x1b[>4;2m\x1b[?4m");
+    TL_CHECK_STR(t.reply(), "\x1b[>4;2m");
+    TL_CHECK(t.term.modify_other_keys() == 2);
+    t.feed("\x1b[>4m");                         /* reset */
+    TL_CHECK(t.term.modify_other_keys() == 0);
+    t.feed("\x1b[>4;1m\x1b[>4n");               /* off */
+    TL_CHECK(t.term.modify_other_keys() == 0);
+    t.feed("\x1b[>4;1m\x1b[>m");                /* all reset */
+    TL_CHECK(t.term.modify_other_keys() == 0);
+    t.feed("\x1b[>4;1m\x1b[>1;2m");             /* other resources: ignored */
+    TL_CHECK(t.term.modify_other_keys() == 1);
+    t.feed("\x1b" "c");
+    TL_CHECK(t.term.modify_other_keys() == 0);
+    TL_CHECK_STR(t.reply(), "");
+    TL_CHECK_STR(t.screen(), "");               /* nothing taken for SGR */
+
+    /* Mode 1. */
+    t.feed("\x1b[>4;1m");
+    t.term.key(KEY_ENTER, MOD_SHIFT);
+    TL_CHECK_STR(t.reply(), "\x1b[27;2;13~");
+    t.term.key(KEY_ENTER, 0);
+    TL_CHECK_STR(t.reply(), "\r");
+    t.term.key(KEY_TAB, MOD_CTRL);
+    TL_CHECK_STR(t.reply(), "\x1b[27;5;9~");
+    t.term.key(KEY_TAB, MOD_SHIFT);
+    TL_CHECK_STR(t.reply(), "\x1b[27;2;9~");
+    t.term.key(KEY_BACKSPACE, MOD_ALT);
+    TL_CHECK_STR(t.reply(), "\x1b\x7f");
+    t.term.key(KEY_ESCAPE, MOD_CTRL);
+    TL_CHECK_STR(t.reply(), "\x1b");
+    t.term.key(KEY_ESCAPE, MOD_ALT);
+    TL_CHECK_STR(t.reply(), "\x1b[27;3;27~");
+    t.term.text_input("\x03", 1, MOD_CTRL, 'c', 'c');           /* Ctrl+C stays ^C */
+    TL_CHECK_STR(t.reply(), "\x03");
+    t.term.text_input("\x03", 1, MOD_CTRL | MOD_SHIFT, 'c', 'C');
+    TL_CHECK_STR(t.reply(), "\x1b[27;6;67~");
+    t.term.text_input("x", 1, MOD_ALT, 'x', 'x');
+    TL_CHECK_STR(t.reply(), "\x1b[27;3;120~");
+    t.term.text_input(";", 1, MOD_CTRL, ';', ';');
+    TL_CHECK_STR(t.reply(), "\x1b[27;5;59~");
+    t.term.text_input("", 1, MOD_CTRL, ' ', ' ');               /* Ctrl+Space: NUL */
+    TL_CHECK(t.host.out.size() == 1 && t.host.out.data()[0] == 0);
+    t.host.out.clear();
+    t.term.text_input("", 1, MOD_CTRL | MOD_ALT, ' ', ' ');
+    TL_CHECK_STR(t.reply(), "\x1b[27;7;32~");
+    t.term.text_input("A", 1, MOD_SHIFT, 'a', 'A');
+    TL_CHECK_STR(t.reply(), "A");
+    t.term.key(KEY_UP, MOD_CTRL);
+    TL_CHECK_STR(t.reply(), "\x1b[1;5A");
+
+    /* Mode 2. */
+    t.feed("\x1b[>4;2m");
+    t.term.text_input("\x03", 1, MOD_CTRL, 'c', 'c');
+    TL_CHECK_STR(t.reply(), "\x1b[27;5;99~");
+    t.term.text_input("", 1, MOD_CTRL, ' ', ' ');
+    TL_CHECK_STR(t.reply(), "\x1b[27;5;32~");
+    t.term.text_input(" ", 1, MOD_SHIFT, ' ', ' ');
+    TL_CHECK_STR(t.reply(), "\x1b[27;2;32~");
+    t.term.text_input("A", 1, MOD_SHIFT, 'a', 'A');
+    TL_CHECK_STR(t.reply(), "A");
+    t.term.key(KEY_ESCAPE, MOD_CTRL);
+    TL_CHECK_STR(t.reply(), "\x1b[27;5;27~");
+    t.term.key(KEY_BACKSPACE, MOD_CTRL);
+    TL_CHECK_STR(t.reply(), "\b");
+    t.term.key(KEY_BACKSPACE, MOD_ALT);
+    TL_CHECK_STR(t.reply(), "\x1b[27;3;127~");
+    t.term.text_input("a", 1, 0, 'a', 'a');
+    TL_CHECK_STR(t.reply(), "a");
+
+    /* The kitty protocol wins when both are asked for. */
+    t.feed("\x1b[>1u");
+    t.term.key(KEY_ENTER, MOD_SHIFT);
+    TL_CHECK_STR(t.reply(), "\x1b[13;2u");
+    t.term.text_input("\x03", 1, MOD_CTRL, 'c', 'c');
+    TL_CHECK_STR(t.reply(), "\x1b[99;5u");
+}
+
 } /* namespace */
 
 void tl_test_terminal()
@@ -788,4 +871,5 @@ void tl_test_terminal()
     reflowing();
     input();
     kitty_keyboard();
+    modify_other_keys();
 }

@@ -82,6 +82,16 @@ unsigned mods_of(unsigned state)
     return m;
 }
 
+/* A keysym's code point; 0 when it is not a character. */
+uint32_t keysym_codepoint(KeySym b)
+{
+    if ((b >= 0x20 && b <= 0x7e) || (b >= 0xa0 && b <= 0xff))
+        return (uint32_t)b;                 /* Latin-1 keysyms are their code points */
+    if ((b & 0xff000000UL) == 0x01000000UL)
+        return (uint32_t)(b & 0x00ffffffUL);    /* Unicode keysyms */
+    return 0;
+}
+
 /* The key's code point without Shift, in the keyboard group in use, for
  * the kitty keyboard protocol ('c' for Ctrl+Shift+C, '2' for Ctrl+@ on a
  * US layout); 0 when the keysym is not a character. */
@@ -99,11 +109,7 @@ uint32_t base_codepoint(XEvent* ev, KeySym ks)
     }
     if (b == NoSymbol)
         b = ks;
-    if ((b >= 0x20 && b <= 0x7e) || (b >= 0xa0 && b <= 0xff))
-        return (uint32_t)b;                 /* Latin-1 keysyms are their code points */
-    if ((b & 0xff000000UL) == 0x01000000UL)
-        return (uint32_t)(b & 0x00ffffffUL);    /* Unicode keysyms */
-    return 0;
+    return keysym_codepoint(b);
 }
 
 int key_of(KeySym ks)
@@ -724,12 +730,14 @@ void TermPane::key(TwGridCallbackStruct* cb)
     if (k != tl::KEY_NONE)
         sent = term_.key(k, mods);
     if (!sent) {
-        /* Ctrl or Alt keys carry their unshifted code point, which the
-         * terminal sends instead of the text under the kitty protocol. */
-        uint32_t cp = mods & (tl::MOD_CTRL | tl::MOD_ALT) ? base_codepoint(cb->event, ks) : 0;
+        /* Modified keys carry their code point unshifted (the kitty
+         * protocol's) and shifted (xterm's modifyOtherKeys), which the
+         * terminal may send instead of the text. */
+        uint32_t cp = mods ? base_codepoint(cb->event, ks) : 0;
+        uint32_t shifted = mods ? keysym_codepoint(ks) : 0;
         if (cb->text_len > 0 || cp)
             sent = term_.text_input(cb->text, cb->text_len > 0 ? (size_t)cb->text_len : 0,
-                                    mods, cp);
+                                    mods, cp, shifted);
     }
     if (!sent)
         return;

@@ -118,6 +118,21 @@ bool Terminal::key(int k, unsigned mods)
         }
     }
 
+    /* xterm's modifyOtherKeys: mode 1 takes Enter and Tab with any
+     * modifier (Shift+Tab too) and Escape with more than Ctrl, never
+     * Backspace; mode 2 also Escape with any modifier and Backspace with
+     * more than Ctrl. */
+    if (modify_other_keys_ && m > 1) {
+        int code = k == KEY_ENTER ? 13 : k == KEY_TAB ? 9 : k == KEY_ESCAPE ? 27
+                   : k == KEY_BACKSPACE ? (backspace_del_ ? 127 : 8) : 0;
+        bool more_than_ctrl = (mods & ~(unsigned)MOD_CTRL) != 0;
+        bool take = code == 13 || code == 9 ||
+                    (code == 27 && (modify_other_keys_ == 2 || more_than_ctrl)) ||
+                    ((code == 127 || code == 8) && modify_other_keys_ == 2 && more_than_ctrl);
+        if (take)
+            return other_key(code, mods);
+    }
+
     const char* s = 0;
     switch (k) {
     case KEY_ENTER:
@@ -146,7 +161,17 @@ bool Terminal::key(int k, unsigned mods)
     return true;
 }
 
-bool Terminal::text_input(const char* utf8, size_t n, unsigned mods, uint32_t key)
+/* CSI 27 ; mods ; code ~, xterm's form for a modified "other" key. */
+bool Terminal::other_key(int code, unsigned mods)
+{
+    char b[40];
+    sprintf(b, "\x1b[27;%d;%d~", mod_param(mods), code);
+    reply(b);
+    return true;
+}
+
+bool Terminal::text_input(const char* utf8, size_t n, unsigned mods, uint32_t key,
+                          uint32_t shifted)
 {
     /* Kitty's "disambiguate": Ctrl, Alt or Meta with a text key as
      * CSI key ; mods u; plain and Shift-only text stays UTF-8. */
@@ -156,6 +181,29 @@ bool Terminal::text_input(const char* utf8, size_t n, unsigned mods, uint32_t ke
         sprintf(b, "\x1b[%lu;%du", (unsigned long)key, mod_param(mods));
         reply(b);
         return true;
+    }
+    /* xterm's modifyOtherKeys, as its ModifyOtherKeys() decides. Shift
+     * alone gives the shifted character as text. Keys xterm counts as
+     * control input (code points 0x40-0x7f: letters and @[\]^_`{|}~):
+     * mode 1 leaves them alone with only Ctrl; mode 2 takes them with any
+     * modifier but Shift. Keys that made a control character (Ctrl+2,
+     * Ctrl+Space): mode 1 takes them with more than Ctrl; mode 2 like any
+     * other key, with a modifier other than Shift (and Shift+Space). */
+    uint32_t code = shifted ? shifted : key;
+    if (modify_other_keys_ && code && mods && mods != (unsigned)MOD_SHIFT) {
+        bool control_input = code >= 0x40 && code <= 0x7f;
+        bool alias = n == 1 && ((uint8_t)utf8[0] < 0x20 || (uint8_t)utf8[0] == 0x7f);
+        bool take;
+        if (modify_other_keys_ == 1)
+            take = control_input ? mods != (unsigned)MOD_CTRL
+                   : alias       ? (mods & ~(unsigned)MOD_CTRL) != 0
+                                 : true;
+        else
+            take = true;
+        if (take)
+            return other_key((int)code, mods);
+    } else if (modify_other_keys_ == 2 && mods == (unsigned)MOD_SHIFT && code == ' ') {
+        return other_key(' ', mods);
     }
     if (n == 0)
         return false;

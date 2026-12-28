@@ -102,6 +102,8 @@ public:
     bool alt_screen() const { return alt_; }
     const Cursor& cursor() const { return cur_; }
     const Modes& modes() const { return modes_; }
+    /* xterm's modifyOtherKeys (CSI > 4 ; n m): 0 off, 1, 2. */
+    int modify_other_keys() const { return modify_other_keys_; }
     /* The kitty keyboard flags in force on the active screen. */
     int keyboard_flags() const
     {
@@ -133,8 +135,12 @@ public:
      * key: the key's unshifted code point ('c' for Ctrl+C or Ctrl+Shift+C;
      * 0: unknown); with the kitty flag "disambiguate" set, Ctrl, Alt or
      * Meta with it send CSI key ; mods u instead, also when the key made
-     * no text (n 0). Returns false if nothing was sent. */
-    bool text_input(const char* utf8, size_t n, unsigned mods, uint32_t key = 0);
+     * no text (n 0). shifted: the code point with Shift ('C' for
+     * Ctrl+Shift+C; 0: as key), which xterm's modifyOtherKeys sends as
+     * CSI 27 ; mods ; shifted ~ for the keys its mode picks. Returns false
+     * if nothing was sent. */
+    bool text_input(const char* utf8, size_t n, unsigned mods, uint32_t key = 0,
+                    uint32_t shifted = 0);
     /* Pasted text: newlines become CR, and with bracketed paste (mode
      * 2004) it is wrapped and stripped of ESC so it cannot end early. */
     void paste(const char* utf8, size_t n);
@@ -277,6 +283,8 @@ private:
     void window_ops(const Params& p);
     void graphics_attributes(const Params& p);
     void keyboard_protocol(const Seq& q);
+    void modify_keys(const Seq& q);
+    bool other_key(int code, unsigned mods);
     /* Images */
     enum { MOVE_SIXEL, MOVE_KITTY, MOVE_NONE, MOVE_TOP_LEFT };
     int place_image(uint32_t* px, int w, int h, int cw, int ch, int cols, int rows, int move);
@@ -324,6 +332,7 @@ private:
     bool ambiguous_wide_;
     bool reflow_;
     bool backspace_del_;
+    int modify_other_keys_;     /* xterm's modifyOtherKeys: 0, 1, 2 */
 
     /* Mouse reporting state. */
     int mouse_buttons_;         /* bit per held button 1-3 */

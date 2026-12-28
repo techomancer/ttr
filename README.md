@@ -710,6 +710,8 @@ merges: Shift+Enter and Ctrl+Enter from Enter, Ctrl+I from Tab, Escape
 from the start of a sequence, and Ctrl or Alt with any key. Programs
 that don't ask get the usual xterm bytes. The protocol's other levels
 (key releases, alternate keys, reporting every key) are not there yet.
+Programs that use xterm's modifyOtherKeys instead, such as Vim and
+Emacs, get that too (modes 1 and 2).
 
 Programs in ttrt get Alt+letter and F10: the menu bar has no keyboard
 shortcuts of its own, so file managers and editors that use those keys

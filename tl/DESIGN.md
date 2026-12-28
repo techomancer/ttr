@@ -610,6 +610,17 @@ then encodes according to the active modes:
   With the flag off the output is the legacy bytes. Event types,
   alternate keys, all-keys and text reporting (flags 2-16) are not
   built.
+- xterm's modifyOtherKeys (`CSI > 4 ; n m`, modes 1 and 2; 3 counts as
+  2), for programs that ask for that instead (Vim, Emacs): a modified
+  key xterm's `ModifyOtherKeys()` picks is sent as `CSI 27 ; mods ;
+  code ~`, with the code point after Shift (Ctrl+Shift+A is
+  `CSI 27 ; 6 ; 65 ~`). Mode 1 leaves Ctrl+letter, Backspace and
+  Ctrl+Space (and the other keys that make a control character with
+  Ctrl alone) as they are; mode 2 takes every modified key but Shift
+  with a character (Shift+Space is taken). `CSI > 4 m` and `CSI > m`
+  reset it, `CSI > 4 n` turns it off, `CSI ? 4 m` answers
+  `CSI > 4 ; n m`, RIS clears it. The kitty protocol wins when both are
+  on. Only the `~` form (formatOtherKeys 0) is built.
 - Mouse: X10, normal, button-event and any-event tracking in the
   classic, UTF-8, SGR, urxvt and SGR-pixel encodings; alternate scroll
   (mode 1007); focus in/out (mode 1004).
