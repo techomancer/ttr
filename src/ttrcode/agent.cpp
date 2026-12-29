@@ -1,12 +1,14 @@
 /*
  * ttrcode's agent (ta/DESIGN.md section 7): ttra runs as a child,
- * spoken to through ta::Client. The Agent pane shows the conversation
- * and takes prompts; the agent reads and writes files through the open
- * documents, and runs its commands in terminals in the Agent Commands
- * pane, where the user sees them and can type into them.
+ * spoken to through ta::Client. The Agent pane is one terminal grid:
+ * the conversation, and under it the prompt the user types into
+ * (tl::Prompt), with the agent's questions over it. The agent reads and
+ * writes files through the open documents, and runs its commands in
+ * terminals in the Agent Commands pane, where the user sees them and can
+ * type into them.
  *
- * The Motif text widgets get Latin-1 (the fonts are iso8859-1 and
- * ttrcode sets no locale); the agent speaks UTF-8.
+ * Motif labels get Latin-1 (the fonts are iso8859-1 and ttrcode sets no
+ * locale); the agent and the grid speak UTF-8.
  */
 #include "app.h"
 
@@ -22,8 +24,6 @@
 #include <Xm/Form.h>
 #include <Xm/Label.h>
 #include <Xm/PushB.h>
-#include <Xm/RowColumn.h>
-#include <Xm/Text.h>
 
 namespace ttrcode {
 
@@ -31,9 +31,6 @@ namespace {
 
 const char* const k_modes[3] = { "ask", "auto", "read" };
 const char* const k_mode_labels[3] = { "Ask first", "Automatic", "Read only" };
-
-/* The app, for the translation action (it has no client data). */
-App* s_app;
 
 int mode_index(const char* m)
 {
@@ -114,19 +111,6 @@ void to_latin1(const char* s, size_t n, ta::Buf* out)
     }
 }
 
-void to_utf8(const char* s, ta::Buf* out)
-{
-    for (; *s; s++) {
-        unsigned char c = (unsigned char)*s;
-        if (c < 0x80) {
-            out->push((char)c);
-        } else {
-            out->push((char)(0xc0 | (c >> 6)));
-            out->push((char)(0x80 | (c & 0x3f)));
-        }
-    }
-}
-
 XmString xmstr(const char* s)
 {
     return XmStringCreateLocalized((char*)s);
@@ -155,11 +139,6 @@ void input_cb(XtPointer data, int*, XtInputId*)
     ((App*)data)->agent_readable();
 }
 
-void send_cb(Widget, XtPointer data, XtPointer)
-{
-    ((App*)data)->agent_send();
-}
-
 void new_cb(Widget, XtPointer data, XtPointer)
 {
     ((App*)data)->agent_new();
@@ -173,48 +152,6 @@ void stop_cb(Widget, XtPointer data, XtPointer)
 void mode_cb(Widget w, XtPointer data, XtPointer)
 {
     ((App*)data)->agent_mode_chosen(tx::chosen(w));
-}
-
-void answer_cb(Widget w, XtPointer data, XtPointer)
-{
-    XtPointer i = 0;
-    XtVaGetValues(w, XmNuserData, &i, (char*)0);
-    ((App*)data)->agent_answer((int)(long)i);
-}
-
-void cancel_action(Widget, XEvent*, String*, Cardinal*)
-{
-    if (s_app)
-        s_app->agent_cancel();
-}
-
-XtActionsRec k_actions[] = {
-    { (String)"ttrcodeAgentCancel", cancel_action }
-};
-
-/* Enter sends, Shift+Enter is a new line, Esc stops the agent. */
-const char k_input_keys[] =
-    "~Shift<Key>Return: activate()\n"
-    "~Shift<Key>KP_Enter: activate()\n"
-    "Shift<Key>Return: newline()\n"
-    "<Key>osfCancel: ttrcodeAgentCancel()\n";
-/* (Motif makes Escape osfCancel before translations see it.) */
-
-/* The editor's own keys (Ctrl+`, Alt+0...) from the pane's text. */
-void pane_keys(Widget, XtPointer data, XEvent* ev, Boolean* go_on)
-{
-    if (ev->type != KeyPress)
-        return;
-    KeySym ks = XLookupKeysym(&ev->xkey, 0);
-    unsigned st = ev->xkey.state;
-    /* Ctrl+A and the like stay the text's. */
-    if (!(st & (ControlMask | Mod1Mask)) && ks != XK_F11)
-        return;
-    if ((st & ControlMask) && !(st & (ShiftMask | Mod1Mask)) && ks != XK_grave &&
-        ks != XK_dead_grave && ks != XK_Tab)
-        return;
-    if (((App*)data)->global_key(ks, st))
-        *go_on = False;
 }
 
 Widget attach_all(Widget w)
@@ -551,14 +488,7 @@ void App::agent_follow(const char* path, long line)
 
 Widget App::build_agent(Widget parent)
 {
-    static bool actions_added = false;
-    s_app = this;
-    if (!actions_added) {
-        XtAppAddActions(XtWidgetToApplicationContext(top_), k_actions, 1);
-        actions_added = true;
-    }
-    /* Its size is the dock's: what changes inside (a question coming)
-     * is fitted in it, the conversation giving way. */
+    /* Its size is the dock's. */
     Widget f = XtVaCreateWidget("agent", xmFormWidgetClass, parent, XmNresizePolicy,
                                 XmRESIZE_NONE, (char*)0);
     ag_form_ = f;
@@ -618,75 +548,29 @@ Widget App::build_agent(Widget parent)
     ag_review_n_ = -1;
     ag_review_files_ = -1;
 
-    /* The prompt at the bottom, a question over it, the conversation
-     * above. */
-    Arg args[8];
-    Cardinal n = 0;
-    XtSetArg(args[n], XmNeditMode, XmMULTI_LINE_EDIT); n++;
-    XtSetArg(args[n], XmNrows, 3); n++;
-    XtSetArg(args[n], XmNwordWrap, True); n++;
-    XtSetArg(args[n], XmNscrollHorizontal, False); n++;
-    ag_input_ = XmCreateScrolledText(f, (char*)"prompt", args, n);
-    XtOverrideTranslations(ag_input_, XtParseTranslationTable(k_input_keys));
-    XtAddCallback(ag_input_, XmNactivateCallback, send_cb, this);
-    XtAddEventHandler(ag_input_, KeyPressMask, False, pane_keys, this);
-    XmTextSetString(ag_input_, (char*)ag_draft_.c_str());
-    XmTextSetInsertionPosition(ag_input_, XmTextGetLastPosition(ag_input_));
-    XtManageChild(ag_input_);
-    XtVaSetValues(XtParent(ag_input_), XmNbottomAttachment, XmATTACH_FORM,
-                  XmNleftAttachment, XmATTACH_FORM, XmNrightAttachment, XmATTACH_FORM,
-                  (char*)0);
-
-    /* The question over the prompt: its words and its buttons, one over
-     * the other (a row that wraps in a narrow pane changes its height
-     * with its width, which a form cannot settle). The box stays managed
-     * and empty, and grows when a question comes. */
-    ag_ask_ = XtVaCreateManagedWidget("question", xmRowColumnWidgetClass, f,
-                                      XmNorientation, XmVERTICAL,
-                                      XmNpacking, XmPACK_COLUMN,
-                                      XmNnumColumns, 1,
-                                      XmNmarginHeight, 0,
-                                      XmNbottomAttachment, XmATTACH_WIDGET,
-                                      XmNbottomWidget, XtParent(ag_input_),
-                                      XmNleftAttachment, XmATTACH_FORM,
-                                      XmNrightAttachment, XmATTACH_FORM, (char*)0);
-    ag_ask_label_ = XtVaCreateWidget("asks", xmLabelWidgetClass, ag_ask_,
-                                     XmNalignment, XmALIGNMENT_BEGINNING, (char*)0);
-    Widget rc = ag_ask_;
-    ag_ask_buttons_.clear();
-    for (int i = 0; i < ag_ask_ids_.size(); i++) {
-        Widget b = XtVaCreateManagedWidget("answer", xmPushButtonWidgetClass, rc,
-                                           XmNuserData, (XtPointer)(long)i, (char*)0);
-        XtAddCallback(b, XmNactivateCallback, answer_cb, this);
-        ag_ask_buttons_.push_back(b);
-    }
-
-    /* The conversation: a terminal with no program, which the renderer
-     * writes into. It outlives the pane's widgets. */
+    /* The conversation, with the prompt under it: a terminal with no
+     * program, which the renderer writes into and the user types into.
+     * It outlives the pane's widgets. */
     Widget vw;
     if (ag_view_) {
         vw = ag_view_->rebuild(f);
     } else {
         ag_view_ = new tt::TermPane(f, "conversation", agent_view_options(), this);
         vw = ag_view_->widget();
-        static const char hide_cursor[] = "\033[?25l";
-        ag_view_->show(hide_cursor, sizeof(hide_cursor) - 1);
         ag_view_->show(ag_text_.c_str(), ag_text_.size());
         ag_text_.clear();
+        ag_prompt_.set_hint("Ask the agent here");
+        ag_prompt_.attach(&ag_view_->terminal());
+        ag_view_->refresh();
     }
     XtVaSetValues(vw, XmNtopAttachment, XmATTACH_WIDGET, XmNtopWidget, ag_next_w_,
-                  XmNbottomAttachment, XmATTACH_WIDGET, XmNbottomWidget, ag_ask_,
+                  XmNbottomAttachment, XmATTACH_FORM,
                   XmNleftAttachment, XmATTACH_FORM, XmNrightAttachment, XmATTACH_FORM,
                   (char*)0);
 
-    if (ag_ask_token_ >= 0) {
-        long token = ag_ask_token_;
-        ag_ask_token_ = -1;
-        agent_ask_show(token);
-    }
     agent_status();
     review_status();
-    XtVaSetValues(f, XmNinitialFocus, XtParent(ag_input_), (char*)0);
+    XtVaSetValues(f, XmNinitialFocus, ag_view_->grid(), (char*)0);
     XtManageChild(f);
     /* Its size, now that it has one (the first resize can come early). */
     ag_view_->start();
@@ -697,26 +581,23 @@ void App::drop_agent()
 {
     if (!ag_form_)
         return;
-    char* s = XmTextGetString(ag_input_);
-    ag_draft_.set(s ? s : "");
-    XtFree(s);
     if (ag_view_)
         ag_view_->rebuild(docks_->parking());
     XtDestroyWidget(ag_form_);
-    ag_form_ = ag_input_ = ag_mode_w_ = ag_status_ = ag_ask_ = ag_ask_label_ = 0;
-    ag_stop_ = 0;
+    ag_form_ = ag_mode_w_ = ag_status_ = ag_stop_ = 0;
     ag_review_ = ag_next_w_ = ag_accept_w_ = ag_revert_w_ = 0;
-    ag_ask_buttons_.clear();
     XmProcessTraversal(grid_, XmTRAVERSE_CURRENT);
 }
 
-/* The renderer's output: into the terminal, or kept until it is made. */
+/* The renderer's output: into the terminal, over the prompt, or kept
+ * until the terminal is made. */
 void AgentSink::write(const char* s, size_t n) { app->agent_feed(s, n); }
 
 void App::agent_feed(const char* s, size_t n)
 {
     if (ag_view_) {
-        ag_view_->show(s, n);
+        ag_prompt_.output(s, n);
+        ag_view_->refresh();
         return;
     }
     ag_text_.append(s, n);
@@ -820,12 +701,7 @@ void App::agent_readable()
 
 void App::agent_send()
 {
-    if (!ag_input_)
-        return;
-    char* s = XmTextGetString(ag_input_);
-    ta::Buf text;
-    to_utf8(s ? s : "", &text);
-    XtFree(s);
+    ta::Buf text(ag_prompt_.text());
     size_t a = 0, b = text.size();
     const char* t = text.c_str();
     while (a < b && (t[a] == ' ' || t[a] == '\t' || t[a] == '\n'))
@@ -840,7 +716,7 @@ void App::agent_send()
     }
     ta::Buf prompt;
     prompt.append(t + a, b - a);
-    XmTextSetString(ag_input_, (char*)"");
+    ag_prompt_.commit();
 
     /* The document in front, as the file the request is about, and its
      * selection, sent along. */
@@ -917,16 +793,20 @@ void App::agent_new()
     ag_text_.clear();
     ag_render_->reset();
     if (ag_view_) {
-        static const char clear[] = "\033[H\033[2J\033[?25l";
+        /* The prompt comes off the screen, and back on the new one. */
+        static const char clear[] = "\033[H\033[2J";
+        ag_prompt_.attach(0);
         ag_view_->reset();
         ag_view_->clear_scrollback();
         ag_view_->show(clear, sizeof(clear) - 1);
+        ag_prompt_.attach(&ag_view_->terminal());
+        ag_view_->refresh();
     }
     ag_state_ = "";
     ag_used_ = ag_size_ = 0;
     agent_status();
-    if (ag_input_)
-        XmProcessTraversal(ag_input_, XmTRAVERSE_CURRENT);
+    if (ag_form_ && ag_view_)
+        ag_view_->focus();
 }
 
 /* ttra reads its program, endpoint and model when it starts: a running
@@ -978,28 +858,33 @@ void App::agent_cancel()
 
 /* ---- questions ---- */
 
+/* The question goes over the prompt: what the agent asks, and its
+ * answers by number. */
 void App::agent_ask_show(long token)
 {
     ag_ask_token_ = token;
-    if (!ag_ask_)
-        return;
-    set_label(ag_ask_label_, ag_ask_text_.c_str());
-    for (int i = 0; i < ag_ask_buttons_.size() && i < ag_ask_names_.size(); i++)
-        set_label(ag_ask_buttons_[i], ag_ask_names_[i].c_str());
-    XtManageChild(ag_ask_label_);
+    ta::Buf h("Allow: ");
+    h.append(ag_call_title_.c_str());
+    h.append("?\n");
+    for (int i = 0; i < ag_ask_names_.size() && i < 9; i++)
+        h.appendf("%s%d %s", i ? "   " : "", i + 1, ag_ask_names_[i].c_str());
+    h.append("   (a number answers, Esc stops)");
+    ag_prompt_.set_header(h.c_str(), "1;33");
+    if (ag_view_)
+        ag_view_->refresh();
 }
 
 void App::agent_ask_clear()
 {
+    bool asked = ag_ask_token_ >= 0;
     ag_ask_token_ = -1;
     ag_ask_ids_.clear();
     ag_ask_names_.clear();
-    if (ag_ask_) {
-        XtUnmanageChild(ag_ask_label_);
-        for (int i = 0; i < ag_ask_buttons_.size(); i++)
-            XtDestroyWidget(ag_ask_buttons_[i]);
+    if (asked) {
+        ag_prompt_.set_header(0, 0);
+        if (ag_view_)
+            ag_view_->refresh();
     }
-    ag_ask_buttons_.clear();
 }
 
 void App::agent_answer(int i)
@@ -1008,21 +893,93 @@ void App::agent_answer(int i)
         return;
     long token = ag_ask_token_;
     ttr::Str id = ag_ask_ids_[i], name = ag_ask_names_[i];
-    bool focus_in = ag_form_ && XmGetFocusWidget(top_) &&
-                    XtParent(XmGetFocusWidget(top_)) == XtParent(ag_ask_buttons_[i]);
     agent_ask_clear();
     {
-        ta::Buf u, m("(");
-        to_utf8(name.c_str(), &u);
-        m.append(u.c_str());
+        ta::Buf m("(");
+        m.append(name.c_str());
         m.append(")");
         ag_render_->note(m.c_str());
     }
     ag_state_ = "Working";
     agent_status();
-    if (focus_in && ag_input_)
-        XmProcessTraversal(ag_input_, XmTRAVERSE_CURRENT);
     agent_->answer_permission(token, id.c_str());
+}
+
+/* Keys in the conversation: the prompt's, the question's, Enter sends
+ * and Esc stops the agent. Scrolling, copying and pasting are the
+ * pane's (a paste comes back in pane_paste). */
+bool App::agent_key(TwGridCallbackStruct* cb)
+{
+    KeySym ks = cb->keysym;
+    unsigned mods = tt::key_mods(cb->state);
+    int k = tt::key_code(ks);
+    const unsigned CTRL = tl::MOD_CTRL, SHIFT = tl::MOD_SHIFT, ALT = tl::MOD_ALT;
+    if (k == tl::KEY_ESCAPE) {
+        agent_cancel();
+        return true;
+    }
+    if (mods == SHIFT && (k == tl::KEY_PAGE_UP || k == tl::KEY_PAGE_DOWN || k == tl::KEY_INSERT))
+        return false;
+    if (mods == (CTRL | SHIFT) && (ks == XK_c || ks == XK_C || ks == XK_v || ks == XK_V))
+        return false;
+    Time t = cb->event ? cb->event->xkey.time : CurrentTime;
+    if (ag_ask_token_ >= 0 && !(mods & (CTRL | ALT)) && cb->text_len == 1 &&
+        cb->text[0] >= '1' && cb->text[0] <= '9') {
+        int i = cb->text[0] - '1';
+        if (i < ag_ask_ids_.size())
+            agent_answer(i);
+        else
+            XBell(XtDisplay(top_), 0);
+        return true;
+    }
+    if ((k == tl::KEY_ENTER || k == tl::KEY_KP_ENTER) && !(mods & (SHIFT | CTRL | ALT))) {
+        agent_send();
+        ag_view_->to_bottom();
+        return true;
+    }
+    if (mods == CTRL) {
+        switch (ks) {
+        case XK_c: case XK_C: case XK_Insert:
+            ag_view_->copy(t);
+            return true;
+        case XK_v: case XK_V:
+            ag_view_->paste(t);
+            return true;
+        case XK_u: case XK_U:
+            ag_prompt_.kill_to_start();
+            agent_typed();
+            return true;
+        case XK_k: case XK_K:
+            ag_prompt_.kill_to_end();
+            agent_typed();
+            return true;
+        case XK_w: case XK_W:
+            ag_prompt_.key(tl::KEY_BACKSPACE, CTRL);
+            agent_typed();
+            return true;
+        default:
+            break;
+        }
+    }
+    if (ag_prompt_.key(k, mods)) {
+        agent_typed();
+        return true;
+    }
+    if (k == tl::KEY_NONE && !(mods & (CTRL | ALT)) && cb->text_len > 0) {
+        ag_prompt_.insert(cb->text, (size_t)cb->text_len);
+        agent_typed();
+        return true;
+    }
+    return false;
+}
+
+/* The prompt changed: the conversation shows its end, with the prompt. */
+void App::agent_typed()
+{
+    if (!ag_view_)
+        return;
+    ag_view_->to_bottom();
+    ag_view_->refresh();
 }
 
 /* ---- ta::ClientHandler ---- */
@@ -1138,31 +1095,19 @@ void App::permission(long token, const ta::ToolCallInfo& c, const ta::Permission
     const char* what = !c.title.empty() ? c.title.c_str()
                        : strcmp(ag_call_id_.c_str(), c.id.c_str()) == 0 ? ag_call_title_.c_str()
                                                                          : "go on";
-    ta::Buf q("Allow: ");
-    q.append(what);
-    q.append("?");
-    ag_ask_text_.clear();
-    to_latin1(q.c_str(), q.size(), &ag_ask_text_);
+    {
+        ta::Buf w(what);       /* it may be ag_call_title_'s own text */
+        ag_call_title_ = w.c_str();
+    }
     for (int i = 0; i < count; i++) {
-        ta::Buf l;
-        to_latin1(options[i].name.c_str(), options[i].name.size(), &l);
         ag_ask_ids_.push_back(ttr::Str(options[i].id.c_str()));
-        ag_ask_names_.push_back(ttr::Str(l.c_str()));
+        ag_ask_names_.push_back(ttr::Str(options[i].name.c_str()));
     }
     ag_state_ = "Waiting for your answer";
-    /* The pane comes up to ask (without taking the focus from the
-     * editor), and the buttons are made for the question. */
+    /* The pane comes up to ask, without taking the focus from the
+     * editor. */
     if (!pane_agent_->group)
         docks_->show(pane_agent_);
-    if (ag_ask_) {
-        Widget rc = ag_ask_;
-        for (int i = 0; i < count; i++) {
-            Widget b = XtVaCreateManagedWidget("answer", xmPushButtonWidgetClass, rc,
-                                               XmNuserData, (XtPointer)(long)i, (char*)0);
-            XtAddCallback(b, XmNactivateCallback, answer_cb, this);
-            ag_ask_buttons_.push_back(b);
-        }
-    }
     agent_ask_show(token);
     agent_status();
     XBell(XtDisplay(top_), 0);

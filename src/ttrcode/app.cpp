@@ -317,8 +317,8 @@ App::App(Widget top, const Options& o)
       quick_list_(0), dbg_dlg_(0), dbg_prog_(0), dbg_args_w_(0), dbg_dir_w_(0), bp_dlg_(0),
       bp_at_w_(0), bp_expr_w_(0), bp_list_w_(0), bp_note_w_(0), attach_dlg_(0), about_dlg_(0), results_(0), searched_(false), cur_result_(-1),
       scanned_(0), result_files_(0), fif_case_on_(false), fif_word_on_(false),
-      agent_(0), agent_input_(0), ag_form_(0), ag_input_(0), ag_mode_w_(0),
-      ag_status_(0), ag_ask_(0), ag_ask_label_(0), ag_stop_(0), ag_used_(0), ag_size_(0),
+      agent_(0), agent_input_(0), ag_form_(0), ag_mode_w_(0),
+      ag_status_(0), ag_stop_(0), ag_used_(0), ag_size_(0),
       ag_mode_(0), ag_thinking_(false), ag_ask_token_(-1), ag_term_box_(0), ag_shown_(0),
       ag_making_(0), ag_term_serial_(0), opt_ag_program_(0), opt_ag_endpoint_(0),
       opt_ag_model_(0), opt_ag_mode_(0), opt_ag_follow_(0)
@@ -879,8 +879,8 @@ void App::show_pane(Pane* p)
         XmProcessTraversal(results_, XmTRAVERSE_CURRENT);
     else if (p == pane_build_ && build_list_)
         XmProcessTraversal(build_list_, XmTRAVERSE_CURRENT);
-    else if (p == pane_agent_ && ag_input_)
-        XmProcessTraversal(ag_input_, XmTRAVERSE_CURRENT);
+    else if (p == pane_agent_ && ag_form_ && ag_view_)
+        ag_view_->focus();
     else if (p == pane_agent_cmds_ && ag_shown_ && ag_shown_->pane)
         ag_shown_->pane->focus();
     else if (p == pane_agent_ || p == pane_agent_cmds_ || p == pane_build_)
@@ -2524,26 +2524,8 @@ bool App::pane_key(tt::TermPane* p, TwGridCallbackStruct* cb)
 {
     if (global_key(cb->keysym, cb->state))
         return true;
-    if (p == ag_view_) {
-        /* The conversation takes no input: Esc stops the agent, typing
-         * goes to the prompt below it. */
-        if (cb->keysym == XK_Escape) {
-            agent_cancel();
-            return true;
-        }
-        if (!(cb->state & (ControlMask | Mod1Mask)) && ag_input_ &&
-            (cb->text_len > 0 || cb->keysym == XK_Return)) {
-            XmProcessTraversal(ag_input_, XmTRAVERSE_CURRENT);
-            if (cb->text_len == 1 && (unsigned char)cb->text[0] >= 0x20 &&
-                (unsigned char)cb->text[0] < 0x7f) {
-                char c[2] = { cb->text[0], 0 };
-                XmTextInsert(ag_input_, XmTextGetLastPosition(ag_input_), c);
-                XmTextSetInsertionPosition(ag_input_, XmTextGetLastPosition(ag_input_));
-            }
-            return true;
-        }
-        return false;
-    }
+    if (p == ag_view_)
+        return agent_key(cb);      /* agent.cpp */
     if (p == term_ && !p->running() && (cb->keysym == XK_Return || cb->keysym == XK_KP_Enter)) {
         /* Not from inside the pane's own key callback: it would be
          * deleted under it. */
@@ -2569,6 +2551,28 @@ void App::restart_terminal()
 void App::pane_focus(tt::TermPane*, bool in)
 {
     set_mnemonics(!in);
+}
+
+/* The conversation's prompt takes what is pasted into it. */
+void App::pane_paste(tt::TermPane* p, const char* s, size_t n)
+{
+    if (p != ag_view_)
+        return;
+    ag_prompt_.insert(s, n);
+    agent_typed();
+}
+
+/* The prompt is off the screen while the terminal reflows. */
+void App::pane_resizing(tt::TermPane* p)
+{
+    if (p == ag_view_)
+        ag_prompt_.hide();
+}
+
+void App::pane_resized(tt::TermPane* p)
+{
+    if (p == ag_view_)
+        ag_prompt_.show();
 }
 
 /* ---- colours and settings ---- */

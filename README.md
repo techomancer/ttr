@@ -1079,7 +1079,7 @@ are not shown in the tree.
 | Alt+0, Alt+2 | show or hide the workspace, the bottom area |
 | Alt+3, Alt+4, Alt+5, Alt+6, Alt+7, Alt+8 | Watch, Variables, Registers, Memory, Call Stack, Disassembly (VC6's keys) |
 | Ctrl+` | to the terminal and back |
-| Ctrl+Shift+A | the Agent pane (Enter sends, Shift+Enter a new line, Esc stops the agent) |
+| Ctrl+Shift+A | the Agent pane (Enter sends, Shift+Enter a new line, Up for earlier requests, Esc stops the agent) |
 | F8, Shift+F8 | the next, previous change the agent made |
 | Ctrl+Shift+Enter, Ctrl+Shift+Backspace | accept, revert the agent's change at the caret |
 | Shift+Alt+Enter | full screen with only the text (again, Esc or F11 to come back); on window managers without full-screen support, such as 4Dwm and mwm, the window drops its frame and covers the screen |
@@ -1239,25 +1239,33 @@ and everything it started.
 
 **The agent.** View > Agent (Ctrl+Shift+A) opens a conversation with
 ttra (see "The agent (ttra)" below) in a pane on the right: type a
-request and press Enter (Shift+Enter starts a new line). The file in
+request at the `>` under the conversation and press Enter (Shift+Enter
+starts a new line; Up and Down bring back earlier requests). The file in
 front goes with it, as the one the request is about, and so does its
 selection, if it has one (the pane says which lines). The agent starts
 the first time, in the workspace, and the pane shows its answer, every
 file it reads and every command it runs, and the lines an edit changes
-(`-` before, `+` after). Before an edit or a command it asks under the
-conversation (this once, from now on, or no) unless the drop-down says
+(`-` before, `+` after). Before an edit or a command it asks, over the
+`>` line, with numbered answers (this once, from now on, or no): press
+the number in the pane. It does not ask when the drop-down says
 Automatic; Read only lets it change nothing. Esc in the pane, the Stop
 button or Tools > Stop the Agent ends the turn, a running command
 included; New (or Tools > New Agent Conversation) starts over.
 
-The conversation is drawn as a terminal is, in the Terminal pane's font
-and colours, as ttra draws it in a terminal: the files it reads and the
+The conversation and the request you type are one text grid, drawn as
+a terminal is, in the Terminal pane's fixed-width font and colours, as
+ttra draws it in a terminal: the files it reads and the
 commands it runs on lines of their own (`*`, coloured by kind), an
 edit's lines in red and green, what fails in red, code in the answer in
 a colour of its own, `**bold**` in bold, and the model's thinking, for
 models that send it, dimmed and in italics. Lines wrap at the pane's width
-and wrap again when it changes. Select with the mouse to copy, scroll
-with the wheel or Shift+PgUp; typing there goes to the request box.
+and wrap again when it changes. Select with the mouse to copy (Ctrl+C
+or Ctrl+Shift+C copies to the clipboard), scroll with the wheel or
+Shift+PgUp. In the request, Left and Right move by characters (Ctrl: by
+words), Home and End to the ends of the line (Ctrl: of the request),
+Ctrl+Backspace or Ctrl+W deletes a word, Ctrl+U and Ctrl+K the line
+before and after the caret; Ctrl+V, Ctrl+Shift+V, Shift+Insert and the
+middle button paste into it. The request stays when the pane is closed.
 
 The agent sees the files as the editor has them: an open file's text,
 saved or not. An edit changes the file in the editor as one step, which

@@ -34,7 +34,16 @@ public:
     /* A key before the terminal sees it; true if the host used it. */
     virtual bool pane_key(TermPane*, TwGridCallbackStruct*) { return false; }
     virtual void pane_focus(TermPane*, bool) {}
+    /* An output_only pane: text pasted into it (UTF-8); its terminal is
+     * about to be resized, and has been. */
+    virtual void pane_paste(TermPane*, const char*, size_t) {}
+    virtual void pane_resizing(TermPane*) {}
+    virtual void pane_resized(TermPane*) {}
 };
+
+/* A key as tl has it: KEY_* (KEY_NONE for text keys) and MOD_*. */
+int key_code(KeySym ks);
+unsigned key_mods(unsigned state);
 
 enum BellMode {
     BELL_OFF,
@@ -112,6 +121,11 @@ public:
     /* Bytes for the screen, as if the program had written them (an
      * output_only pane's only input). */
     void show(const char* s, size_t n);
+    /* The grid and the scroll bar brought up to date after the host
+     * fed terminal() itself. */
+    void refresh();
+    /* The view back at the bottom (typing does that). */
+    void to_bottom();
     /* Bytes to the program, as if typed. */
     void send(const char* s, size_t n) { write_pty((const uint8_t*)s, n); }
     /* SIGHUP to the program's process group, waiting up to ms for it. */
@@ -178,7 +192,6 @@ private:
     void spawn(int cols, int rows);
     void ended();
     void update_scrollbar();
-    void to_bottom();
     void own(Atom sel, Time t);
     void copy_to(Atom sel, Time t);
     void request_paste(Atom sel, Time t);

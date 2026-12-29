@@ -165,6 +165,8 @@ tl/
   csi.cpp, esc.cpp, osc.cpp, dcs.cpp, sgr.cpp, modes.cpp
                     interpreter, one file per sequence family
   input.h/.cpp      key, mouse, paste, focus encoders (legacy + kitty keyboard)
+  prompt.h/.cpp     an input line drawn under the output of a terminal
+                    with no program (section 7.1)
   image.h/.cpp      image store and placements
   sixel.cpp         sixel decoder -> image
   view.h            read-only accessors handed to presenters
@@ -629,6 +631,35 @@ then encodes according to the active modes:
 
 Everything the terminal writes toward the application goes through one
 `Host::write_pty()` so replies to queries and key presses stay in order.
+
+### 7.1 A prompt under the output (`tl::Prompt`)
+
+For a terminal with no program that shows a conversation (ttrcode's
+Agent pane), `Prompt` keeps the text the user types and draws it under
+the output, in the same grid and font: a blank line, header lines (a
+question, in a style of their own), then `> ` and the input wrapped at
+the width, with the terminal's cursor at the caret. The host feeds its
+output through `Prompt::output()`, which takes the prompt away, feeds the
+bytes and draws it again; the output never knows it was there:
+
+- Where the output ends is kept as the cursor (`Terminal::cursor()`:
+  place, attributes, a pending wrap) and an anchor (section 5.4) for its
+  row, which drawing the prompt may scroll up. Taking it away clears the
+  rows from there down and puts that cursor back
+  (`Terminal::put_cursor()`), so a line in progress carries on, in its
+  colours, and a wrap that was pending still is.
+- The output's end must stay on the screen: the input shows only the
+  rows around the caret that fit, a header that does not fit is left
+  out, and nothing is drawn in a terminal under three rows or four
+  columns.
+- Before a resize the host calls `hide()` and after it `show()`: reflow
+  then re-wraps only the output, and the prompt is laid out again.
+- Editing is by code point, combining marks kept with their character:
+  Left/Right (Ctrl: words), Home/End (Ctrl: the text), Up/Down between
+  rows and, from the first or last, through what was sent (`commit()`),
+  Backspace/Delete (Ctrl: words), Shift+Enter a new line, Tab a tab;
+  pasted text has CR LF made LF and other controls dropped. Plain Enter
+  and Escape are the host's.
 
 ---
 

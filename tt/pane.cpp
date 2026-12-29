@@ -250,6 +250,16 @@ const char* const k_auto_fonts[] = {
 
 } /* namespace */
 
+int key_code(KeySym ks)
+{
+    return key_of(ks);
+}
+
+unsigned key_mods(unsigned state)
+{
+    return mods_of(state);
+}
+
 TermPane::TermPane(Widget parent, const char* name, const PaneOptions& o, PaneHost* host)
     : host_(host), form_(0), grid_(0), scroll_(0), src_(term_), argv_(dup_list(o.argv)),
       env_(dup_list(o.env)), cwd_(dup_str(o.cwd)), login_(o.login), font_(0),
@@ -423,9 +433,13 @@ void TermPane::start()
         return;
     tw::Surface* s = TwGridSurface(grid_);
     int c = s->fit_cols(), r = s->fit_rows();
+    if (output_only_)
+        host_->pane_resizing(this);
     term_.resize(c, r);
     spawn(c, r);
     update_scrollbar();
+    if (output_only_)
+        host_->pane_resized(this);
 }
 
 void TermPane::spawn(int cols, int rows)
@@ -534,6 +548,14 @@ void TermPane::show(const char* s, size_t n)
     if (!n)
         return;
     term_.feed((const uint8_t*)s, n);
+    if (grid_) {
+        TwGridDamage(grid_);
+        update_scrollbar();
+    }
+}
+
+void TermPane::refresh()
+{
     if (grid_) {
         TwGridDamage(grid_);
         update_scrollbar();
@@ -755,6 +777,8 @@ void TermPane::resized(TwGridCallbackStruct* cb)
 {
     if (!XtIsRealized(grid_))
         return;
+    if (output_only_)
+        host_->pane_resizing(this);
     term_.resize(cb->cols, cb->rows);
     int pw, ph;
     TwGridGetCellSize(grid_, &pw, &ph);
@@ -771,6 +795,8 @@ void TermPane::resized(TwGridCallbackStruct* cb)
         ws.height_px = cb->rows * ch;
         pty_.resize(ws);
     }
+    if (output_only_)
+        host_->pane_resized(this);
     TwGridDamage(grid_);
     update_scrollbar();
 }
@@ -900,7 +926,7 @@ void TermPane::reset_with_tty()
 
 void TermPane::request_paste(Atom sel, Time t)
 {
-    if (running_)
+    if (running_ || output_only_)
         XtGetSelectionValue(grid_, sel, a_utf8_, got_paste_cb, (XtPointer)this, t);
 }
 
@@ -910,14 +936,20 @@ void TermPane::got_paste(Widget w, Atom sel, Atom type, XtPointer value, unsigne
                          int format, bool second_try)
 {
     if (value && format == 8 && type == a_utf8_ && !second_try) {
-        term_.paste((const char*)value, (size_t)length);
+        if (output_only_)
+            host_->pane_paste(this, (const char*)value, (size_t)length);
+        else
+            term_.paste((const char*)value, (size_t)length);
         to_bottom();
     } else if (value && format == 8 && (type == XA_STRING || type == a_text_)) {
         tl::Buffer u;
         const unsigned char* p = (const unsigned char*)value;
         for (unsigned long i = 0; i < length; i++)
             u.append_utf8(p[i]);
-        term_.paste(u.c_str(), u.size());
+        if (output_only_)
+            host_->pane_paste(this, u.c_str(), u.size());
+        else
+            term_.paste(u.c_str(), u.size());
         to_bottom();
     } else if (!second_try) {
         XtGetSelectionValue(w, sel, XA_STRING, got_paste_string_cb, (XtPointer)this,

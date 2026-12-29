@@ -146,6 +146,7 @@ TL_OBJS = $(B)/tl_charset.o \
 	$(B)/tl_input.o \
 	$(B)/tl_kitty.o \
 	$(B)/tl_parser.o \
+	$(B)/tl_prompt.o \
 	$(B)/tl_selection.o \
 	$(B)/tl_style.o \
 	$(B)/tl_terminal.o \
@@ -155,12 +156,13 @@ TL_OBJS = $(B)/tl_charset.o \
 TL_TEST_OBJS = $(B)/tl_test_main.o \
 	$(B)/tl_test_image.o \
 	$(B)/tl_test_parser.o \
+	$(B)/tl_test_prompt.o \
 	$(B)/tl_test_terminal.o \
 	$(B)/tl_test_unicode.o \
 	$(B)/tl_test_view.o \
 	$(B)/tl_test_vterm.o
 TL_TERMINAL_H = tl/terminal.h tl/buffer.h tl/charset.h tl/grid.h tl/host.h tl/image.h \
-	tl/input.h tl/parser.h tl/style.h tl/unicode.h tl/view.h tl/port.h
+	tl/input.h tl/parser.h tl/prompt.h tl/style.h tl/unicode.h tl/view.h tl/port.h
 AR = ar
 
 $(B)/libtl.a: $(TL_OBJS)
@@ -1581,6 +1583,10 @@ $(B)/tl_terminal.o: $(B)/.dir tl/terminal.cpp $(TL_TERMINAL_H)
 	$(COMPILE) -c tl/terminal.cpp -o $@
 $(B)/tl_test_terminal.o: $(B)/.dir tl/test/test_terminal.cpp tl/test/tltest.h $(TL_TERMINAL_H)
 	$(COMPILE) -c tl/test/test_terminal.cpp -o $@
+$(B)/tl_prompt.o: $(B)/.dir tl/prompt.cpp $(TL_TERMINAL_H)
+	$(COMPILE) -c tl/prompt.cpp -o $@
+$(B)/tl_test_prompt.o: $(B)/.dir tl/test/test_prompt.cpp tl/test/tltest.h $(TL_TERMINAL_H)
+	$(COMPILE) -c tl/test/test_prompt.cpp -o $@
 $(B)/tl_selection.o: $(B)/.dir tl/selection.cpp $(TL_TERMINAL_H)
 	$(COMPILE) -c tl/selection.cpp -o $@
 $(B)/tl_input.o: $(B)/.dir tl/input.cpp $(TL_TERMINAL_H)

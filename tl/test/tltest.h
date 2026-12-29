@@ -19,6 +19,7 @@ bool tl_check_str(const char* file, int line, const char* got, const char* want)
 void tl_test_parser();
 void tl_test_unicode();
 void tl_test_terminal();
+void tl_test_prompt();
 void tl_test_vterm();
 void tl_test_view();
 void tl_test_image();

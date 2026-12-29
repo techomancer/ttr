@@ -589,6 +589,20 @@ void Terminal::save_cursor()
     s.has_saved = true;
 }
 
+void Terminal::put_cursor(const Cursor& c)
+{
+    damage_cursor();
+    cur_ = c;
+    if (cur_.x >= cols_) cur_.x = cols_ - 1;
+    if (cur_.y >= rows_) cur_.y = rows_ - 1;
+    if (cur_.x < 0) cur_.x = 0;
+    if (cur_.y < 0) cur_.y = 0;
+    cur_.pending_wrap = c.pending_wrap && cur_.x == cols_ - 1;
+    update_style_id();
+    prev_valid_ = false;
+    damage_cursor();
+}
+
 void Terminal::restore_cursor()
 {
     Screen& s = screen();

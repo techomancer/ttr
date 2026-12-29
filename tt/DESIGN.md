@@ -22,8 +22,11 @@ A pane is assembled from three of ttr's libraries:
 - Two panes have no program of their own. With `no_program` the pane
   holds a pty for programs started elsewhere (the debugger's program in
   ttrcode; `tty_name()`). With `output_only` there is no pty at all:
-  the host puts text in with `show()` and keys go to the host only
-  (ttrcode's conversation with the agent).
+  the host puts text in with `show()` (or feeds `terminal()` and calls
+  `refresh()`), keys go to the host only, a paste comes to the host as
+  text (`pane_paste`), and the host hears of a resize before and after
+  it (`pane_resizing`, `pane_resized`). ttrcode's conversation with the
+  agent is one, with a `tl::Prompt` under the conversation.
 - The program's I/O goes through Xt inputs:
   - Output from the program is read in bounded chunks, so X events
     still get through.
@@ -61,6 +64,10 @@ The host implements `tt::PaneHost`:
 - `pane_context_menu`: Ctrl+button 3.
 - `pane_key`: shortcuts the host takes before the terminal sees them.
 - `pane_focus`: focus in and out of the pane.
+- `pane_paste`, `pane_resizing`, `pane_resized`: for `output_only` panes.
+
+`tt::key_code()` and `tt::key_mods()` turn a KeySym and a modifier
+state into tl's `KEY_*` and `MOD_*`, for a host that handles keys itself.
 
 Menus, settings files, fonts and window size hints also belong to the
 host. The pane provides the commands (`copy`, `paste`, `select_all`,

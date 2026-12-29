@@ -101,6 +101,10 @@ public:
     int cell_text(const Cell& c, uint32_t* out, int max) const;
     bool alt_screen() const { return alt_; }
     const Cursor& cursor() const { return cur_; }
+    /* The cursor put back as cursor() gave it (its place in active
+     * coordinates, attributes, a pending wrap), for a host that draws
+     * under the output and takes it away again (tl::Prompt). */
+    void put_cursor(const Cursor& c);
     const Modes& modes() const { return modes_; }
     /* xterm's modifyOtherKeys (CSI > 4 ; n m): 0 off, 1, 2. */
     int modify_other_keys() const { return modify_other_keys_; }
@@ -116,6 +120,7 @@ public:
     int scroll_bottom() const { return bot_; }
     bool tab_stop(int x) const { return x >= 0 && x < cols_ && tabs_[x]; }
     void set_ambiguous_wide(bool on) { ambiguous_wide_ = on; }
+    bool ambiguous_wide() const { return ambiguous_wide_; }
     /* A cell's size in pixels, for placing images and answering size
      * queries; 0: unknown (images then assume 10 x 20). */
     void set_cell_pixels(int w, int h) { cell_w_ = w; cell_h_ = h; }

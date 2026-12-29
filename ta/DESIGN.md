@@ -275,12 +275,17 @@ call and let the call through when the grading failed.)
 ## 7. In ttrcode
 
 - **An Agent pane** in the dock areas like any other (ttrcode/DESIGN.md
-  section 4.1): the mode, Stop and New at the top, the conversation, a
-  question's buttons when there is one, and a few lines of input below.
-  The conversation is a `tt::TermPane` with no pty (`output_only`) that
-  `ta::Renderer` writes into (section 8): the controls are Motif, the
-  transcript is text in cells. Enter sends, Shift+Enter is a new line, Esc
-  cancels the turn. The pane starts `ttra` when it is first used.
+  section 4.1): the mode, Stop and New at the top, then one terminal
+  grid with the conversation and, under it, the request being typed.
+  The grid is a `tt::TermPane` with no pty (`output_only`) that
+  `ta::Renderer` writes into (section 8) through a `tl::Prompt`, which
+  draws the input under the conversation and takes it away while more
+  comes (tl/DESIGN.md section 7.1): the controls are Motif, the
+  conversation and what is typed are text in cells, in one fixed-width
+  font. A question goes over the input, its answers numbered; a digit
+  answers. Enter sends, Shift+Enter is a new line, Up and Down bring
+  back earlier requests, Esc cancels the turn. The pane starts `ttra`
+  when it is first used.
 - **Reading** (`fs/read_text_file`) answers from the open `te::Document`
   if there is one, so the model sees what the user sees, saved or not.
 - **Writing** (`fs/write_text_file`) replaces the hunks of a line diff

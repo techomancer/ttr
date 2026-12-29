@@ -18,6 +18,7 @@
 #include "../../te/view.h"
 #include "../../th/scheme.h"
 #include "../../th/theme.h"
+#include "../../tl/prompt.h"
 #include "../../tt/pane.h"
 #include "../../tx/dock.h"
 #include "../../tx/pages.h"
@@ -294,6 +295,9 @@ public:
     void pane_exited(tt::TermPane* p, int code);
     bool pane_key(tt::TermPane* p, TwGridCallbackStruct* cb);
     void pane_focus(tt::TermPane* p, bool in);
+    void pane_paste(tt::TermPane* p, const char* s, size_t n);
+    void pane_resizing(tt::TermPane* p);
+    void pane_resized(tt::TermPane* p);
 
     /* PaneBuilder: the docks' panes (dock.h). */
     Widget build_pane(Pane* p, Widget parent);
@@ -442,6 +446,8 @@ private:
     void agent_status();
     tt::PaneOptions agent_view_options();
     void agent_ask_show(long token);
+    bool agent_key(TwGridCallbackStruct* cb);
+    void agent_typed();
     void agent_ask_clear();
     AgentTerm* agent_term(const char* id);
     AgentTerm* agent_term_of(tt::TermPane* p);
@@ -728,16 +734,15 @@ private:
     XtInputId agent_input_;
     ttr::Str agent_program_, agent_endpoint_, agent_model_, agent_mode_;
     /* Its pane's widgets (0 while closed). */
-    Widget ag_form_, ag_input_, ag_mode_w_, ag_status_, ag_ask_, ag_ask_label_,
-        ag_stop_;
-    ttr::Vector<Widget> ag_ask_buttons_;
+    Widget ag_form_, ag_mode_w_, ag_status_, ag_stop_;
     /* The conversation: a terminal with no program (made with the pane,
-     * kept when it closes), and what draws into it. */
+     * kept when it closes), what draws into it, and the prompt typed
+     * into it under the conversation (kept while the pane is closed). */
     tt::TermPane* ag_view_;
     AgentSink ag_sink_;
     ta::Renderer* ag_render_;
+    tl::Prompt ag_prompt_;
     ta::Buf ag_text_;           /* for the terminal, before it is made */
-    ta::Buf ag_draft_;          /* the input while the pane is closed */
     ta::Buf ag_pending_;        /* a prompt waiting for the agent to start, UTF-8 */
     ttr::Str ag_pending_file_;
     ttr::Str ag_pending_sel_uri_;   /* and the selection sent with it */
@@ -752,8 +757,7 @@ private:
     int ag_mode_;               /* 0 ask, 1 auto, 2 read */
     bool ag_thinking_;
     long ag_ask_token_;         /* -1: nothing asked */
-    ttr::Vector<ttr::Str> ag_ask_ids_, ag_ask_names_;
-    ta::Buf ag_ask_text_;
+    ttr::Vector<ttr::Str> ag_ask_ids_, ag_ask_names_;   /* UTF-8 */
     ttr::Str ag_call_id_, ag_call_title_;  /* the last call announced */
     /* Agent Commands. */
     Widget ag_term_box_;

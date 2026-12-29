@@ -41,6 +41,7 @@ int main(int argc, char** argv)
     tl_test_parser();
     tl_test_unicode();
     tl_test_terminal();
+    tl_test_prompt();
     tl_test_view();
     tl_test_image();
     tl_test_vterm();
