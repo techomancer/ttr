@@ -105,8 +105,9 @@ programs follow (see [Colors and themes](#colors-and-themes)).
   and save; two directories as one tree, with files copied and deleted
   across; three-way merges, also as git's mergetool (see "The compare
   tool" below).
-- **ttrn**, a notepad: one text file in a plain window with a menu bar,
-  ttrcode's editor and nothing else (see "The notepad" below).
+- **ttrn**, a notepad: a text file in a plain window with a menu bar,
+  ttrcode's editor and nothing else, more files in tabs when you ask for
+  them (see "The notepad" below).
 - **ttrf**, the ttr falling block game: marathon, 40 lines and two-player
   versus on one keyboard, by the modern rules (SRS, the seven-bag, the
   usual scores), classic blocks or neon lines, in a window or full screen,
@@ -970,7 +971,7 @@ syntax colors, as in ttrcode.
 
 ### The notepad (ttrn)
 
-ttrn is a notepad for the desktop: one text file in a window with a menu
+ttrn is a notepad for the desktop: a text file in a window with a menu
 bar and a status line, edited with ttrcode's editor (the same keys,
 mouse, syntax colors and fonts) and nothing more. It is a program of its
 own, so ttre stays your terminal `$EDITOR`.
@@ -978,17 +979,27 @@ own, so ttre stays your terminal `$EDITOR`.
 ```sh
 ttrn notes.txt
 ttrn +120 src/main.c        # at line 120
+ttrn a.txt b.txt            # in two tabs
 ttrn                        # an empty "Untitled"
 ```
 
-A file that does not exist yet is made when you save it. Each window has
-one file; File > New Window (Ctrl+Shift+N) opens another ttrn.
+A file that does not exist yet is made when you save it. New and Open
+work in the file you see, as in Notepad. To keep more files open, use
+File > New Tab, File > Open in New Tab, or name several files on the
+command line: the tabs appear under the menu bar, and go away again when
+only one file is left. Opening a file that is open already shows its tab.
+A tab's x button, or a middle click on the tab, closes it; closing the
+last one leaves an empty "Untitled". File > New Window (Ctrl+Shift+N)
+opens another ttrn.
 
 | Key | Does |
 |---|---|
-| Ctrl+N, Ctrl+Shift+N | a new file here, a new window |
-| Ctrl+O, Ctrl+S, Ctrl+Shift+S | open, save, save under another name |
-| Ctrl+Q | quit (asks about unsaved changes) |
+| Ctrl+N, Ctrl+T, Ctrl+Shift+N | a new file here, in a new tab, in a new window |
+| Ctrl+O, Ctrl+Shift+O | open here, open in a new tab |
+| Ctrl+S, Ctrl+Shift+S | save, save under another name |
+| Ctrl+W, Ctrl+F4 | close the tab (asks about unsaved changes) |
+| Ctrl+Tab, Ctrl+Shift+Tab | the next tab, the previous one |
+| Ctrl+Q | quit (asks about each file with unsaved changes) |
 | Ctrl+Z, Ctrl+Y | undo, redo |
 | Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | cut, copy, paste, select all |
 | Ctrl+F, F3, Shift+F3 | find (Match case, Whole words), find the next, the previous |
@@ -998,8 +1009,8 @@ one file; File > New Window (Ctrl+Shift+N) opens another ttrn.
 
 The rest of the editing keys are ttrcode's. Saving over a file another
 program changed since ttrn read it asks first, and when the file changes
-on disk while you are elsewhere, ttrn offers to reload it (File >
-Reload does it by hand). The status line shows the cursor's line and
+on disk while you are elsewhere, ttrn offers to reload it when you come
+back to its window or its tab (File > Reload does it by hand). The status line shows the cursor's line and
 column, the language, the encoding and the line endings, and OVR while
 Insert has typing overwrite the text; View turns it
 off, and turns on line numbers, syntax colors and visible spaces and

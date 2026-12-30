@@ -41,6 +41,7 @@
 
 using ttr::Str;
 using ttr::scaled;
+using ttr::scaled_line;
 
 namespace ttrn {
 
@@ -84,6 +85,46 @@ void find_button_cb(Widget, XtPointer data, XtPointer)
 {
     g_app->find_button((int)(long)data);
 }
+
+void tab_cb(Widget w, XtPointer, XtPointer call)
+{
+    g_app->tab_chosen(w, ((XmToggleButtonCallbackStruct*)call)->set != 0);
+}
+
+void tab_close_cb(Widget w, XtPointer, XtPointer)
+{
+    g_app->tab_close(w);
+}
+
+/* The middle button on a tab closes it. Motif's own button 2 on a
+ * toggle starts a drag, which grabs the pointer: the tabs' translations
+ * replace it with these actions. */
+void close_tab_action(Widget w, XEvent*, String*, Cardinal*)
+{
+    g_app->tab_close(w);
+}
+
+void no_action(Widget, XEvent*, String*, Cardinal*)
+{
+}
+
+XtTranslations tab_translations(Widget w)
+{
+    static XtTranslations t = 0;
+    if (!t) {
+        static XtActionsRec actions[] = {
+            { (char*)"ttrnCloseTab", close_tab_action },
+            { (char*)"ttrnNothing", no_action }
+        };
+        XtAppAddActions(XtWidgetToApplicationContext(w), actions, XtNumber(actions));
+        t = XtParseTranslationTable("<Btn2Down>: ttrnNothing()\n"
+                                    "<Btn2Up>: ttrnCloseTab()");
+    }
+    return t;
+}
+
+/* The tabs' close buttons: an 8x7 cross. */
+const unsigned char k_close_bits[] = { 0xc3, 0x66, 0x3c, 0x18, 0x3c, 0x66, 0xc3 };
 
 void settings_pressed(void* data, int which)
 {
@@ -199,9 +240,9 @@ Str settings_path()
 }
 
 App::App(Widget top, const Options& o, const char* program)
-    : top_(top), form_(0), bar_(0), status_form_(0), status_pos_(0), status_info_(0),
+    : top_(top), form_(0), bar_(0), tabs_(0), status_form_(0), status_pos_(0), status_info_(0),
       status_note_(0), menu_numbers_(0), menu_status_(0), menu_syntax_(0), menu_ws_(0),
-      editor_(0), doc_(0), mtime_(0), asked_disk_(false), opt_(o), program_(program),
+      editor_(0), doc_(0), cur_(0), close_pixmap_(0), opt_(o), program_(program),
       answer_(-1), find_dlg_(0), find_what_(0), replace_label_(0), replace_with_(0),
       case_toggle_(0), word_toggle_(0), match_case_(false), whole_word_(false), opt_font_(0),
       opt_tab_(0), opt_indent_(0), opt_spaces_(0), opt_auto_(0), opt_numbers_(0), opt_line_(0),
@@ -209,8 +250,10 @@ App::App(Widget top, const Options& o, const char* program)
       opt_text_(0)
 {
     g_app = this;
+    th::find_theme(opt_.ui_theme.empty() ? tx::ttr_theme() : opt_.ui_theme.c_str(), &theme_);
     form_ = XtVaCreateWidget("form", xmFormWidgetClass, top_, (char*)0);
     make_menus(form_);
+    make_tabs(form_);
     make_status(form_);
     tg::EditorSetup s;
     s.font = opt_.font.empty() ? opt_.auto_font.c_str() : opt_.font.c_str();
@@ -230,7 +273,8 @@ App::App(Widget top, const Options& o, const char* program)
                   XmNbottomAttachment, XmATTACH_WIDGET, XmNbottomWidget, status_form_,
                   (char*)0);
     set_scheme(opt_.scheme.c_str());
-    new_doc();
+    add_doc();
+    show_doc(0);
     apply_options();
     XtVaSetValues(form_, XmNinitialFocus, editor_->widget(), (char*)0);
     XtManageChild(form_);
@@ -244,7 +288,8 @@ App::App(Widget top, const Options& o, const char* program)
 App::~App()
 {
     delete editor_;
-    delete doc_;
+    for (int i = 0; i < docs_.size(); i++)
+        delete docs_[i];
     delete opt_font_;
 }
 
@@ -254,9 +299,9 @@ void App::realized()
     update_status();
 }
 
-const char* App::name() const
+const char* App::name(const Doc* d) const
 {
-    return path_.empty() ? "Untitled" : base_name(path_.c_str());
+    return !d || d->path.empty() ? "Untitled" : base_name(d->path.c_str());
 }
 
 /* ---- the window ---- */
@@ -282,11 +327,15 @@ void App::make_menus(Widget form)
             XtVaSetValues(bar_, XmNmenuHelpWidget, c, (char*)0);
     }
     menu_item(m[0], "New", 'N', "Ctrl+N", CMD_NEW);
+    menu_item(m[0], "New Tab", 'T', "Ctrl+T", CMD_NEW_TAB);
     menu_item(m[0], "New Window", 'W', "Ctrl+Shift+N", CMD_NEW_WINDOW);
     menu_item(m[0], "Open...", 'O', "Ctrl+O", CMD_OPEN);
+    menu_item(m[0], "Open in New Tab...", 'p', "Ctrl+Shift+O", CMD_OPEN_TAB);
     menu_item(m[0], "Save", 'S', "Ctrl+S", CMD_SAVE);
     menu_item(m[0], "Save As...", 'A', "Ctrl+Shift+S", CMD_SAVE_AS);
     menu_item(m[0], "Reload", 'R', 0, CMD_RELOAD);
+    separator(m[0]);
+    menu_item(m[0], "Close Tab", 'C', "Ctrl+W", CMD_CLOSE_TAB);
     separator(m[0]);
     menu_item(m[0], "Exit", 'x', "Ctrl+Q", CMD_EXIT);
 
@@ -312,6 +361,9 @@ void App::make_menus(Widget form)
     menu_status_ = toggle_item(m[3], "Status Bar", 'S', CMD_STATUS_BAR, opt_.status_bar);
     menu_syntax_ = toggle_item(m[3], "Syntax Colors", 'y', CMD_SYNTAX, opt_.syntax);
     menu_ws_ = toggle_item(m[3], "Spaces and Tabs", 'p', CMD_WHITESPACE, opt_.show_whitespace);
+    separator(m[3]);
+    menu_item(m[3], "Next Tab", 'N', "Ctrl+Tab", CMD_NEXT_TAB);
+    menu_item(m[3], "Previous Tab", 'v', "Ctrl+Shift+Tab", CMD_PREV_TAB);
 
     menu_item(m[4], "Settings...", 'S', 0, CMD_SETTINGS);
 
@@ -380,49 +432,238 @@ void App::update_status(const char* note)
         set_label(status_note_, *note ? note : " ");
 }
 
-/* ---- the document ---- */
+/* ---- the documents and their tabs ---- */
 
-void App::new_doc()
+/* A row of tabs under the menu bar, managed while two or more files are
+ * open: with one, ttrn looks as Notepad does. */
+void App::make_tabs(Widget form)
 {
-    Doc* old = doc_;
-    doc_ = new Doc;
-    setup_view();
-    editor_->set_view(&doc_->view);
-    delete old;
-    asked_disk_ = false;
+    tabs_ = XtVaCreateWidget("tabs", xmRowColumnWidgetClass, form,
+                             XmNorientation, XmHORIZONTAL,
+                             XmNpacking, XmPACK_TIGHT,
+                             XmNspacing, 0, XmNmarginHeight, 0, XmNmarginWidth, 0,
+                             XmNtopAttachment, XmATTACH_WIDGET, XmNtopWidget, bar_,
+                             XmNleftAttachment, XmATTACH_FORM,
+                             XmNrightAttachment, XmATTACH_FORM, (char*)0);
 }
 
-void App::setup_view()
+void App::make_close_pixmap()
 {
-    te::View& v = doc_->view;
+    Pixel fg, bg;
+    int depth;
+    XtVaGetValues(tabs_, XmNforeground, &fg, XmNbackground, &bg, XmNdepth, &depth, (char*)0);
+    close_pixmap_ = XCreatePixmapFromBitmapData(XtDisplay(tabs_),
+                                                RootWindowOfScreen(XtScreen(tabs_)),
+                                                (char*)k_close_bits, 8, 7, fg, bg,
+                                                (unsigned)depth);
+}
+
+Doc* App::add_doc()
+{
+    Doc* d = new Doc;
+    d->tab = XtVaCreateManagedWidget("tab", xmToggleButtonWidgetClass, tabs_,
+                                     XmNindicatorOn, False,
+                                     XmNshadowThickness, scaled_line(2),
+                                     XmNfillOnSelect, True,
+                                     XmNselectColor, tab_fill(),
+                                     XmNtraversalOn, False,
+                                     XmNmarginWidth, scaled(8), (char*)0);
+    XtAddCallback(d->tab, XmNvalueChangedCallback, tab_cb, 0);
+    XtOverrideTranslations(d->tab, tab_translations(d->tab));
+    if (!close_pixmap_)
+        make_close_pixmap();
+    d->close = XtVaCreateManagedWidget("close", xmPushButtonWidgetClass, tabs_,
+                                       XmNlabelType, XmPIXMAP,
+                                       XmNlabelPixmap, close_pixmap_,
+                                       XmNshadowThickness, scaled_line(1),
+                                       XmNhighlightThickness, 0,
+                                       XmNtraversalOn, False,
+                                       XmNmarginWidth, scaled(3), XmNmarginHeight, scaled(3),
+                                       (char*)0);
+    XtAddCallback(d->close, XmNactivateCallback, tab_close_cb, 0);
+    docs_.push_back(d);
+    setup_view(d);
+    update_tab(d);
+    return d;
+}
+
+Doc* App::fresh(int i)
+{
+    Doc* old = docs_[i];
+    Doc* d = new Doc;
+    d->tab = old->tab;
+    d->close = old->close;
+    docs_[i] = d;
+    setup_view(d);
+    if (doc_ == old) {
+        doc_ = d;
+        editor_->set_view(&d->view);
+    }
+    delete old;
+    update_tab(d);
+    return d;
+}
+
+void App::show_doc(int i)
+{
+    cur_ = i;
+    doc_ = docs_[i];
+    for (int k = 0; k < docs_.size(); k++)
+        XmToggleButtonSetState(docs_[k]->tab, k == i, False);
+    editor_->set_view(&doc_->view);
+    update_title();
+    update_status("");
+}
+
+bool App::close_doc(int i)
+{
+    Doc* d = docs_[i];
+    if (d->text.modified()) {
+        if (i != cur_)
+            show_doc(i);
+        if (!ask_to_save())
+            return false;
+    }
+    if (docs_.size() == 1) {
+        fresh(0);
+        update_title();
+        update_status("");
+        return true;
+    }
+    XtDestroyWidget(d->tab);
+    XtDestroyWidget(d->close);
+    docs_.remove_at(i);
+    /* The tab to the right takes its place, or the one to the left. */
+    int next = cur_;
+    if (i < cur_)
+        next = cur_ - 1;
+    else if (next >= docs_.size())
+        next = docs_.size() - 1;
+    show_doc(next);
+    delete d;
+    update_tabs();
+    return true;
+}
+
+/* The same name, or the same file under another name (a link, ".."). */
+int App::find_path(const char* path) const
+{
+    struct stat a, b;
+    bool have = stat(path, &a) == 0;
+    for (int i = 0; i < docs_.size(); i++) {
+        const char* p = docs_[i]->path.c_str();
+        if (!*p)
+            continue;
+        if (strcmp(p, path) == 0 ||
+            (have && stat(p, &b) == 0 && a.st_dev == b.st_dev && a.st_ino == b.st_ino))
+            return i;
+    }
+    return -1;
+}
+
+void App::load(int i, const char* path)
+{
+    Doc* d = fresh(i);
+    d->path = path;
+    int err = te::load_file(d->text, path, &d->mtime);
+    if (err && err != ENOENT) {
+        error("Cannot open", path, err);
+        d = fresh(i);
+    }
+    if (err == ENOENT)
+        d->mtime = 0;
+    setup_view(d);
+    update_tab(d);
+    if (d == doc_) {
+        editor_->set_view(&d->view);
+        update_title();
+        update_status(err == ENOENT ? "A new file: it is made when you save." : "");
+    }
+}
+
+void App::open(const char* path)
+{
+    int at = find_path(path);
+    if (at >= 0) {
+        show_doc(at);
+        check_disk();
+        return;
+    }
+    /* An untouched "Untitled" gives way to the file. */
+    if (doc_->path.empty() && !doc_->text.modified() && doc_->text.lines() == 1 &&
+        doc_->text.length(0) == 0) {
+        at = cur_;
+    } else {
+        add_doc();
+        at = docs_.size() - 1;
+        show_doc(at);
+    }
+    load(at, path);
+    update_tabs();
+}
+
+void App::update_tabs()
+{
+    bool show = docs_.size() > 1;
+    if (show == (XtIsManaged(tabs_) != False))
+        return;
+    if (show) {
+        XtManageChild(tabs_);
+        XtVaSetValues(editor_->widget(), XmNtopWidget, tabs_, (char*)0);
+    } else {
+        XtVaSetValues(editor_->widget(), XmNtopWidget, bar_, (char*)0);
+        XtUnmanageChild(tabs_);
+    }
+}
+
+void App::update_tab(Doc* d)
+{
+    char label[600];
+    bool mod = d->text.modified();
+    snprintf(label, sizeof(label), "%s%s", name(d), mod ? " *" : "");
+    set_label(d->tab, label);
+    d->shown_modified = mod;
+}
+
+/* The tabs work as radio buttons, kept by hand: choosing the current
+ * tab again leaves it chosen. */
+void App::tab_chosen(Widget tab, bool set)
+{
+    for (int i = 0; i < docs_.size(); i++) {
+        if (docs_[i]->tab != tab)
+            continue;
+        if (i != cur_) {
+            show_doc(i);
+            check_disk();
+        } else if (!set) {
+            XmToggleButtonSetState(tab, True, False);
+        }
+    }
+    editor_->focus();
+}
+
+void App::tab_close(Widget w)
+{
+    for (int i = 0; i < docs_.size(); i++)
+        if (docs_[i]->tab == w || docs_[i]->close == w) {
+            close_doc(i);
+            break;
+        }
+    editor_->focus();
+}
+
+void App::setup_view(Doc* d)
+{
+    te::View& v = d->view;
     v.tab_width = opt_.tab_width > 0 ? opt_.tab_width : 8;
     v.indent_width = opt_.indent_width > 0 ? opt_.indent_width : 0;
     v.insert_spaces = opt_.insert_spaces;
     v.auto_indent = opt_.auto_indent;
     v.show_whitespace = opt_.show_whitespace;
-    v.set_syntax(opt_.syntax ? &doc_->syntax : 0);
+    v.set_syntax(opt_.syntax ? &d->syntax : 0);
     if (opt_.syntax)
-        doc_->syntax.set_language(te::language_for(
-            path_.empty() ? "" : path_.c_str(), doc_->text.line(0), doc_->text.length(0)));
-}
-
-void App::open(const char* path)
-{
-    path_ = path;
-    new_doc();
-    int err = te::load_file(doc_->text, path, &mtime_);
-    if (err && err != ENOENT) {
-        error("Cannot open", path, err);
-        path_ = "";
-        new_doc();
-        mtime_ = 0;
-    }
-    if (err == ENOENT)
-        mtime_ = 0;
-    setup_view();
-    editor_->set_view(&doc_->view);
-    update_title();
-    update_status(err == ENOENT ? "A new file: it is made when you save." : "");
+        d->syntax.set_language(te::language_for(
+            d->path.empty() ? "" : d->path.c_str(), d->text.line(0), d->text.length(0)));
 }
 
 void App::go_to_line(long line)
@@ -433,23 +674,25 @@ void App::go_to_line(long line)
 
 bool App::save()
 {
-    if (path_.empty())
+    Doc* d = doc_;
+    if (d->path.empty())
         return save_as();
     /* Changed by another program since it was read or saved? */
     struct stat st;
-    if (mtime_ && stat(path_.c_str(), &st) == 0 && st.st_mtime != mtime_) {
+    if (d->mtime && stat(d->path.c_str(), &st) == 0 && st.st_mtime != d->mtime) {
         char m[1200];
         snprintf(m, sizeof(m), "%s has been changed by another program since it was opened.\n"
-                               "Save over it?", path_.c_str());
+                               "Save over it?", d->path.c_str());
         if (ask(m, "Save", 0, "Cancel") != 0)
             return false;
     }
-    int err = te::save_file(doc_->text, path_.c_str(), &mtime_);
+    int err = te::save_file(d->text, d->path.c_str(), &d->mtime);
     if (err) {
-        error("Cannot save", path_.c_str(), err);
+        error("Cannot save", d->path.c_str(), err);
         return false;
     }
-    asked_disk_ = false;
+    d->asked_disk = false;
+    update_tab(d);
     update_title();
     update_status("Saved.");
     return true;
@@ -457,6 +700,7 @@ bool App::save()
 
 bool App::save_as()
 {
+    Doc* d = doc_;
     Str p;
     if (!ask_file("Save As", true, &p))
         return false;
@@ -467,15 +711,18 @@ bool App::save_as()
         if (ask(m, "Replace", 0, "Cancel") != 0)
             return false;
     }
-    Str old = path_;
-    path_ = p;
-    mtime_ = 0;
+    Str old = d->path;
+    time_t old_mtime = d->mtime;
+    d->path = p;
+    d->mtime = 0;
     if (!save()) {
-        path_ = old;
+        d->path = old;
+        d->mtime = old_mtime;
         return false;
     }
-    setup_view();
+    setup_view(d);
     editor_->changed(false);
+    update_tab(d);
     update_title();
     return true;
 }
@@ -493,25 +740,28 @@ bool App::ask_to_save()
     return a == 1;
 }
 
-/* After the window gets the focus back: a file another program changed
- * is offered for reloading, once per change, never reloaded unasked. */
+/* After the window gets the focus back, or a tab is chosen: a file
+ * another program changed is offered for reloading, once per change,
+ * never reloaded unasked. */
 void App::check_disk()
 {
+    Doc* d = doc_;
     struct stat st;
-    if (path_.empty() || !mtime_ || asked_disk_ || stat(path_.c_str(), &st) != 0 ||
-        st.st_mtime == mtime_)
+    if (d->path.empty() || !d->mtime || d->asked_disk || stat(d->path.c_str(), &st) != 0 ||
+        st.st_mtime == d->mtime)
         return;
-    asked_disk_ = true;
+    d->asked_disk = true;
     char m[1200];
-    if (doc_->text.modified())
+    if (d->text.modified())
         snprintf(m, sizeof(m), "%s has been changed by another program.\n"
-                               "Reload it and lose your changes?", path_.c_str());
+                               "Reload it and lose your changes?", d->path.c_str());
     else
         snprintf(m, sizeof(m), "%s has been changed by another program.\nReload it?",
-                 path_.c_str());
+                 d->path.c_str());
     if (ask(m, "Reload", 0, "Keep Mine") == 0) {
-        long line = doc_->view.cursor().line;
-        open(path_.c_str());
+        long line = d->view.cursor().line;
+        Str path = d->path;
+        load(cur_, path.c_str());
         go_to_line(line + 1);
     }
 }
@@ -582,8 +832,8 @@ bool App::ask_file(const char* title, bool saving, Str* out)
     XtVaSetValues(dlg, XmNdialogStyle, XmDIALOG_FULL_APPLICATION_MODAL, (char*)0);
     XtUnmanageChild(XtNameToWidget(dlg, "Help"));
     char dir[2048];
-    if (!path_.empty()) {
-        snprintf(dir, sizeof(dir), "%s", path_.c_str());
+    if (!doc_->path.empty()) {
+        snprintf(dir, sizeof(dir), "%s", doc_->path.c_str());
         char* slash = strrchr(dir, '/');
         if (slash && slash != dir)
             *slash = 0;
@@ -660,7 +910,12 @@ bool App::editor_key(tg::Editor*, KeySym ks, unsigned state)
     if (ctrl && !alt) {
         switch (ks) {
         case XK_n: case XK_N: command(shift ? CMD_NEW_WINDOW : CMD_NEW); return true;
-        case XK_o: case XK_O: command(CMD_OPEN); return true;
+        case XK_t: case XK_T: command(CMD_NEW_TAB); return true;
+        case XK_o: case XK_O: command(shift ? CMD_OPEN_TAB : CMD_OPEN); return true;
+        case XK_w: case XK_W: case XK_F4: command(CMD_CLOSE_TAB); return true;
+        case XK_Tab: case XK_ISO_Left_Tab:
+            command(shift || ks == XK_ISO_Left_Tab ? CMD_PREV_TAB : CMD_NEXT_TAB);
+            return true;
         case XK_s: case XK_S: command(shift ? CMD_SAVE_AS : CMD_SAVE); return true;
         case XK_q: case XK_Q: command(CMD_EXIT); return true;
         case XK_f: case XK_F: command(CMD_FIND); return true;
@@ -684,6 +939,8 @@ bool App::editor_key(tg::Editor*, KeySym ks, unsigned state)
 
 void App::editor_changed(tg::Editor*)
 {
+    if (doc_->text.modified() != doc_->shown_modified)
+        update_tab(doc_);
     update_title();
     update_status();
 }
@@ -699,12 +956,15 @@ void App::command(int cmd)
     switch (cmd) {
     case CMD_NEW:
         if (ask_to_save()) {
-            path_ = "";
-            mtime_ = 0;
-            new_doc();
+            fresh(cur_);
             update_title();
             update_status("");
         }
+        break;
+    case CMD_NEW_TAB:
+        add_doc();
+        show_doc(docs_.size() - 1);
+        update_tabs();
         break;
     case CMD_NEW_WINDOW: {
         /* Another ttrn of its own, as Notepad does; the double fork
@@ -722,10 +982,25 @@ void App::command(int cmd)
         break;
     }
     case CMD_OPEN: {
+        /* In this tab, in place of its file; a file open in another tab
+         * is shown there. */
         if (!ask_to_save())
             break;
         Str p;
-        if (ask_file("Open", false, &p))
+        if (!ask_file("Open", false, &p))
+            break;
+        int at = find_path(p.c_str());
+        if (at >= 0 && at != cur_) {
+            show_doc(at);
+            check_disk();
+        } else {
+            load(cur_, p.c_str());
+        }
+        break;
+    }
+    case CMD_OPEN_TAB: {
+        Str p;
+        if (ask_file("Open in New Tab", false, &p))
             open(p.c_str());
         break;
     }
@@ -736,7 +1011,7 @@ void App::command(int cmd)
         save_as();
         break;
     case CMD_RELOAD:
-        if (path_.empty())
+        if (doc_->path.empty())
             break;
         if (doc_->text.modified()) {
             char m[700];
@@ -746,8 +1021,20 @@ void App::command(int cmd)
         }
         {
             long line = doc_->view.cursor().line;
-            open(path_.c_str());
+            Str path = doc_->path;
+            load(cur_, path.c_str());
             go_to_line(line + 1);
+        }
+        break;
+    case CMD_CLOSE_TAB:
+        close_doc(cur_);
+        break;
+    case CMD_NEXT_TAB:
+    case CMD_PREV_TAB:
+        if (docs_.size() > 1) {
+            int n = docs_.size();
+            show_doc((cur_ + (cmd == CMD_NEXT_TAB ? 1 : n - 1)) % n);
+            check_disk();
         }
         break;
     case CMD_EXIT:
@@ -825,8 +1112,13 @@ void App::toggled(int cmd, bool on)
 
 void App::quit()
 {
-    if (!ask_to_save())
-        return;
+    for (int i = 0; i < docs_.size(); i++) {
+        if (!docs_[i]->text.modified())
+            continue;
+        show_doc(i);
+        if (!ask_to_save())
+            return;
+    }
     /* The window's size in cells, for the next start. */
     int cw = 0, ch = 0;
     editor_->cell_size(&cw, &ch);
@@ -1009,7 +1301,8 @@ void App::show_find(bool replace)
 
 void App::apply_options()
 {
-    setup_view();
+    for (int i = 0; i < docs_.size(); i++)
+        setup_view(docs_[i]);
     tg::EditSource& src = editor_->source();
     src.set_line_numbers(opt_.line_numbers);
     tg::EditLook look;
@@ -1067,11 +1360,26 @@ void App::set_scheme(const char* name)
  * through the resource database. */
 void App::set_theme(const char* name)
 {
-    th::Theme t;
-    th::find_theme(name && *name ? name : tx::ttr_theme(), &t);
+    th::find_theme(name && *name ? name : tx::ttr_theme(), &theme_);
     XrmDatabase db = XtDatabase(XtDisplay(top_));
-    th::apply_theme(&db, t);
-    th::recolor(top_, t, twGridWidgetClass);
+    th::apply_theme(&db, theme_);
+    th::recolor(top_, theme_, twGridWidgetClass);
+    for (int i = 0; i < docs_.size(); i++)
+        XtVaSetValues(docs_[i]->tab, XmNselectColor, tab_fill(), (char*)0);
+    /* The close buttons have the old colours in their pixmap. */
+    Pixmap old = close_pixmap_;
+    make_close_pixmap();
+    for (int i = 0; i < docs_.size(); i++)
+        XtVaSetValues(docs_[i]->close, XmNlabelPixmap, close_pixmap_, (char*)0);
+    if (old)
+        XFreePixmap(XtDisplay(top_), old);
+}
+
+/* The chosen tab is filled with the background's select shade, which
+ * the theme's text stays readable on (a theme's toggle fill may not). */
+Pixel App::tab_fill()
+{
+    return th::pixel(top_, th::motif_colors(theme_.get(th::ROLE_BACKGROUND)).select);
 }
 
 void App::save_settings()

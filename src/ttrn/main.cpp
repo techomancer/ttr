@@ -1,10 +1,10 @@
 /*
  * ttrn, the To The Roots notepad (ttrn/DESIGN.md).
  *
- *   ttrn [-fn font] [-renderer auto|core|soft|gl] [X toolkit options] [+LINE] [file]
+ *   ttrn [-fn font] [-renderer auto|core|soft|gl] [X toolkit options] [[+LINE] file]...
  *
- * One file per window; without one, an empty "Untitled". A file that
- * does not exist is made when it is saved.
+ * Several files open in tabs; without one, an empty "Untitled". A file
+ * that does not exist is made when it is saved.
  */
 #include "app.h"
 
@@ -102,7 +102,7 @@ void merge_settings(Widget top)
 int usage()
 {
     fprintf(stderr, "usage: ttrn [-fn font] [-renderer auto|core|soft|gl] [X toolkit options] "
-                    "[+LINE] [file]\n");
+                    "[[+LINE] file]...\n");
     return 2;
 }
 
@@ -126,16 +126,9 @@ int main(int argc, char** argv)
     XtGetApplicationResources(top, &res, k_resources, XtNumber(k_resources), 0, 0);
     Display* dpy = XtDisplay(top);
 
-    long line = 0;
-    const char* file = 0;
-    for (int i = 1; i < argc; i++) {
-        if (argv[i][0] == '+' && argv[i][1] >= '0' && argv[i][1] <= '9')
-            line = atol(argv[i] + 1);
-        else if (argv[i][0] == '-' || file)
+    for (int i = 1; i < argc; i++)
+        if (argv[i][0] == '-')
             return usage();
-        else
-            file = argv[i];
-    }
 
     /* The UI scale: Motif's fonts and sizes, before the widgets are made,
      * and the font picked when none is set. */
@@ -180,7 +173,16 @@ int main(int argc, char** argv)
     th::apply_theme(&db, theme);
 
     ttrn::App* app = new ttrn::App(top, o, argv[0]);
-    if (file) {
+    /* Each file in a tab; +LINE goes with the file after it. The first
+     * one is shown. */
+    long line = 0;
+    bool any = false;
+    for (int i = 1; i < argc; i++) {
+        const char* file = argv[i];
+        if (file[0] == '+' && file[1] >= '0' && file[1] <= '9') {
+            line = atol(file + 1);
+            continue;
+        }
         char path[4096];
         if (file[0] == '/') {
             snprintf(path, sizeof(path), "%s", file);
@@ -193,7 +195,11 @@ int main(int argc, char** argv)
         app->open(path);
         if (line > 0)
             app->go_to_line(line);
+        line = 0;
+        any = true;
     }
+    if (any)
+        app->show_first();
     XtRealizeWidget(top);
     tx::set_app_icon(top, k_icon_ttrn);
     app->realized();

@@ -146,11 +146,31 @@ void tab_close_cb(Widget w, XtPointer, XtPointer)
     g_app->tab_close(w);
 }
 
-/* The middle button on a tab closes it. */
-void tab_button(Widget w, XtPointer, XEvent* ev, Boolean*)
+/* The middle button on a tab closes it. Motif's own button 2 on a
+ * toggle starts a drag, which grabs the pointer: the tabs' translations
+ * replace it with these actions. */
+void close_tab_action(Widget w, XEvent*, String*, Cardinal*)
 {
-    if (ev->type == ButtonRelease && ev->xbutton.button == 2)
-        g_app->tab_close(w);
+    g_app->tab_close(w);
+}
+
+void no_action(Widget, XEvent*, String*, Cardinal*)
+{
+}
+
+XtTranslations tab_translations(Widget w)
+{
+    static XtTranslations t = 0;
+    if (!t) {
+        static XtActionsRec actions[] = {
+            { (char*)"ttrcodeCloseTab", close_tab_action },
+            { (char*)"ttrcodeNothing", no_action }
+        };
+        XtAppAddActions(XtWidgetToApplicationContext(w), actions, XtNumber(actions));
+        t = XtParseTranslationTable("<Btn2Down>: ttrcodeNothing()\n"
+                                    "<Btn2Up>: ttrcodeCloseTab()");
+    }
+    return t;
 }
 
 /* The debugger's windows (td/DESIGN.md 8.2), with VC6's keys. Until the
@@ -991,7 +1011,7 @@ Doc* App::new_doc()
                                      XmNtraversalOn, False,
                                      XmNmarginWidth, scaled(8), (char*)0);
     XtAddCallback(d->tab, XmNvalueChangedCallback, tab_cb, 0);
-    XtAddEventHandler(d->tab, ButtonReleaseMask, False, tab_button, 0);
+    XtOverrideTranslations(d->tab, tab_translations(d->tab));
     if (!close_pixmap_) {
         Pixel fg, bg;
         int depth;

@@ -1,13 +1,14 @@
 # ttrn: the To The Roots notepad
 
-ttrn edits one text file in a Motif window, as Windows' Notepad does: a
-menu bar, the text, a status line. It exists because ttrcode is too much
+ttrn edits a text file in a Motif window, as Windows' Notepad does: a
+menu bar, the text, a status line. More files can be open in tabs, but
+only when asked for: with one file there is no tab row. It exists because ttrcode is too much
 for a note or a config file and GNOME's editor is worse. ttre (ttre/DESIGN.md)
 stays the terminal editor and `$EDITOR`; ttrn is its desktop sibling, and
 neither starts the other.
 
 ```
-ttrn [-fn font] [-renderer auto|core|soft|gl] [X toolkit options] [+LINE] [file]
+ttrn [-fn font] [-renderer auto|core|soft|gl] [X toolkit options] [[+LINE] file]...
 ```
 
 ## 1. What it is made of
@@ -29,16 +30,36 @@ resources, applies the UI scale and theme, and makes the App.
 
 ## 2. Files
 
-- One file per window. New Window starts another ttrn (a double fork, so
-  no child is left to reap); windows share nothing.
+- Each tab is a `Doc`: the text, its view and syntax, the path, the
+  modification time and the tab's two widgets (a toggle button and an x
+  push button in a RowColumn under the menu bar, ttrcode's tabs). One
+  tg::Editor shows the current Doc; switching tabs is `set_view`.
+- The tab row is managed only while there are two or more Docs; the
+  editor's top is attached to it or to the menu bar. The window keeps its
+  size: the text gets shorter by a row of tabs.
+- New and Open replace the current tab's Doc (a new Doc in the same tab,
+  so the undo history goes with the old text), as Notepad does. Tabs come
+  only from New Tab, Open in New Tab and the command line; an untouched
+  empty "Untitled" gives way to the file opened in a new tab. A file open
+  already (the same name, or the same device and inode) is shown, not
+  opened twice. Closing the last tab leaves an empty "Untitled" rather
+  than quitting, so Ctrl+W never closes the window.
+- The middle button on a tab closes it. Motif's toggle starts a drag on
+  button 2 and grabs the pointer, so the tabs' translations are
+  overridden with ttrn's own actions (an event handler never sees the
+  release); ttrcode's tabs do the same.
+- New Window starts another ttrn (a double fork, so no child is left to
+  reap); windows share nothing.
 - A name that does not exist is a new file, made when it is saved.
   `load_file` returning ENOENT means exactly that; other errors are shown
   and leave the window empty and untitled.
 - ttrn remembers the file's modification time. Saving over a file that
-  changed since then asks first. When the editor gets the focus and the
-  file changed on disk, ttrn asks whether to reload. It asks once: after
+  changed since then asks first. When the editor gets the focus, or a
+  tab is chosen, and its file changed on disk, ttrn asks whether to
+  reload. It asks once: after
   "Keep Mine" it is quiet until the file is saved or opened again.
-- The window's title is `*name - ttrn`, the star while it is modified.
+- The window's title is `*name - ttrn` for the current tab, the star
+  while it is modified; a tab's label is `name *`.
   Undoing back to the saved text counts as unmodified (te's rule).
 
 ## 3. Settings

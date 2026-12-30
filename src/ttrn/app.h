@@ -1,6 +1,6 @@
 /*
- * ttrn's window (ttrn/DESIGN.md): the menu bar, the text (tg::Editor) and
- * the status bar; one file per window, as in Notepad.
+ * ttrn's window (ttrn/DESIGN.md): the menu bar, the tabs (only while
+ * more than one file is open), the text (tg::Editor) and the status bar.
  */
 #ifndef TTRN_APP_H
 #define TTRN_APP_H
@@ -13,6 +13,7 @@
 #include "../../th/theme.h"
 #include "../../tx/pages.h"
 #include "core/str.h"
+#include "core/vector.h"
 
 #include <time.h>
 #include <Xm/Xm.h>
@@ -53,20 +54,32 @@ struct Options {
     }
 };
 
-/* The file being edited: made anew for New and Open. */
+/* A file being edited, one per tab: its text is made anew for New and
+ * Open in the same tab (App::fresh). */
 struct Doc {
     te::Document text;
     te::View view;
     te::Syntax syntax;
+    ttr::Str path;              /* empty: not saved yet */
+    time_t mtime;
+    bool asked_disk;            /* asked about this change on disk already */
+    Widget tab;                 /* the tab's toggle button */
+    Widget close;               /* its close button */
+    bool shown_modified;        /* what the tab's label says */
 
-    Doc() : view(text), syntax(text) {}
+    Doc()
+        : view(text), syntax(text), mtime(0), asked_disk(false), tab(0), close(0),
+          shown_modified(false)
+    {
+    }
 };
 
 /* ~/.config/ttrn/settings */
 ttr::Str settings_path();
 
 enum Command {
-    CMD_NEW, CMD_NEW_WINDOW, CMD_OPEN, CMD_SAVE, CMD_SAVE_AS, CMD_RELOAD, CMD_EXIT,
+    CMD_NEW, CMD_NEW_TAB, CMD_NEW_WINDOW, CMD_OPEN, CMD_OPEN_TAB, CMD_SAVE, CMD_SAVE_AS,
+    CMD_RELOAD, CMD_CLOSE_TAB, CMD_NEXT_TAB, CMD_PREV_TAB, CMD_EXIT,
     CMD_UNDO, CMD_REDO, CMD_CUT, CMD_COPY, CMD_PASTE, CMD_DELETE, CMD_SELECT_ALL, CMD_DATE,
     CMD_FIND, CMD_FIND_NEXT, CMD_FIND_PREV, CMD_REPLACE, CMD_GOTO,
     CMD_LINE_NUMBERS, CMD_STATUS_BAR, CMD_SYNTAX, CMD_WHITESPACE,
@@ -80,9 +93,13 @@ public:
 
     /* After XtRealizeWidget. */
     void realized();
-    /* A file to edit; one that does not exist is made when saved. */
+    /* A file to edit, in a tab of its own unless the current one is an
+     * untouched "Untitled"; one that does not exist is made when saved.
+     * A file open already is only shown. */
     void open(const char* path);
     void go_to_line(long line);
+    /* The first tab, after the command line's files are open. */
+    void show_first() { show_doc(0); }
     void command(int cmd);
     /* Quit, after asking about unsaved changes. */
     void quit();
@@ -97,15 +114,20 @@ public:
     void settings_pressed(int which);
     void answered(int a) { answer_ = a; }
     void toggled(int cmd, bool on);
+    void tab_chosen(Widget tab, bool set);
+    void tab_close(Widget w);
 
 private:
     void make_menus(Widget form);
     void make_status(Widget form);
+    void make_tabs(Widget form);
     void update_title();
     void update_status(const char* note = 0);
     void apply_options();
     void set_scheme(const char* name);
     void set_theme(const char* name);
+    Pixel tab_fill();
+    void make_close_pixmap();
     void save_settings();
     void show_settings();
     void show_find(bool replace);
@@ -113,24 +135,41 @@ private:
     /* False when the user cancelled. */
     bool save();
     bool save_as();
+    /* About the tab shown. */
     bool ask_to_save();
     bool ask_file(const char* title, bool saving, ttr::Str* out);
     bool ask_text(const char* title, const char* label, ttr::Str* out);
     int ask(const char* text, const char* yes, const char* no, const char* cancel);
     void error(const char* what, const char* path, int err);
     void check_disk();
-    /* A new, empty Doc in place of the old one, set up as the options say. */
-    void new_doc();
-    void setup_view();
-    const char* name() const;
+    /* A new, empty Doc with a tab of its own, the last. */
+    Doc* add_doc();
+    /* A new, empty Doc in place of tab i's, keeping the tab. */
+    Doc* fresh(int i);
+    void show_doc(int i);
+    /* Tab i away, after asking about its changes; false: cancelled. The
+     * last tab is not closed but made an empty "Untitled". */
+    bool close_doc(int i);
+    /* The tab with this file open, or -1. */
+    int find_path(const char* path) const;
+    /* The file into tab i (its text made anew); a missing file is a new
+     * one, another error leaves the tab empty and untitled. */
+    void load(int i, const char* path);
+    /* The tabs are shown while there are two or more. */
+    void update_tabs();
+    void update_tab(Doc* d);
+    void setup_view(Doc* d);
+    const char* name(const Doc* d) const;
+    const char* name() const { return name(doc_); }
 
-    Widget top_, form_, bar_, status_form_, status_pos_, status_info_, status_note_;
+    Widget top_, form_, bar_, tabs_, status_form_, status_pos_, status_info_, status_note_;
     Widget menu_numbers_, menu_status_, menu_syntax_, menu_ws_;
     tg::Editor* editor_;
-    Doc* doc_;
-    ttr::Str path_;             /* empty: not saved yet */
-    time_t mtime_;
-    bool asked_disk_;           /* asked about this change on disk already */
+    ttr::Vector<Doc*> docs_;
+    Doc* doc_;                  /* the tab shown: docs_[cur_] */
+    int cur_;
+    Pixmap close_pixmap_;
+    th::Theme theme_;
     Options opt_;
     ttr::Str program_;          /* argv[0], for New Window */
     th::Scheme scheme_;
