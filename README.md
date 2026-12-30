@@ -298,8 +298,9 @@ Installing it compiles ttrt's terminfo entry into
 `/usr/share/lib/terminfo` with `tic`, and removing it deletes the entry.
 
 Every program gets its icon in the IRIX desktop (file manager and icon
-catalog): filetype rules in `/usr/lib/filetype/local/` match each
-program's tag, and the icons are in `/usr/lib/filetype/local/iconlib/`.
+catalog): filetype rules in `/usr/lib/filetype/install/` (where SGI puts
+other vendors' rules; `local/` is the administrator's) match each
+program's tag, and the icons are in `/usr/lib/filetype/install/iconlib/`.
 They are made from the SVG icons in `data/icons/` by `tools/svg2fti.py`
 (run it again after changing an SVG: `tools/svg2fti.py
 data/icons/ttrt.svg > dist/irix/ttrt.fti`). Minimized ttrt and ttrcode

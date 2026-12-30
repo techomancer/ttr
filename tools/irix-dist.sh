@@ -69,17 +69,18 @@ IDB="$ROOT/build-irix/ttr.idb"
     echo "f 0644 root sys usr/lib/X11/app-chests/ttrn.chest usr/lib/X11/app-chests/ttrn.chest ttr.sw.notepad"
     echo "f 0644 root sys usr/lib/X11/app-chests/ttrf.chest usr/lib/X11/app-chests/ttrf.chest ttr.sw.game"
     # Desktop icons: a filetype rule on each program's tag, with its icon
-    # (dist/irix/*.fti, made by tools/svg2fti.py); the desktop's database
-    # is rebuilt on install and removal.
+    # (dist/irix/*.fti, made by tools/svg2fti.py), in install/ where SGI
+    # wants vendor rules; the desktop's database is rebuilt on install and
+    # removal, after deleting the copies older packages put in local/.
     # ttre's rule is in ttrc.ftr, with ttrc's.
     for p in ttr:wm ttrt:term ttrc:commander ttre:commander ttrcode:code ttra:code \
              ttrv:viewer ttrp:paint ttrm:compare ttrn:notepad ttrf:game; do
         n=`echo $p | cut -d: -f1`; s=ttr.sw.`echo $p | cut -d: -f2`
-        echo "f 0644 root sys usr/lib/filetype/local/iconlib/$n.fti" \
-             "usr/lib/filetype/local/iconlib/$n.fti $s"
+        echo "f 0644 root sys usr/lib/filetype/install/iconlib/$n.fti" \
+             "usr/lib/filetype/install/iconlib/$n.fti $s"
         [ -f "$ROOT/dist/irix/$n.ftr" ] || continue
-        echo "f 0644 root sys usr/lib/filetype/local/$n.ftr usr/lib/filetype/local/$n.ftr $s" \
-             "exitop(\"cd \$rbase/usr/lib/filetype && make\")" \
+        echo "f 0644 root sys usr/lib/filetype/install/$n.ftr usr/lib/filetype/install/$n.ftr $s" \
+             "exitop(\"rm -f \$rbase/usr/lib/filetype/local/$n.ftr \$rbase/usr/lib/filetype/local/iconlib/$n.fti; cd \$rbase/usr/lib/filetype && make\")" \
              "removeop(\"cd \$rbase/usr/lib/filetype && make\")"
     done
 } > "$IDB"
@@ -92,7 +93,7 @@ IN="cd /tmp/ttr-dist/root &&"
 $SH run \
 "rm -rf /tmp/ttr-dist && mkdir -p /tmp/ttr-dist/root/usr/bin /tmp/ttr-dist/out" \
 "$IN mkdir -p usr/share/ttr/fonts usr/share/ttr/schemes/ttr usr/share/ttr/schemes/irix usr/share/ttr/schemes/text usr/share/ttr/ttrp/effects" \
-"$IN mkdir -p usr/share/ttrc usr/lib/X11/app-chests usr/lib/filetype/local/iconlib" \
+"$IN mkdir -p usr/share/ttrc usr/lib/X11/app-chests usr/lib/filetype/install/iconlib" \
 "$IN cd /shared/build-irix && cp ttr ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm ttrn ttrf /tmp/ttr-dist/root/usr/bin/" \
 "$IN cd usr/bin && strip ttr ttrt ttrc ttre ttrcode ttra ttrv ttrp ttrm ttrn ttrf && ln -s ttrc tc" \
 "$IN /usr/sbin/tag 0x54545252 usr/bin/ttr; /usr/sbin/tag 0x54545254 usr/bin/ttrt; /usr/sbin/tag 0x54544344 usr/bin/ttrcode; /usr/sbin/tag 0x54545256 usr/bin/ttrv; /usr/sbin/tag 0x54545250 usr/bin/ttrp" \
@@ -104,6 +105,6 @@ $SH run \
 "$IN cp /shared/data/ttrp/effects/*.effect usr/share/ttr/ttrp/effects/" \
 "$IN for f in \`awk '\$7 == \"ttr.sw.term\" { print \$5 }' /shared/build-irix/ttr.idb | grep fonts/\`; do cp /shared/third_party/misc-misc/\`basename \$f\` \$f; done" \
 "$IN cp /shared/data/ttrt.ti usr/share/ttr/ttrt.ti && cp /shared/dist/irix/*.chest usr/lib/X11/app-chests/" \
-"$IN cp /shared/dist/irix/*.ftr usr/lib/filetype/local/ && cp /shared/dist/irix/*.fti usr/lib/filetype/local/iconlib/" \
+"$IN cp /shared/dist/irix/*.ftr usr/lib/filetype/install/ && cp /shared/dist/irix/*.fti usr/lib/filetype/install/iconlib/" \
 "cd /tmp/ttr-dist && sort -k 5,6 /shared/build-irix/ttr.idb -o ttr.idb && /usr/sbin/gendist -sbase root -idb ttr.idb -spec /shared/build-irix/ttr.spec -dist out 2>&1 | tail -5" \
 "cd /tmp/ttr-dist/out && ls -l && tar cf /shared/build-irix/ttr-$VERSION.tardist * && ls -l /shared/build-irix/ttr-$VERSION.tardist"
