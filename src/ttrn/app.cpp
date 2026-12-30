@@ -123,6 +123,12 @@ XtTranslations tab_translations(Widget w)
     return t;
 }
 
+/* Button 1 dragged on a tab moves it among the others. */
+void tab_motion(Widget w, XtPointer, XEvent* ev, Boolean*)
+{
+    g_app->tab_dragged(w, ev);
+}
+
 /* The tabs' close buttons: an 8x7 cross. */
 const unsigned char k_close_bits[] = { 0xc3, 0x66, 0x3c, 0x18, 0x3c, 0x66, 0xc3 };
 
@@ -227,6 +233,17 @@ void put_int(ttr::SettingsFile* f, const char* name, int value, int dflt)
 
 } /* namespace */
 
+Str session_path()
+{
+    Str s = settings_path();
+    char path[1100];
+    snprintf(path, sizeof(path), "%s", s.c_str());
+    char* slash = strrchr(path, '/');
+    if (slash)
+        strcpy(slash + 1, "session");
+    return Str(path);
+}
+
 Str settings_path()
 {
     const char* xdg = getenv("XDG_CONFIG_HOME");
@@ -247,7 +264,7 @@ App::App(Widget top, const Options& o, const char* program)
       case_toggle_(0), word_toggle_(0), match_case_(false), whole_word_(false), opt_font_(0),
       opt_tab_(0), opt_indent_(0), opt_spaces_(0), opt_auto_(0), opt_numbers_(0), opt_line_(0),
       opt_ws_(0), opt_ruler_(0), opt_syntax_(0), opt_scheme_(0), opt_theme_(0), opt_scale_(0),
-      opt_text_(0)
+      opt_text_(0), opt_reopen_(0)
 {
     g_app = this;
     th::find_theme(opt_.ui_theme.empty() ? tx::ttr_theme() : opt_.ui_theme.c_str(), &theme_);
@@ -470,6 +487,7 @@ Doc* App::add_doc()
                                      XmNmarginWidth, scaled(8), (char*)0);
     XtAddCallback(d->tab, XmNvalueChangedCallback, tab_cb, 0);
     XtOverrideTranslations(d->tab, tab_translations(d->tab));
+    XtAddEventHandler(d->tab, Button1MotionMask, False, tab_motion, 0);
     if (!close_pixmap_)
         make_close_pixmap();
     d->close = XtVaCreateManagedWidget("close", xmPushButtonWidgetClass, tabs_,
@@ -640,6 +658,53 @@ void App::tab_chosen(Widget tab, bool set)
         }
     }
     editor_->focus();
+}
+
+/* While button 1 is held on a tab (the toggle has the pointer), the tab
+ * changes places with the one under the pointer. */
+void App::tab_dragged(Widget tab, XEvent* ev)
+{
+    if (ev->type != MotionNotify || docs_.size() < 2)
+        return;
+    int from = -1;
+    for (int i = 0; i < docs_.size(); i++)
+        if (docs_[i]->tab == tab)
+            from = i;
+    if (from < 0)
+        return;
+    int x, y;
+    Window child;
+    XTranslateCoordinates(XtDisplay(tab), XtWindow(tab), XtWindow(tabs_), ev->xmotion.x,
+                          ev->xmotion.y, &x, &y, &child);
+    int to = -1;
+    for (int i = 0; i < docs_.size() && to < 0; i++) {
+        Position tx, ty, cx;
+        Dimension th, cw;
+        XtVaGetValues(docs_[i]->tab, XmNx, &tx, XmNy, &ty, XmNheight, &th, (char*)0);
+        XtVaGetValues(docs_[i]->close, XmNx, &cx, XmNwidth, &cw, (char*)0);
+        if (x >= tx && x < cx + (int)cw && y >= ty && y < ty + (int)th)
+            to = i;
+    }
+    if (to < 0 || to == from)
+        return;
+    Doc* d = docs_[from];
+    docs_.remove_at(from);
+    docs_.push_back(d);
+    for (int i = docs_.size() - 1; i > to; i--)
+        docs_[i] = docs_[i - 1];
+    docs_[to] = d;
+    for (int i = 0; i < docs_.size(); i++)
+        if (docs_[i] == doc_)
+            cur_ = i;
+    place_tabs();
+}
+
+void App::place_tabs()
+{
+    for (int i = 0; i < docs_.size(); i++) {
+        XtVaSetValues(docs_[i]->tab, XmNpositionIndex, 2 * i, (char*)0);
+        XtVaSetValues(docs_[i]->close, XmNpositionIndex, 2 * i + 1, (char*)0);
+    }
 }
 
 void App::tab_close(Widget w)
@@ -924,6 +989,15 @@ bool App::editor_key(tg::Editor*, KeySym ks, unsigned state)
         default: break;
         }
     }
+    /* Alt+1 to Alt+8: that tab; Alt+9: the last, as in browsers. */
+    if (alt && !ctrl && ks >= XK_1 && ks <= XK_9) {
+        int n = ks == XK_9 ? docs_.size() - 1 : (int)(ks - XK_1);
+        if (n < docs_.size() && n != cur_) {
+            show_doc(n);
+            check_disk();
+        }
+        return true;
+    }
     if (!ctrl && !alt) {
         if (ks == XK_F3) {
             command(shift ? CMD_FIND_PREV : CMD_FIND_NEXT);
@@ -972,7 +1046,7 @@ void App::command(int cmd)
         pid_t pid = fork();
         if (pid == 0) {
             if (fork() == 0) {
-                execlp(program_.c_str(), program_.c_str(), (char*)0);
+                execlp(program_.c_str(), program_.c_str(), "-new", (char*)0);
                 _exit(127);
             }
             _exit(0);
@@ -1119,6 +1193,8 @@ void App::quit()
         if (!ask_to_save())
             return;
     }
+    if (opt_.reopen_files)
+        write_session();
     /* The window's size in cells, for the next start. */
     int cw = 0, ch = 0;
     editor_->cell_size(&cw, &ch);
@@ -1129,6 +1205,73 @@ void App::quit()
         save_settings();
     }
     exit(0);
+}
+
+/* "ttrn session 1", "current N", then "LINE PATH" for each tab with a
+ * file, in the tabs' order. Untitled tabs are not kept. */
+void App::write_session()
+{
+    Str path = session_path();
+    ttr::make_parent_dirs(path.c_str());
+    FILE* f = fopen(path.c_str(), "w");
+    if (!f)
+        return;
+    fprintf(f, "ttrn session 1\n");
+    int current = 0, n = 0;
+    for (int i = 0; i < docs_.size(); i++) {
+        if (docs_[i]->path.empty())
+            continue;
+        if (i == cur_)
+            current = n;
+        n++;
+    }
+    fprintf(f, "current %d\n", current);
+    for (int i = 0; i < docs_.size(); i++)
+        if (!docs_[i]->path.empty())
+            fprintf(f, "%ld %s\n", docs_[i]->view.cursor().line + 1, docs_[i]->path.c_str());
+    fclose(f);
+}
+
+/* Files that are gone since are left out, not made anew. */
+void App::reopen()
+{
+    if (!opt_.reopen_files)
+        return;
+    FILE* f = fopen(session_path().c_str(), "r");
+    if (!f)
+        return;
+    char line[4200];
+    int current = 0, n = 0;
+    int shown = -1;
+    if (!fgets(line, sizeof(line), f) || strncmp(line, "ttrn session 1", 14) != 0) {
+        fclose(f);
+        return;
+    }
+    while (fgets(line, sizeof(line), f)) {
+        size_t len = strlen(line);
+        while (len && (line[len - 1] == '\n' || line[len - 1] == '\r'))
+            line[--len] = 0;
+        if (strncmp(line, "current ", 8) == 0) {
+            current = atoi(line + 8);
+            continue;
+        }
+        char* sp = strchr(line, ' ');
+        struct stat st;
+        if (!sp || sp[1] != '/' || stat(sp + 1, &st) != 0 || !S_ISREG(st.st_mode)) {
+            n++;
+            continue;
+        }
+        open(sp + 1);
+        go_to_line(atol(line));
+        if (n == current)
+            shown = cur_;
+        n++;
+    }
+    fclose(f);
+    if (shown >= 0)
+        show_doc(shown);
+    else if (docs_.size() > 0)
+        show_doc(0);
 }
 
 /* ---- find and replace ---- */
@@ -1404,6 +1547,7 @@ void App::save_settings()
     put(&f, "uiScale", opt_.ui_scale.c_str(), "");
     put(&f, "textRendering", opt_.text_rendering.c_str(), "auto");
     put(&f, "windowSize", opt_.window_size.c_str(), "");
+    put_bool(&f, "reopenFiles", opt_.reopen_files, d.reopen_files);
     static const char* const header[] = {
         "# ttrn's settings, written by Options > Settings. Lines are X resources",
         "# of class TTRn (\"name: value\"); a line overrides ~/.Xresources.", 0
@@ -1442,6 +1586,8 @@ void App::show_settings()
     r = row(f, "Column marker:");
     opt_ruler_ = field(r, 4);
     note(r, "(0: none)");
+    f = frame(pg, "Files");
+    opt_reopen_ = toggle(row(f, ""), "Started without a file: reopen the files of last time");
 
     pg = settings_.page(PAGE_APPEARANCE);
     f = frame(pg, "Size");
@@ -1492,6 +1638,7 @@ void App::show_settings()
     XmToggleButtonSetState(opt_ws_, opt_.show_whitespace, False);
     XmToggleButtonSetState(opt_syntax_, opt_.syntax, False);
     set_number(opt_ruler_, opt_.ruler);
+    XmToggleButtonSetState(opt_reopen_, opt_.reopen_files, False);
     opt_font_->set(opt_.font.c_str());
     tx::choose(opt_text_, text_index(opt_.text_rendering.c_str()));
     for (i = 0; i < schemes_.count(); i++)
@@ -1522,6 +1669,7 @@ void App::settings_pressed(int which)
     opt_.highlight_line = XmToggleButtonGetState(opt_line_) != False;
     opt_.show_whitespace = XmToggleButtonGetState(opt_ws_) != False;
     opt_.syntax = XmToggleButtonGetState(opt_syntax_) != False;
+    opt_.reopen_files = XmToggleButtonGetState(opt_reopen_) != False;
     opt_.ruler = get_number(opt_ruler_, 0);
     if (opt_.ruler < 0)
         opt_.ruler = 0;

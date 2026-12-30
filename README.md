@@ -980,7 +980,8 @@ own, so ttre stays your terminal `$EDITOR`.
 ttrn notes.txt
 ttrn +120 src/main.c        # at line 120
 ttrn a.txt b.txt            # in two tabs
-ttrn                        # an empty "Untitled"
+ttrn                        # the files open when you last quit
+ttrn -new                   # an empty "Untitled"
 ```
 
 A file that does not exist yet is made when you save it. New and Open
@@ -989,8 +990,13 @@ File > New Tab, File > Open in New Tab, or name several files on the
 command line: the tabs appear under the menu bar, and go away again when
 only one file is left. Opening a file that is open already shows its tab.
 A tab's x button, or a middle click on the tab, closes it; closing the
-last one leaves an empty "Untitled". File > New Window (Ctrl+Shift+N)
-opens another ttrn.
+last one leaves an empty "Untitled". Drag a tab to move it among the
+others. File > New Window (Ctrl+Shift+N) opens another ttrn, empty.
+
+Started without a file, ttrn reopens the files that were open when it
+last quit, each at its line, with the same tab in front (Options >
+Settings > Editor turns this off). Untitled text is not kept, and with
+several windows the last one to quit wins.
 
 | Key | Does |
 |---|---|
@@ -999,6 +1005,7 @@ opens another ttrn.
 | Ctrl+S, Ctrl+Shift+S | save, save under another name |
 | Ctrl+W, Ctrl+F4 | close the tab (asks about unsaved changes) |
 | Ctrl+Tab, Ctrl+Shift+Tab | the next tab, the previous one |
+| Alt+1 to Alt+8, Alt+9 | that tab, the last tab |
 | Ctrl+Q | quit (asks about each file with unsaved changes) |
 | Ctrl+Z, Ctrl+Y | undo, redo |
 | Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | cut, copy, paste, select all |
@@ -1019,7 +1026,8 @@ tabs.
 Options > Settings has two pages:
 - **Editor**: the tab width, how far Tab indents and whether it inserts
   spaces, whether Enter keeps the indentation, line numbers, the current
-  line, visible spaces and tabs, syntax colors and the column marker;
+  line, visible spaces and tabs, syntax colors, the column marker, and
+  whether ttrn started without a file reopens last time's files;
 - **Appearance**: the UI scale (menus, dialogs, scroll bars and the
   automatic font; ttr's unless you pick one, from the next start), the
   font and its rendering, the text color scheme (ttrcode's and ttrt's)
@@ -1027,7 +1035,8 @@ Options > Settings has two pages:
 
 They are saved in `~/.config/ttrn/settings` (or `$XDG_CONFIG_HOME/ttrn/`),
 lines of X resources of class `TTRn`, with the window's size in
-characters (`windowSize: 90x32`) as you left it.
+characters (`windowSize: 90x32`) as you left it. The open files are
+kept in `session` next to it.
 
 ### The code editor (ttrcode)
 

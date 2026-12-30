@@ -1,7 +1,7 @@
 /*
  * ttrn, the To The Roots notepad (ttrn/DESIGN.md).
  *
- *   ttrn [-fn font] [-renderer auto|core|soft|gl] [X toolkit options] [[+LINE] file]...
+ *   ttrn [-new] [-fn font] [-renderer auto|core|soft|gl] [X toolkit options] [[+LINE] file]...
  *
  * Several files open in tabs; without one, an empty "Untitled". A file
  * that does not exist is made when it is saved.
@@ -35,7 +35,7 @@ struct Resources {
     String font, scheme, ui_theme, ui_scale, text_rendering, renderer, window_size;
     int tab_width, indent_width, ruler;
     Boolean insert_spaces, auto_indent, line_numbers, show_whitespace, highlight_line;
-    Boolean syntax, status_bar;
+    Boolean syntax, status_bar, reopen_files, start_empty;
 };
 
 #define ROFF(f) XtOffsetOf(Resources, f)
@@ -51,7 +51,9 @@ struct Resources {
 
 XrmOptionDescRec k_options[] = {
     { (char*)"-fn", (char*)".font", XrmoptionSepArg, (XPointer)0 },
-    { (char*)"-renderer", (char*)".renderer", XrmoptionSepArg, (XPointer)0 }
+    { (char*)"-renderer", (char*)".renderer", XrmoptionSepArg, (XPointer)0 },
+    /* An empty "Untitled", not last time's files (New Window). */
+    { (char*)"-new", (char*)".startEmpty", XrmoptionNoArg, (XPointer) "true" }
 };
 
 XtResource k_resources[] = {
@@ -71,7 +73,9 @@ XtResource k_resources[] = {
     RBOOL("showWhitespace", "ShowWhitespace", show_whitespace, "false"),
     RBOOL("highlightLine", "HighlightLine", highlight_line, "false"),
     RBOOL("syntaxColors", "SyntaxColors", syntax, "true"),
-    RBOOL("statusBar", "StatusBar", status_bar, "true")
+    RBOOL("statusBar", "StatusBar", status_bar, "true"),
+    RBOOL("reopenFiles", "ReopenFiles", reopen_files, "true"),
+    RBOOL("startEmpty", "StartEmpty", start_empty, "false")
 };
 
 #undef RSTR
@@ -101,7 +105,7 @@ void merge_settings(Widget top)
 
 int usage()
 {
-    fprintf(stderr, "usage: ttrn [-fn font] [-renderer auto|core|soft|gl] [X toolkit options] "
+    fprintf(stderr, "usage: ttrn [-new] [-fn font] [-renderer auto|core|soft|gl] [X toolkit options] "
                     "[[+LINE] file]...\n");
     return 2;
 }
@@ -164,6 +168,7 @@ int main(int argc, char** argv)
     o.text_rendering = res.text_rendering ? res.text_rendering : "auto";
     o.renderer = res.renderer && *res.renderer ? res.renderer : "auto";
     o.window_size = res.window_size ? res.window_size : "";
+    o.reopen_files = res.reopen_files != False;
 
     /* The UI theme, for every widget made from here on. */
     th::read_system(dpy);
@@ -200,6 +205,8 @@ int main(int argc, char** argv)
     }
     if (any)
         app->show_first();
+    else if (!res.start_empty)
+        app->reopen();
     XtRealizeWidget(top);
     tx::set_app_icon(top, k_icon_ttrn);
     app->realized();

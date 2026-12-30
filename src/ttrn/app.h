@@ -45,11 +45,13 @@ struct Options {
     ttr::Str text_rendering;    /* sharp, smooth, auto */
     ttr::Str renderer;          /* TwGrid's: auto, core, soft, gl; next start */
     ttr::Str window_size;       /* "WxH" in cells, last time */
+    bool reopen_files;          /* started without a file: last time's files */
 
     Options()
         : tab_width(8), indent_width(4), insert_spaces(true), auto_indent(true),
           line_numbers(false), show_whitespace(false), highlight_line(false), ruler(0),
-          syntax(true), status_bar(true), text_rendering("auto"), renderer("auto")
+          syntax(true), status_bar(true), text_rendering("auto"), renderer("auto"),
+          reopen_files(true)
     {
     }
 };
@@ -76,6 +78,8 @@ struct Doc {
 
 /* ~/.config/ttrn/settings */
 ttr::Str settings_path();
+/* ~/.config/ttrn/session: the files open when ttrn last quit. */
+ttr::Str session_path();
 
 enum Command {
     CMD_NEW, CMD_NEW_TAB, CMD_NEW_WINDOW, CMD_OPEN, CMD_OPEN_TAB, CMD_SAVE, CMD_SAVE_AS,
@@ -100,6 +104,9 @@ public:
     void go_to_line(long line);
     /* The first tab, after the command line's files are open. */
     void show_first() { show_doc(0); }
+    /* The files open when ttrn last quit, each at its line, if the
+     * settings say so. */
+    void reopen();
     void command(int cmd);
     /* Quit, after asking about unsaved changes. */
     void quit();
@@ -116,6 +123,7 @@ public:
     void toggled(int cmd, bool on);
     void tab_chosen(Widget tab, bool set);
     void tab_close(Widget w);
+    void tab_dragged(Widget tab, XEvent* ev);
 
 private:
     void make_menus(Widget form);
@@ -158,6 +166,9 @@ private:
     /* The tabs are shown while there are two or more. */
     void update_tabs();
     void update_tab(Doc* d);
+    /* The tabs' widgets in the order of docs_. */
+    void place_tabs();
+    void write_session();
     void setup_view(Doc* d);
     const char* name(const Doc* d) const;
     const char* name() const { return name(doc_); }
@@ -184,7 +195,7 @@ private:
     tx::PagedDialog settings_;
     tx::FontChooser* opt_font_;
     Widget opt_tab_, opt_indent_, opt_spaces_, opt_auto_, opt_numbers_, opt_line_, opt_ws_,
-        opt_ruler_, opt_syntax_, opt_scheme_, opt_theme_, opt_scale_, opt_text_;
+        opt_ruler_, opt_syntax_, opt_scheme_, opt_theme_, opt_scale_, opt_text_, opt_reopen_;
     th::List schemes_, themes_;
 
     App(const App&);

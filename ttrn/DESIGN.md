@@ -8,7 +8,7 @@ stays the terminal editor and `$EDITOR`; ttrn is its desktop sibling, and
 neither starts the other.
 
 ```
-ttrn [-fn font] [-renderer auto|core|soft|gl] [X toolkit options] [[+LINE] file]...
+ttrn [-new] [-fn font] [-renderer auto|core|soft|gl] [X toolkit options] [[+LINE] file]...
 ```
 
 ## 1. What it is made of
@@ -48,8 +48,19 @@ resources, applies the UI scale and theme, and makes the App.
   button 2 and grabs the pointer, so the tabs' translations are
   overridden with ttrn's own actions (an event handler never sees the
   release); ttrcode's tabs do the same.
-- New Window starts another ttrn (a double fork, so no child is left to
-  reap); windows share nothing.
+- Dragging a tab with button 1 moves it: a motion handler on the toggle
+  (which holds the pointer from the press) swaps it with the tab under
+  the pointer, and `place_tabs` sets every tab's and close button's
+  `XmNpositionIndex` (Motif 2.0) in the order of `docs_`. Alt+1 to Alt+8
+  choose a tab, Alt+9 the last, as in browsers.
+- New Window starts another ttrn with `-new` (a double fork, so no child
+  is left to reap); windows share nothing.
+- Quitting writes `session` next to the settings file: `ttrn session 1`,
+  `current N`, then `LINE PATH` per tab with a file. ttrn started without
+  a file and without `-new` opens them (skipping files gone since) when
+  `reopenFiles` is on, the default. `-new` sets the resource
+  `startEmpty`, not `reopenFiles`, so a New Window never saves the
+  setting off. The last window to quit writes the session.
 - A name that does not exist is a new file, made when it is saved.
   `load_file` returning ENOENT means exactly that; other errors are shown
   and leave the window empty and untitled.
@@ -70,7 +81,8 @@ resources of class `TTRn` merged under the command line and over
 Settings writes only what differs from the defaults: `font`, `tabWidth`,
 `indentWidth`, `insertSpaces`, `autoIndent`, `lineNumbers`,
 `showWhitespace`, `highlightLine`, `rulerColumn`, `syntaxColors`,
-`statusBar`, `colorScheme`, `uiTheme`, `uiScale`, `textRendering`. The
+`statusBar`, `colorScheme`, `uiTheme`, `uiScale`, `textRendering`,
+`reopenFiles`. The
 View menu's toggles are saved too. `windowSize` (in characters) is
 written when ttrn quits.
 
